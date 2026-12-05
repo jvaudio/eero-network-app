@@ -59,7 +59,11 @@ export const commands: AnyCommand[] = [
     params: deviceParam,
     effect: "write",
     gate: { area: "devices", bridgeOff: true },
-    confirmWhen: async () => "Send a Wake-on-LAN request to this device on the selected local network?",
+    async confirmWhen(ctx, { device }) {
+      const eligibility = await resolveWakeDeviceRoute(await wakeInput(ctx, device));
+      if (!eligibility.eligible) throw new CommandError("bad_params", eligibility.reason);
+      return "Send a Wake-on-LAN request to this device on the selected local network?";
+    },
     async run(ctx, { device }) {
       return wakeDevice({ ...await wakeInput(ctx, device), siteId: ctx.net, confirmed: true });
     },
