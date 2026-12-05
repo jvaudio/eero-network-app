@@ -166,6 +166,7 @@ export const commands: AnyCommand[] = [
     gate: { area: null },
     async run(ctx, changes) {
       let start = false;
+      let toggled = false;
       const { preferences } = await ctx.monitoring.update(ctx.net, ({ preferences: prefs }) => {
         const current = prefsOf(prefs);
         const next = { ...current, ...changes };
@@ -175,6 +176,7 @@ export const commands: AnyCommand[] = [
         if (next.enabled !== current.enabled) {
           prefs.enablementRevision = (typeof prefs.enablementRevision === "number" ? prefs.enablementRevision : 0) + 1;
           start = next.enabled;
+          toggled = true;
         }
         if (next.speedIntervalHours !== current.speedIntervalHours) {
           prefs.speedRevision = (typeof prefs.speedRevision === "number" ? prefs.speedRevision : 0) + 1;
@@ -182,7 +184,8 @@ export const commands: AnyCommand[] = [
         }
         Object.assign(prefs, changes);
       });
-      if (start) ctx.host.actions?.monitoringChanged?.();
+      if (toggled && ctx.host.actions?.wanProbe) ctx.host.actions.wanProbe.changed(ctx.net);
+      else if (start) ctx.host.actions?.monitoringChanged?.();
       return prefsOf(preferences);
     },
   }),

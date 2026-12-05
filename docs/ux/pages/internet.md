@@ -114,6 +114,12 @@ identified as synthetic. When WAN probes are unavailable, retained gateway
 speed or related events can still appear with their own source. Speed tests
 use the plan for comparison only from the time a matching plan was saved.
 
+On macOS, **Desktop probes** starts Off. Select **Verify LAN and enable** on
+the intended eero NAT site to verify this desktop's route and start sampling
+while local monitoring is enabled. If the address or LAN changes, the timeline
+shows the lost binding. **Turn off probes** stops future checks and keeps the
+most recent viewpoint's retained history visible.
+
 With local monitoring enabled, **Configuration history** records password-free
 recovery snapshots daily and retains up to 30 within the network's monitoring
 retention period. Each change compares two known observations. Groups with

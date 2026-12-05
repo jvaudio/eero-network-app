@@ -34,4 +34,5 @@ export { commands as updates } from "./updates";
 export { commands as usage } from "./usage";
 export { commands as wake } from "./wake";
 export { commands as wan } from "./wan";
+export { commands as wanProbe } from "./wanProbe";
 export { commands as wifi } from "./wifi";

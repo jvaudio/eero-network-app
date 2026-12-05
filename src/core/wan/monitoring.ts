@@ -19,7 +19,7 @@ export const WAN_PROBE_VIEWPOINT_PREFERENCE = "wanProbeViewpoint";
 type ProbeKind = Extract<MonitoringSource["kind"], "host" | "demo" | "fake">;
 type ProbeSource = { kind: ProbeKind; viewpoint: string };
 type Window = Pick<WanTimelineInput, "networkId" | "from" | "to" | "maxSampleGapMs" | "correlationWindowMs">;
-type Period = { from: number; to: number };
+type Period = { from: number; to: number; bindingUnavailable: boolean };
 
 const probeOrigin = (kind: ProbeKind): WanQualitySample["origin"] => kind === "host" ? "desktop-local" : "synthetic";
 const timestamp = (value: unknown): value is number =>
@@ -33,8 +33,11 @@ const target = z.object({
   received: z.int().min(0).max(WAN_PROBE_LIMITS.attempts),
   latencyMs: measurement,
   jitterMs: measurement,
+  limitation: z.literal("cloud-dns-unavailable").optional(),
 }).refine(({ attempted, received, latencyMs, jitterMs }) =>
-  received <= attempted && (received === 0) === (latencyMs === null) && (received < 2) === (jitterMs === null));
+  received <= attempted && (received === 0) === (latencyMs === null) && (received < 2) === (jitterMs === null))
+  .refine(({ target, attempted, limitation }) =>
+    !limitation || (target === "eero-cloud" && attempted < WAN_PROBE_LIMITS.attempts));
 const targets = z.array(target).max(WAN_PROBE_LIMITS.targets).refine((readings) => {
   return new Set(readings.map(({ targetId }) => targetId)).size === readings.length &&
     readings.every(({ target }) => readings.filter((entry) => entry.target === target).length <= (target === "external" ? 2 : 1));
@@ -97,7 +100,8 @@ function scopedGaps(rows: MonitoringObservation[], feed: string, source: Monitor
     const fromLifecycle = row.source.kind === "local" && row.source.viewpoint === undefined;
     const fromSource = row.source.kind === source.kind &&
       (row.source.viewpoint === undefined || row.source.viewpoint === source.viewpoint);
-    return (fromLifecycle && scope == null) || (scope === feed && (fromLifecycle || fromSource)) ? [{ from, to }] : [];
+    return (fromLifecycle && scope == null) || (scope === feed && (fromLifecycle || fromSource))
+      ? [{ from, to, bindingUnavailable: scope === WAN_QUALITY_FEED && row.data.lostBinding === true }] : [];
   });
 }
 
@@ -175,7 +179,9 @@ export function readWanMonitoringHistory(
   const provider = { kind: speedKind, viewpoint: "eero-cloud" } as const;
   const events = [...associationEvents(rows, window, provider), ...nodeTimelineEvents(rows, window, provider)];
   const probeSource = viewpoint.success ? { kind, viewpoint: viewpoint.data } : undefined;
-  const samplingGaps = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).map((gap) => ({ ...gap, networkId, origin }));
+  const samplingGaps = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).map(({ from, to, bindingUnavailable }) => ({
+    from, to, networkId, origin, ...(bindingUnavailable ? { reason: "binding-unavailable" as const } : {}),
+  }));
   const samples = probeSource ? rows.flatMap((row) => {
     if (row.kind !== WAN_QUALITY_FEED || row.source.kind !== kind || row.source.viewpoint !== probeSource.viewpoint ||
         row.data.networkId !== networkId || row.observedAt < from || row.collectedAt < row.observedAt ||

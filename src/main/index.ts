@@ -58,6 +58,7 @@ import { IPC } from "../shared/types";
 import { caughtKey, registerIpc, SAVE_EXTS, type SaveFileHost } from "./ipc";
 import { createOpenVsx } from "./open-vsx";
 import { startAppMonitoring } from "./monitoring";
+import { createDesktopWanTransport } from "./wanTransport";
 import type { NotifyHost } from "./notify";
 import { cliExitDelay, guardCliHost } from "./cli-host";
 import { isAmazonSignInContents } from "./amazon-native-signin";
@@ -123,6 +124,8 @@ const isHeadless = !isCli && process.env.MESH_UI_HEADLESS === "1";
 
 let mainWindow: BrowserWindow | null = null;
 let monitoring: ReturnType<typeof startAppMonitoring> | undefined;
+const desktopWanTransport = !isCli && !isDemo && !isFake && !isHeadless && process.platform === "darwin"
+  ? createDesktopWanTransport() : undefined;
 let closingMonitoring = false;
 
 // ---------------------------------------------------------------------------
@@ -238,7 +241,16 @@ function windowActions(settings: SettingsStore, dir: string): HostActions {
     monitoring = undefined;
     return update.install();
   } };
-  return { ...actions, tray: trayAction, startup: startupAction, monitoringChanged: () => monitoring?.wake() };
+  return {
+    ...actions,
+    tray: trayAction,
+    startup: startupAction,
+    monitoringChanged: () => monitoring?.wake(),
+    ...(desktopWanTransport ? { wanProbe: {
+      readLan: desktopWanTransport.readLan,
+      changed: (networkId: string) => monitoring?.probeChanged(networkId),
+    } } : {}),
+  };
 }
 
 const syntheticWake: WakeTransport = {
@@ -751,7 +763,7 @@ if (isCli) {
       themes: createOpenVsx((url, init) => fetch(url, init)),
       devtools: { available: !isDemo, openElectron: () => mainWindow?.webContents.openDevTools({ mode: "right" }) },
     });
-    monitoring = startAppMonitoring(engine, isHeadless ? undefined : notifyHost);
+    monitoring = startAppMonitoring(engine, isHeadless ? undefined : notifyHost, desktopWanTransport);
     powerMonitor.on("suspend", () => monitoring?.power(true));
     powerMonitor.on("resume", () => monitoring?.power(false));
     // The tray comes first, so a login launch knows whether it may stay hidden in it.

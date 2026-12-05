@@ -15,6 +15,7 @@ import type { Network } from "../../../../core/model";
 import type { RecoverySnapshot } from "../../../../core/recovery";
 import type { WanQualityState } from "../../../../core/wan/quality";
 import type { WanIncident, WanTimelineEvent } from "../../../../core/wan/timeline";
+import { DesktopProbeControls } from "./DesktopProbeControls";
 
 const RANGES = [
   { value: "hour", label: "Last hour" },
@@ -44,6 +45,8 @@ const GAP_LABELS = {
   "lifecycle-gap": "Monitoring lifecycle interruption",
   "missing-samples": "Missing scheduled samples",
   "insufficient-data": "Incomplete sample",
+  "binding-unavailable": "Desktop LAN binding unavailable",
+  "cloud-dns-unavailable": "Classification limited by the eero cloud DNS lookup",
 };
 
 const ENDINGS: Record<WanIncident["ending"], string> = {
@@ -133,11 +136,13 @@ export function WanDiagnostics() {
         </div>
       }
     >
+      {networkId ? <DesktopProbeControls key={networkId} networkId={networkId} onChange={() => void history.refetch()} /> : null}
       {data?.availability === "unavailable" ? (
         <div className="flex flex-col gap-4">
           <Card><Empty>No WAN measurements are available for this network.</Empty></Card>
           {hasSpeed ? <GatewaySpeed speed={data.evidence.speed} /> : null}
-          {data.timeline.events.length > 0 ? <TimelineHistory timeline={data.timeline} /> : null}
+          {data.timeline.events.length > 0 || data.timeline.gaps.some((gap) => gap.reason === "binding-unavailable")
+            ? <TimelineHistory timeline={data.timeline} /> : null}
           {hasSpeed ? <EvidenceExport key={`${data.networkId}:${data.range}`} range={data.range} networkId={data.networkId} /> : null}
         </div>
       ) : data ? (
@@ -337,7 +342,7 @@ function TimelineHistory({ timeline }: { timeline: Timeline }) {
             <li key={`${gap.reason}-${gap.from}-${gap.to}-${index}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2 text-xs last:pb-0">
               <span className="font-medium">{GAP_LABELS[gap.reason]}</span>
               <span className="text-muted-foreground">
-                <UtcTime at={gap.from} />{gap.from === gap.to ? null : <> to <UtcTime at={gap.to} /></>}
+                <UtcTime at={gap.from} />{gap.to - gap.from <= 1 ? null : <> to <UtcTime at={gap.to} /></>}
               </span>
             </li>
           ))}
