@@ -680,7 +680,9 @@ The `wake_ready` demo scenario exercises the UI with a synthetic sender.
 Recovery imports only version 1 JSON. A snapshot can include reservations,
 IPv4 forwards, named profiles and their schedules. Device memberships,
 blocked-device addresses and optional recent activity timestamps are
-reference-only. Paid domain lists require their verified provider contract.
+reference-only. Capable demo networks can also export and restore selected
+entries in a profile’s allow or block list. Provider writes require a verified
+write capability. If that evidence is unavailable, no domain lists are changed.
 Apply adds only selected rows against a current preview, leaves existing
 settings and conflicts in place, and stops when a write cannot be verified.
 Refresh the preview before resuming an interrupted run. Live restore writes

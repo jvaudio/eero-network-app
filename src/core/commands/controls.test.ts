@@ -182,4 +182,27 @@ describe("recovery commands", () => {
       await fake.close();
     }
   });
+
+  it("restores selected demo domain entries only when Plus capability permits it", async () => {
+    const engine = createEngine({ backend: createDemoBackend() });
+    const snapshot = { version: 1, items: [
+      { kind: "domain_entry", profileName: "Jamie", list: "allow", domain: "reading.example" },
+      { kind: "domain_entry", profileName: "Jamie", list: "block", domain: "unselected.example" },
+    ] };
+    const preview = await ok(engine.execute<RestorePreview>("recovery.restore.preview", { networkId: MAPLE, snapshot }));
+    expect(preview.rows.map((row) => row.status)).toEqual(["add", "add"]);
+    const selected = [preview.rows[0]!.key];
+    expect(await ok(engine.execute<RestoreResult>("recovery.restore.apply", {
+      networkId: MAPLE, snapshot, selected, previewToken: preview.previewToken, confirm: true,
+    }))).toMatchObject({ rows: [{ key: selected[0], status: "applied" }] });
+    const exported = await ok(engine.execute<RecoverySnapshot>("recovery.snapshot.export", { networkId: MAPLE }));
+    expect(exported.items).toContainEqual(snapshot.items[0]);
+    expect(exported.items).not.toContainEqual(snapshot.items[1]);
+
+    const free = await ok(engine.execute<RestorePreview>("recovery.restore.preview", {
+      networkId: LAKE, snapshot: { ...snapshot, items: [{ ...snapshot.items[0], profileName: "Unverified" }] },
+    }));
+    expect(free.rows[0]?.status).toBe("unsupported");
+  });
+
 });

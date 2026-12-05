@@ -33,6 +33,7 @@ function itemLabel(item: RecoveryItem): string {
     case "schedule": return `Schedule · ${item.profileName} · ${item.name} · ${item.start} to ${item.end}${item.enabled ? "" : " (off)"}`;
     case "profile_member": return `Profile member · ${item.profileName} · ${item.deviceMac}`;
     case "blocked_device": return `Blocked device · ${item.deviceMac}`;
+    case "domain_entry": return `Domain list · ${item.profileName} · ${item.list === "allow" ? "Allow" : "Block"} ${item.domain}`;
     case "history": return `Activity timestamp · ${new Date(item.at).toLocaleString()}`;
   }
 }
@@ -124,7 +125,7 @@ export function SettingsRecovery({ networkId, networkName }: { networkId: string
       <div>
         <h2 id={title} className="font-semibold text-sm">Settings recovery</h2>
         <p className="text-muted-foreground text-xs">
-          Export reservations, port forwards, profiles and schedules without passwords. The file includes network identifiers and should be kept private.
+          Export reservations, port forwards, profiles, schedules and available domain lists without passwords. The file includes network identifiers and should be kept private.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

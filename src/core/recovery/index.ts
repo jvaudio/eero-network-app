@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isIPv4 } from "node:net";
 import { z } from "zod";
 import type { ForwardInput, ProfileInput, ReservationInput } from "../backend";
+import type { PlusDomainList } from "../plus";
 import type { Protocol, ScheduleInput } from "../model";
 import { CommandError } from "../errors";
 import {
@@ -20,7 +21,8 @@ export type RecoveryOperation =
   | { kind: "reservation"; input: ReservationInput }
   | { kind: "forward"; input: ForwardInput }
   | { kind: "profile"; input: ProfileInput }
-  | { kind: "schedule"; profileId: string; input: ScheduleInput };
+  | { kind: "schedule"; profileId: string; input: ScheduleInput }
+  | { kind: "domain_entry"; profileId: string; list: PlusDomainList; domain: string };
 
 export type RecoveryAdapter = {
   /** Obtain uncached destination configuration and current capability decisions. */
@@ -66,6 +68,7 @@ function identity(item: RecoveryItem): string {
     case "schedule": return rowKey(item.kind, labelKey(item.profileName), labelKey(item.name));
     case "profile_member": return rowKey(item.kind, labelKey(item.profileName), item.deviceMac);
     case "blocked_device": return rowKey(item.kind, item.deviceMac);
+    case "domain_entry": return rowKey(item.kind, labelKey(item.profileName), item.list, item.domain);
     case "history": return rowKey(item.kind, item.at);
   }
 }
@@ -174,6 +177,24 @@ function planRow(item: RecoveryItem, snapshot: RecoverySnapshot, state: Recovery
       if (state.capabilities.profile !== "supported") break;
       return addition({ kind: item.kind, input: { name: item.name, deviceIds: [] } });
     }
+    case "domain_entry": {
+      const other = item.list === "allow" ? "block" : "allow";
+      const profileName = labelKey(item.profileName);
+      if (snapshot.items.some((candidate) => candidate.kind === "domain_entry" && labelKey(candidate.profileName) === profileName &&
+        candidate.list === other && candidate.domain === item.domain)) {
+        return row("conflict", "The snapshot places this domain on both lists.");
+      }
+      const profiles = state.profiles.filter((profile) => labelKey(profile.name) === profileName);
+      if (profiles.length > 1) return row("conflict", "The destination profile name is ambiguous.");
+      const profile = profiles[0];
+      const policy = profile && state.domainPolicies?.get(profile.id);
+      if (policy?.[other].includes(item.domain)) return row("conflict", "The domain is already on the opposite list.");
+      if (policy?.[item.list].includes(item.domain)) return row("present");
+      if (state.capabilities.domain_entry !== "supported") break;
+      if (!profile) return dependency("profile", rowKey("profile", profileName));
+      if (!policy) return row("unsupported", "The destination domain list could not be read.");
+      return addition({ kind: item.kind, profileId: profile.id, list: item.list, domain: item.domain });
+    }
     case "schedule": {
       const profiles = state.profiles.filter((profile) => labelKey(profile.name) === labelKey(item.profileName));
       if (profiles.length > 1) return row("conflict", "The destination profile name is ambiguous.");
@@ -212,7 +233,8 @@ function sameDestination(item: RecoveryItem, operation: RecoveryOperation, state
     return state.routing.reservations.some((reservation) =>
       normalMac(reservation.mac) === item.deviceMac && reservation.ip === operation.input.ip);
   }
-  if (item.kind === "schedule" && operation.kind === "schedule") {
+  if ((item.kind === "schedule" && operation.kind === "schedule") ||
+      (item.kind === "domain_entry" && operation.kind === "domain_entry")) {
     return state.profiles.some((profile) => profile.id === operation.profileId && labelKey(profile.name) === labelKey(item.profileName));
   }
   return true;
@@ -253,7 +275,7 @@ export async function applyRestore(
     if (selected.size !== selection.selected.length || selection.selected.some((key) => !known.has(key))) {
       throw new CommandError("bad_params", "Choose distinct rows from the current restore preview.");
     }
-    // The two dependent add types are processed after their selected prerequisites.
+    // Dependent additions are processed after their selected prerequisites.
     const chosen = planned.filter((row) => selected.has(row.key))
       .sort((a, b) => Number(Boolean(a.requires)) - Number(Boolean(b.requires)));
     const outcomes = new Map<string, RestoreResult["rows"][number]>();

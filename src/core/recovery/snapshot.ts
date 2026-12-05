@@ -1,5 +1,7 @@
 import { isIPv4 } from "node:net";
 import { z } from "zod";
+import { exportDomainList } from "../domainLists";
+import type { PlusProfilePolicy } from "../plus";
 import type { Device, Profile, Routing } from "../model";
 
 const dayNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
@@ -73,12 +75,23 @@ const blockedDevice = z.strictObject({
   kind: z.literal("blocked_device"),
   deviceMac: macAddress,
 });
+const domainEntry = z.strictObject({
+  kind: z.literal("domain_entry"),
+  profileName,
+  list: z.enum(["allow", "block"]),
+  domain: z.string().max(1024).transform((text, ctx) => {
+    const domain = exportDomainList([text]);
+    if (domain) return domain;
+    ctx.addIssue({ code: "custom", message: "Expected a plain domain." });
+    return z.NEVER;
+  }),
+});
 const history = z.strictObject({
   kind: z.literal("history"),
   at: z.iso.datetime({ offset: true }),
 });
 
-const recoveryItemSchema = z.discriminatedUnion("kind", [reservation, forward, profile, schedule, profileMember, blockedDevice, history])
+const recoveryItemSchema = z.discriminatedUnion("kind", [reservation, forward, profile, schedule, profileMember, blockedDevice, domainEntry, history])
   .superRefine((item, ctx) => {
     if (item.kind === "schedule" && item.start === item.end) {
       ctx.addIssue({ code: "custom", path: ["end"], message: "End must differ from start" });
@@ -100,13 +113,14 @@ export const recoverySnapshotSchema = z.strictObject({
 
 export type RecoveryItem = z.infer<typeof recoveryItemSchema>;
 export type RecoverySnapshot = z.infer<typeof recoverySnapshotSchema>;
-export type RecoveryKind = "reservation" | "forward" | "profile" | "schedule";
+export type RecoveryKind = "reservation" | "forward" | "profile" | "schedule" | "domain_entry";
 export type RecoveryState = {
   /** Stable identity of the destination, including backend/account scope when available. */
   target: string;
   devices: (Pick<Device, "id" | "mac" | "ipv4" | "ssid"> & Partial<Pick<Device, "connected" | "blocked">>)[];
   routing: Pick<Routing, "reservations" | "forwards" | "lan">;
   profiles: Profile[];
+  domainPolicies?: ReadonlyMap<string, Pick<PlusProfilePolicy, "allow" | "block">>;
   capabilities: Partial<Record<RecoveryKind | "forwardRange", "supported" | "unsupported" | "unknown">>;
   /** Opt-in timestamps supplied by the caller from local history. */
   history?: { at: string }[];
@@ -146,6 +160,12 @@ export function exportSnapshot(state: RecoveryState): RecoverySnapshot {
     add({ kind: "profile", name: row.name });
     for (const memberId of row.deviceIds) {
       add({ kind: "profile_member", profileName: row.name, deviceMac: devicesById.get(memberId)?.mac });
+    }
+    const lists = state.domainPolicies?.get(row.id);
+    if (lists) {
+      for (const list of ["allow", "block"] as const) {
+        for (const domain of lists[list]) add({ kind: "domain_entry", profileName: row.name, list, domain });
+      }
     }
     for (const s of row.schedules) {
       add({ kind: "schedule", profileName: row.name, name: s.name, days: s.days, start: s.start, end: s.end, enabled: s.enabled });

@@ -14,12 +14,13 @@ async function adapter(ctx: CommandContext, includeHistory = false): Promise<Rec
   return {
     async read(): Promise<RecoveryState> {
       if (await timerOwner(backend) !== ownerId) throw new CommandError("access_denied", "The restore account changed.");
-      const [network, permissions, devices] = await Promise.all([
+      const [network, permissions, devices, capabilities] = await Promise.all([
         backend.network.get(net),
         backend.network.permissions(net),
         backend.device.list(net),
+        backend.network.capabilities(net),
       ]);
-      if (network.id !== net) throw new CommandError("access_denied", "The restore network changed.");
+      if (network.id !== net || capabilities.networkId !== net) throw new CommandError("access_denied", "The restore network changed.");
       const nat = network.connectionMode === "nat";
       const canApply = nat && network.status !== "offline" && !!permissions.role && !!testBackend;
       // Live restore is gated until the shared capability resolver can attest to
@@ -31,11 +32,17 @@ async function adapter(ctx: CommandContext, includeHistory = false): Promise<Rec
         nat ? backend.profile.list(net) : [],
         includeHistory ? backend.events.list(net, null) : null,
       ]);
+      const lists = capabilities.features.domainLists;
+      const readPolicy = backend.profile.demoPlusPolicy;
+      const domainPolicies = backend.kind === "demo" && lists.read.state === "available" && readPolicy
+        ? new Map(await Promise.all(profiles.map(async (profile) => [profile.id, await readPolicy(net, profile.id)] as const)))
+        : undefined;
       return {
         target: JSON.stringify([ownerId, net]),
         devices,
         routing,
         profiles,
+        domainPolicies,
         history: history?.events.map(({ at }) => ({ at })),
         capabilities: {
           reservation: routingAllowed && routing.lan !== null ? "supported" : "unknown",
@@ -43,6 +50,8 @@ async function adapter(ctx: CommandContext, includeHistory = false): Promise<Rec
           forwardRange: routingAllowed && network.capabilities.port_forward_range === true ? "supported" : "unknown",
           profile: profileAllowed ? "supported" : "unknown",
           schedule: profileAllowed && !!network.timezone ? "supported" : "unknown",
+          domain_entry: domainPolicies && lists.write.state === "available" && backend.profile.setDemoPlusDomain
+            ? "supported" : "unknown",
         },
       };
     },
@@ -55,6 +64,14 @@ async function adapter(ctx: CommandContext, includeHistory = false): Promise<Rec
         case "forward": return backend.routing.addForward(net, op.input);
         case "profile": return backend.profile.create(net, op.input);
         case "schedule": return backend.profile.addSchedule(net, op.profileId, op.input);
+        case "domain_entry": {
+          const write = backend.profile.setDemoPlusDomain;
+          const status = await backend.network.capabilities(net);
+          if (backend.kind !== "demo" || !write || status.networkId !== net || status.features.domainLists.write.state !== "available") {
+            throw new CommandError("access_denied", "The destination domain list is unavailable for changes.");
+          }
+          return write(net, op.profileId, op.list, op.domain, true);
+        }
       }
     },
   };
