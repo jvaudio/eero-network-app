@@ -16,6 +16,7 @@ import { Card, Empty } from "~/components/ui/card";
 import { Metric, PageHeader } from "~/components/ui/hero";
 import { SectionLink } from "~/components/ui/page";
 import { networkStatus, Status } from "~/components/ui/status";
+import { SettingsRecovery } from "~/features/controls/SettingsRecovery";
 import { entityColors } from "~/lib/chartColors";
 import type { ForwardList, PinholeList, ReservationList } from "../../../../core/commands/routing";
 import { formatCount } from "../../../../core/format";
@@ -103,6 +104,7 @@ export function PortsPage(_: PageProps) {
           <Reservations query={reservations} lookup={lookup} />
           <Forwards query={forwards} lookup={lookup} publicIp={publicIp} />
           <Pinholes query={pinholes} lookup={lookup} />
+          {network.data && <SettingsRecovery key={network.data.id} networkId={network.data.id} networkName={network.data.name} />}
         </div>
       )}
     </>

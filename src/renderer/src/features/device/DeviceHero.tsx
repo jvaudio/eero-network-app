@@ -13,6 +13,8 @@
  * device), blocked (only Unblock), guest (no Pause), wired (Signal `-`) and
  * bridge mode (no Pause, Block or Live throughput).
  */
+import { TimerControls } from "~/features/controls/TimerControls";
+import { WakeDeviceAction } from "~/features/controls/WakeDeviceAction";
 import { Ban, CircleCheck, Pause, Pencil, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -214,6 +216,12 @@ export function DeviceHero({ view, fallback, onBlock }: { view: DeviceView; fall
       actions={actions.length ? <>{actions}</> : undefined}
       aside={view.bridged || !d ? undefined : <DeviceNow device={d} timezone={view.network?.timezone} />}
     />
+    {ready && view.network?.id && !view.bridged && !view.guest && (
+      <div className="flex flex-wrap items-center gap-2">
+        <TimerControls key={`${view.network.id}:${ready.id}`} networkId={view.network.id} target={{ kind: "device", id: ready.id }} canStart={!ready.paused && !ready.blocked} />
+        <WakeDeviceAction networkId={view.network.id} device={ready} />
+      </div>
+    )}
     {ready && (
       <>
         <IconSheet key={`${ready.id}:${iconOpen}`} device={ready} open={iconOpen} onClose={() => setIconOpen(false)} />

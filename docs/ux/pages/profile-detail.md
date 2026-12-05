@@ -247,3 +247,6 @@ allows; the manual pause block is `inert`). The Profiles card menu has no
 - Page-load budget: `helpers.test.ts` runs `pageReads` (every read the page
   mounts) against the fake eero server: about 18 requests, no
   `/schedules` reads.
+
+
+A profile can be paused for a duration, with a countdown and an option to cancel auto-resume. The add-schedule sheet has school-night and nightly bedtime presets. Choosing a preset fills the fields so it can be reviewed and changed before using the existing schedule confirmation.

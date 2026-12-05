@@ -88,3 +88,6 @@ says "Plex was already removed" (no Undo) and the lists refresh. The sheets live
 - The address map only needs the DHCP config, reservations and current leases; it never scans the LAN.
 - The sheet for reservations and pinholes is not in the mockup; reuse the port forward sheet layout.
 - Commands added: `forward.validate` q.
+
+
+**Settings recovery** exports a password-free JSON snapshot with optional recent activity timestamps. The file contains network identifiers. Import a snapshot to preview each row, select eligible additions, and confirm them. The result shows verified, skipped and pending items. Refresh preview before retrying an interrupted restore.

@@ -109,6 +109,7 @@ export function followHostEvents(): () => void {
     if (event.type === "session.changed" && event.state === "signed_in") signedOutByUser = false;
     if (event.type === "session.changed" && event.state === "signed_out") endSession();
     if (event.type === "network.selected") invalidate();
+    if (event.type === "timers.changed") invalidate(["timer.list", "device.", "profile.", "guest.", "events."]);
   });
 }
 
@@ -337,10 +338,11 @@ export function invalidate(prefixes?: ReadonlyArray<string>): void {
 
 /** Areas whose cached queries also change when a command in the key area writes. */
 const RELATED: Record<string, ReadonlyArray<string>> = {
-  device: ["profile.", "eero."],
-  profile: ["device."],
+  device: ["profile.", "eero.", "timer.list"],
+  profile: ["device.", "timer.list"],
   eero: ["device.", "network."],
-  guest: ["device."],
+  guest: ["device.", "timer.list"],
+  recovery: ["reservation.", "forward.", "profile.", "device.", "events."],
   // The routing lists share one routing read in core, and device detail shows a device's reservation.
   reservation: ["forward.", "pinhole.", "device."],
   forward: ["reservation.", "pinhole.", "device."],

@@ -43,6 +43,11 @@ export const PRESETS: ReadonlyArray<{ label: string; days: ReadonlyArray<Day> }>
 export const NEW_SCHEDULE: ScheduleInput = { name: "New schedule", days: ["SUN", "MON", "TUE", "WED", "THU"], start: "21:00", end: "07:00", enabled: true };
 
 
+const BEDTIME_PRESETS: readonly ScheduleInput[] = [
+  { name: "School-night bedtime", days: ["SUN", "MON", "TUE", "WED", "THU"], start: "21:00", end: "07:00", enabled: true },
+  { name: "Nightly bedtime", days: [...SUN_FIRST], start: "22:00", end: "07:00", enabled: true },
+];
+
 /** "10h paused, 50h a week" (minutes rounded to a tenth of an hour). */
 export function pausedLine(input: Pick<ScheduleInput, "start" | "end" | "days">): string {
   const hours = (m: number) => `${Math.round((m / 60) * 10) / 10}h`;
@@ -155,6 +160,21 @@ function SheetBody({ profile: p, mode, onClose }: { profile: Profile; mode: Sche
         <WriteSwitch on={enabled} label="Schedule on" gate={FORM_GATE} onToggle={setEnabled} />
       </div>
 
+      {mode.kind === "add" && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Bedtime presets">
+          {BEDTIME_PRESETS.map((preset) => (
+            <Button key={preset.name} size="sm" variant="outline" onClick={() => {
+              setName(preset.name);
+              setStart(preset.start);
+              setEnd(preset.end);
+              setDays(preset.days);
+              setEnabled(preset.enabled);
+            }}>
+              {preset.name}
+            </Button>
+          ))}
+        </div>
+      )}
       <SheetField label="Schedule name" htmlFor="schedule-sheet-name" error={trimmed.length > 32 ? "Use 32 characters or fewer." : errors.name} helper={`${trimmed.length} / 32`}>
         <Input id="schedule-sheet-name" value={name} autoFocus={mode.kind === "add"} placeholder="Bedtime" onChange={(e) => setName(e.target.value)} />
       </SheetField>

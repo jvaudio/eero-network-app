@@ -13,6 +13,7 @@ export const SCENARIOS = {
   no_networks: "Signed in to an account that has no networks.",
   network_offline: "Maple Street is offline: internet down, every eero offline, devices disconnected.",
   eero_offline: "The Garage eero on Maple Street is offline and its devices have dropped.",
+  wake_ready: "Maple Street has a sleeping wired workstation for Wake-on-LAN.",
   empty_network: "Maple Street has its eeros but no devices and no profiles yet.",
   many_devices: "Maple Street with 120 more devices, to check long lists (Devices, the detail page switcher).",
   slow: "The default fixtures, but every read takes a moment (about 1.5 s), to show loading states.",
@@ -97,6 +98,19 @@ export function applyScenario(fx: DemoFixtures, name: ScenarioName, now: number)
         if (!n.admins.some((a) => a.role === "owner")) n.admins.unshift({ id: `demo-owner-${n.network.id}`, name: "Rose Kim", role: "owner", isYou: false });
       }
       fx.account.canTransfer = false;
+      return { signedIn: true, reads: "normal" };
+    }
+
+    case "wake_ready": {
+      const source = maple?.devices.find((device) => device.connected && device.band === "wired");
+      if (maple && source) {
+        maple.devices.push({
+          ...structuredClone(source),
+          id: "004d55e0ce01", mac: "00:4d:55:e0:ce:01", name: "Workshop PC", nickname: "Workshop PC",
+          hostname: "workshop-pc", ipv4: "192.168.4.249", ipv6: [], ipv6LinkLocal: null, connected: false,
+          lastActive: at(15), band: null, lastKnownBand: "wired", wiredPort: null, profileId: null,
+        });
+      }
       return { signedIn: true, reads: "normal" };
     }
 

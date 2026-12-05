@@ -17,6 +17,7 @@ import { Button } from "~/components/ui/button";
 import { Card, Empty } from "~/components/ui/card";
 import { SectionError } from "~/components/ui/page";
 import { RenameSheet } from "~/components/ui/rename-sheet";
+import { TimerControls } from "~/features/controls/TimerControls";
 import { ProfileSheet, type SheetMode, useDeleteProfile } from "~/features/profiles/ProfileCards";
 import { TopBarTitleSwitcher } from "~/features/shell/TitleSwitcher";
 import { profileItems } from "~/features/palette/search";
@@ -96,6 +97,9 @@ function OneProfile({ params }: PageProps) {
       <ProfileSheet mode={sheet} onClose={() => setSheet(null)} />
 
       <ProfileHero profile={data} color={color} timezone={timezone} fading={profile.fading} onRename={() => setRenaming(true)} />
+      {data && network.data?.id && (
+        <TimerControls key={`${network.data.id}:${data.id}`} networkId={network.data.id} target={{ kind: "profile", id: data.id }} canStart={!data.paused && data.state !== "paused"} />
+      )}
       {data && (
         // The same Rename sheet as device and eero detail.
         <RenameSheet
