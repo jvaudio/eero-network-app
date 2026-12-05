@@ -4,7 +4,7 @@ import type { Backend } from "../backend";
 import { BackendError, CommandError } from "../errors";
 import type { ConnectionMode, Iso, Permissions, Status } from "../model";
 import { permissionFor } from "../spec";
-import type { UniFiFeed, UniFiSiteRead } from "./unifi";
+import { uniFiStatus, type UniFiFeed, type UniFiSiteRead } from "./unifi";
 
 type EeroScope = { provider: "eero"; accountScope: string; networkId: string };
 type UniFiScope = { provider: "unifi"; connectionId: string; siteId: string };
@@ -61,7 +61,11 @@ export type UniFiBinding = {
 };
 
 type ScopedProviderOptions = {
-  backend: Pick<Backend, "network" | "eero" | "device">;
+  backend: {
+    network: Pick<Backend["network"], "get" | "permissions">;
+    eero: Pick<Backend["eero"], "list">;
+    device: Pick<Backend["device"], "list">;
+  };
   /** Host-owned binding lookup. The eero account ID and UniFi credential stay in the host. */
   findBinding(accountId: string, networkId: string): Promise<UniFiBinding | null>;
   now?: () => number;
@@ -89,17 +93,6 @@ function eeroUnavailable(err: unknown): UnavailableReason {
 
 function hashIdentity(...parts: string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-}
-
-function unifiStatus(value: string): Status {
-  switch (value) {
-    case "ONLINE": return "online";
-    case "OFFLINE": return "offline";
-    case "UPDATING": return "updating";
-    case "CONNECTION_INTERRUPTED":
-    case "ISOLATED": return "degraded";
-    default: return "unknown";
-  }
 }
 
 /** Read a single eero deployment and its explicitly bound UniFi site. */
@@ -236,7 +229,7 @@ function createScopedReader({
       id: node.id,
       name: node.name,
       model: node.model,
-      status: unifiStatus(node.state),
+      status: uniFiStatus(node.state),
       firmware: node.firmwareVersion ?? null,
       features: node.features,
       interfaces: node.interfaces,

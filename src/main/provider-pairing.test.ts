@@ -33,8 +33,8 @@ function setup() {
     .mockResolvedValueOnce(response([]));
   const loadCredential = vi.fn(async () => "synthetic-unifi-credential");
   const options = { backend: { ...backend, network: { ...backend.network, capabilities } }, config, fetch, loadCredential };
-  const read = createHostProviderPairing(options);
-  return { read, options, scope, controller, permissions, networkList, accountGet, capabilities, deviceList, eeroList, fetch, loadCredential };
+  const { readInventory: read, sidecar } = createHostProviderPairing(options);
+  return { read, sidecar, options, scope, controller, permissions, networkList, accountGet, capabilities, deviceList, eeroList, fetch, loadCredential };
 }
 
 describe("host-owned provider pairing", () => {
@@ -115,5 +115,21 @@ describe("host-owned provider pairing", () => {
     } })).toThrow("Invalid UniFi pairing configuration.");
     expect(fetch).not.toHaveBeenCalled();
     expect(loadCredential).not.toHaveBeenCalled();
+  });
+
+  it("reads only the paired upstream device for the OPS sidecar, with no extra eero read", async () => {
+    const fixture = setup();
+    const scope = { accountId, siteId: networkId, connectionMode: "bridged" as const };
+    await expect(fixture.sidecar.read(scope, fixture.scope.signal))
+      .resolves.toEqual({ health: "healthy", observedAt: null });
+    expect(fixture.fetch.mock.calls.map(([url]) => new URL(String(url)).pathname))
+      .toEqual([localSites, `${localSites}/${siteId}/devices`]);
+    expect(fixture.networkList).not.toHaveBeenCalled();
+    expect(fixture.permissions).not.toHaveBeenCalled();
+    expect(fixture.capabilities).not.toHaveBeenCalled();
+
+    await expect(fixture.sidecar.read({ ...scope, accountId: "another-account" }, fixture.scope.signal))
+      .resolves.toBeNull();
+    expect(fixture.loadCredential).toHaveBeenCalledTimes(1);
   });
 });

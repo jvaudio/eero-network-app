@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Status } from '../model'
 
 type Unavailable = {
   state: 'unavailable'
@@ -42,6 +43,17 @@ const clientSchema = z.object({
 
 export type UniFiDevice = z.infer<typeof deviceSchema>
 export type UniFiClient = z.infer<typeof clientSchema>
+
+export function uniFiStatus(value: string): Status {
+  switch (value) {
+    case 'ONLINE': return 'online'
+    case 'OFFLINE': return 'offline'
+    case 'UPDATING': return 'updating'
+    case 'CONNECTION_INTERRUPTED':
+    case 'ISOLATED': return 'degraded'
+    default: return 'unknown'
+  }
+}
 
 const prefix = '/proxy/network/integration/v1/sites'
 const pageSize = 25
@@ -109,7 +121,7 @@ export function createUniFiReader(options: {
   origin: string
   readKey: () => Promise<string | null>
   fetch?: typeof fetch
-}): { readSite(siteId: string, signal?: AbortSignal): Promise<UniFiSiteRead> } {
+}) {
   const origin = canonicalOrigin(options.origin)
   const request = options.fetch ?? globalThis.fetch
 
@@ -173,40 +185,51 @@ export function createUniFiReader(options: {
     return unavailable('invalid_response')
   }
 
+  async function authorizeSite(siteId: string, signal?: AbortSignal) {
+    if (signal?.aborted) return unavailable('cancelled')
+    if (!origin) return unavailable('unreachable')
+    if (!id.safeParse(siteId).success) return unavailable('site_unavailable')
+
+    let key: string | null
+    try {
+      key = await options.readKey()
+    } catch {
+      return unavailable('missing_credentials')
+    }
+    if (signal?.aborted) return unavailable('cancelled')
+    if (!key || !key.trim() || /[^\x21-\x7e]/.test(key)) {
+      return unavailable('missing_credentials')
+    }
+
+    const timeout = AbortSignal.timeout(siteReadTimeoutMs)
+    const siteReadSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+    const sites = await list(prefix, key, siteSchema, siteReadSignal)
+    if (signal?.aborted) return unavailable('cancelled')
+    if (sites.state === 'unavailable') return sites
+    const normalizedId = siteId.toLowerCase()
+    if (!sites.value.some((site) => site.id === normalizedId)) {
+      return unavailable('site_unavailable')
+    }
+
+    return { state: 'available' as const, path: `${prefix}/${normalizedId}`, key, siteReadSignal }
+  }
+
   return {
-    async readSite(siteId, signal) {
-      const cancelled = () => bothUnavailable(unavailable('cancelled'))
-      if (signal?.aborted) return cancelled()
-      if (!origin) return bothUnavailable(unavailable('unreachable'))
-      if (!id.safeParse(siteId).success) return bothUnavailable(unavailable('site_unavailable'))
-
-      let key: string | null
-      try {
-        key = await options.readKey()
-      } catch {
-        return bothUnavailable(unavailable('missing_credentials'))
-      }
-      if (signal?.aborted) return cancelled()
-      if (!key || !key.trim() || /[^\x21-\x7e]/.test(key)) {
-        return bothUnavailable(unavailable('missing_credentials'))
-      }
-
-      const timeout = AbortSignal.timeout(siteReadTimeoutMs)
-      const siteReadSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-      const sites = await list(prefix, key, siteSchema, siteReadSignal)
-      if (signal?.aborted) return cancelled()
-      if (sites.state === 'unavailable') return bothUnavailable(sites)
-      const normalizedId = siteId.toLowerCase()
-      if (!sites.value.some((site) => site.id === normalizedId)) {
-        return bothUnavailable(unavailable('site_unavailable'))
-      }
-
-      const path = `${prefix}/${normalizedId}`
+    async readSite(siteId: string, signal?: AbortSignal): Promise<UniFiSiteRead> {
+      const scope = await authorizeSite(siteId, signal)
+      if (scope.state === 'unavailable') return bothUnavailable(scope)
+      const { path, key, siteReadSignal } = scope
       const [devices, clients] = await Promise.all([
         list(`${path}/devices`, key, deviceSchema, siteReadSignal),
         list(`${path}/clients`, key, clientSchema, siteReadSignal),
       ])
-      return signal?.aborted ? cancelled() : { devices, clients }
+      return signal?.aborted ? bothUnavailable(unavailable('cancelled')) : { devices, clients }
+    },
+    async readDevices(siteId: string, signal: AbortSignal): Promise<UniFiFeed<UniFiDevice[]>> {
+      const scope = await authorizeSite(siteId, signal)
+      if (scope.state === 'unavailable') return scope
+      const devices = await list(`${scope.path}/devices`, scope.key, deviceSchema, scope.siteReadSignal)
+      return signal.aborted ? unavailable('cancelled') : devices
     },
   }
 }
