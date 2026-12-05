@@ -107,9 +107,33 @@ export function followHostEvents(): () => void {
   if (typeof mesh.on !== "function") return () => {};
   return mesh.on((event) => {
     if (event.type === "session.changed" && event.state === "signed_in") signedOutByUser = false;
-    if (event.type === "session.changed" && event.state === "signed_out") endSession();
-    if (event.type === "network.selected") invalidate();
+    if (event.type === "session.changed" && event.state === "signed_out") {
+      selectNetworkForView(null);
+      clearScopedQueries();
+      endSession();
+    }
+    if (event.type === "network.selected") {
+      selectNetworkForView(event.networkId);
+      invalidate();
+    }
   });
+}
+
+let currentSelection: string | null = null;
+const selectionListeners = new Set<() => void>();
+
+function selectNetworkForView(id: string | null): void {
+  if (id === currentSelection) return;
+  currentSelection = id;
+  for (const listener of selectionListeners) listener();
+}
+
+/** Latest explicit host selection, available before the next network query resolves. */
+export function useSelectedNetworkId(): string | null {
+  return useSyncExternalStore(
+    (listener) => (selectionListeners.add(listener), () => { selectionListeners.delete(listener); }),
+    () => currentSelection,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -176,6 +200,8 @@ type Entry = {
   active: number;
   /** Set when a write made the data stale; the next poll or mount refetches. */
   stale: boolean;
+  /** Incremented when a prior account's scoped results are discarded. */
+  generation: number;
   /** Interval in seconds of each mounted reader that polls. One timer serves them all. */
   pollers: number[];
   /** The poll timer, and the interval it was set for. */
@@ -185,6 +211,22 @@ type Entry = {
 
 const EMPTY: QuerySnapshot<never> = { data: undefined, error: null, loading: false, fetchedAt: null };
 const entries = new Map<string, Entry>();
+
+function scopedNetwork(params: unknown): string | null {
+  return typeof params === "object" && params !== null && "networkId" in params && typeof params.networkId === "string"
+    ? params.networkId : null;
+}
+
+function clearScopedQueries(): void {
+  for (const entry of entries.values()) {
+    if (scopedNetwork(entry.params) === null) continue;
+    entry.generation += 1;
+    entry.inflight = null;
+    entry.inflightFresh = false;
+    entry.stale = true;
+    update(entry, EMPTY);
+  }
+}
 
 /** Stable key for id plus params, independent of key order. */
 export function queryKey(id: string, params?: unknown): string {
@@ -206,7 +248,7 @@ function entryFor(id: string, params: unknown): Entry {
   const key = queryKey(id, params);
   let entry = entries.get(key);
   if (!entry) {
-    entry = { id, params, snapshot: EMPTY, inflight: null, inflightFresh: false, listeners: new Set(), active: 0, stale: true, pollers: [], pollTimer: undefined, pollSec: null };
+    entry = { id, params, snapshot: EMPTY, inflight: null, inflightFresh: false, listeners: new Set(), active: 0, stale: true, generation: 0, pollers: [], pollTimer: undefined, pollSec: null };
     entries.set(key, entry);
   }
   return entry;
@@ -231,8 +273,10 @@ function fetchEntry(entry: Entry, fresh = false): Promise<void> {
   // Data already on screen stays as it is; only the app-wide indicator shows the refetch.
   const background = entry.snapshot.data !== undefined;
   if (background) setUpdating(1);
+  const generation = entry.generation;
   entry.inflight = execute(entry.id, entry.params, fresh ? { fresh } : undefined).then((res) => {
     if (background) setUpdating(-1);
+    if (generation !== entry.generation) return;
     entry.inflight = null;
     entry.inflightFresh = false;
     if (res.ok) update(entry, { data: res.result, error: null, loading: false, fetchedAt: Date.now() });
@@ -439,6 +483,8 @@ export type QueryOptions = {
   poll?: boolean | number;
   /** `false` skips the query (for example until an id is known). */
   enabled?: boolean;
+  /** Background feeds can render independently of the route's first paint. */
+  holdPage?: boolean;
 };
 
 export type QueryState<R> = QuerySnapshot<R> & {
@@ -459,7 +505,7 @@ export type QueryState<R> = QuerySnapshot<R> & {
 const FADE_DELAY_MS = 150;
 
 export function useQuery<R = unknown>(id: string, params?: unknown, options: QueryOptions = {}): QueryState<R> {
-  const { poll = false, enabled = true } = options;
+  const { poll = false, enabled = true, holdPage = true } = options;
   const key = queryKey(id, params);
   const entry = entryFor(id, params);
   const snapshot = useSyncExternalStore(
@@ -491,7 +537,7 @@ export function useQuery<R = unknown>(id: string, params?: unknown, options: Que
   }, [key, enabled, intervalSec]);
 
   // The page transition waits for first loads of the page's own queries.
-  useHoldPage(enabled && snapshot.data === undefined && snapshot.error === null);
+  useHoldPage(holdPage && enabled && snapshot.data === undefined && snapshot.error === null);
 
   const fading = useFade(snapshot.loading && snapshot.data === undefined);
   const refetch = useCallback((options?: { fresh?: boolean }) => {

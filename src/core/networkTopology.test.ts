@@ -164,7 +164,7 @@ describe("buildNetworkTopology", () => {
     });
     for (const [id, kind] of [
       [parentConflict.id, "wired"], [linkConflict.id, "unknown"], [duplicate.id, "wireless"], [mediumConflict.id, "unknown"],
-    ]) {
+    ] as const) {
       expect(snapshot.nodes.get(key("device", id))).toMatchObject({
         parentId: key("group", "unresolved"),
         attachedEeroId: null,
