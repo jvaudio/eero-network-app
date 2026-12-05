@@ -1,4 +1,4 @@
-/* Mesh UI website: the headline's arrival, the header's hairline, the app's
+/* Eero Network App preview: the headline's arrival, the header's hairline, the app's
    clickable pages, and the download button that names the visitor's system. No third-party code. */
 (function () {
   document.documentElement.classList.add("js");
@@ -37,7 +37,7 @@
       app.classList.toggle("light", t === "light");
       nav.src = src(id, "nav", t); head.src = src(id, "head", t);
       page.src = src(id, "body", t); page.height = HEIGHTS[t][id];
-      page.alt = "Mesh UI's " + button.getAttribute("aria-label") + " page, in demo mode, " + t + " theme.";
+      page.alt = "Upstream Mesh UI " + button.getAttribute("aria-label") + " page, in demo mode, " + t + " theme.";
       body.classList.remove("loading"); body.scrollTop = top;
     });
   }

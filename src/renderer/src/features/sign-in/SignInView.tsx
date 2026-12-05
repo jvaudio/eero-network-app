@@ -290,7 +290,7 @@ function Welcome({
   const [phone, setPhone] = useState(lastLogin?.kind === "phone" ? lastLogin.value : "");
   const [country, setCountry] = useState(lastLogin?.country ?? "+1");
   const [amazonOpening, setAmazonOpening] = useState(false);
-  // Relaunches Mesh UI with or without --demo (src/main/demo-switch.ts); the CLI and MCP hosts refuse it.
+  // Relaunches Eero Network App with or without --demo (src/main/demo-switch.ts); the CLI and MCP hosts refuse it.
   const demoSwitch = useCommand<{ enabled: boolean }, { demo: boolean; restarting: boolean }>("app.demo.set");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -462,16 +462,16 @@ function Welcome({
           ) : storage === "memory" ? (
             <>
               <LockOpen className="size-3 shrink-0" />
-              No system keychain found. You'll stay signed in only until Mesh UI closes.
+              No system keychain found. You'll stay signed in only until Eero Network App closes.
             </>
           ) : null}
         </div>
         <FootNote icon={<FlaskConical />} className="mt-0">
           {demoSwitch.result?.restarting ? (
-            <span>Restarting Mesh UI...</span>
+            <span>Restarting Eero Network App...</span>
           ) : demoSwitch.error ? (
             <span>
-              Start Mesh UI with <span className="font-mono">--demo</span> to explore sample networks.
+              Start Eero Network App with <span className="font-mono">--demo</span> to explore sample networks.
             </span>
           ) : (
             <span>

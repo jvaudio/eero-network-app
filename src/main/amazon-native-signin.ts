@@ -138,7 +138,7 @@ export function createAmazonSignIn(deps: AmazonSignInDeps): { signIn(): Promise<
           height: 820,
           minWidth: 850,
           minHeight: 650,
-          title: "Sign in with Amazon · Mesh UI",
+          title: "Sign in with Amazon · Eero Network App",
           autoHideMenuBar: true,
           show: true,
           ...(parent ? { parent, modal: true } : {}),

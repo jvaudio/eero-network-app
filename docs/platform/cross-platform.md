@@ -17,12 +17,12 @@ differs per OS and how the code handles it.
 
 ## Paths
 
-`app.setPath("userData", <appData>/mesh-ui)` runs before the app is ready, so
+`app.setPath("userData", <appData>/eero-network-app)` runs before the app is ready, so
 the folder is lowercase on every OS.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Config dir | `~/Library/Application Support/mesh-ui/` | `%APPDATA%\mesh-ui\` | `~/.config/mesh-ui/` (honours `XDG_CONFIG_HOME`) |
+| Config dir | `~/Library/Application Support/eero-network-app/` | `%APPDATA%\eero-network-app\` | `~/.config/eero-network-app/` (honours `XDG_CONFIG_HOME`) |
 | Session | `session.json` | `session.json` | `session.json` |
 | Settings (shared with the CLI) | `settings.json` | `settings.json` | `settings.json` |
 | Window size and position | `window-state.json` | `window-state.json` | `window-state.json` |
@@ -40,7 +40,7 @@ Never hard-code a separator; use `path.join`.
 
 | OS | `safeStorage` backend | Counts as a keychain | Notes |
 | --- | --- | --- | --- |
-| macOS | Keychain item "Mesh UI Safe Storage" | Yes | Item is tied to the signed app; an unsigned dev build gets its own item, so dev sessions do not mix with release ones |
+| macOS | Keychain item "Eero Network App Safe Storage" | Yes | Item is tied to the signed app; an unsigned dev build gets its own item, so dev sessions do not mix with release ones |
 | Windows | DPAPI (key kept encrypted in `Local State` in the config dir) | Yes | Per user; roaming profiles carry it |
 | Linux | `gnome_libsecret`, `kwallet`, `kwallet5`, `kwallet6` | Yes | Needs a Secret Service or KWallet on the session D-Bus |
 | Linux | `basic_text`, `unknown` | **No** | Session stays in memory; sign in each launch |
@@ -156,7 +156,7 @@ The OS keeps the truth, so turning it off in system settings shows in Mesh UI.
 | --- | --- |
 | macOS | A login item (`app.setLoginItemSettings`); a login launch is seen with `wasOpenedAtLogin` |
 | Windows | The Run key entry Electron writes for this exe, with `--hidden` (NSIS and the portable zip) |
-| Linux | `~/.config/autostart/mesh-ui.desktop` (or under `$XDG_CONFIG_HOME`), `Exec` the AppImage file or the installed binary with `--hidden`; an entry the desktop turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads as off |
+| Linux | `~/.config/autostart/eero-network-app.desktop` (or under `$XDG_CONFIG_HOME`), `Exec` the AppImage file or the installed binary with `--hidden`; an entry the desktop turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads as off |
 
 - With Keep running in the tray on, a login launch always starts hidden in
   the tray. On Linux the panel's tray host can start after Mesh UI, so a
@@ -181,7 +181,7 @@ The OS keeps the truth, so turning it off in system settings shows in Mesh UI.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Launcher | `/usr/local/bin/mesh-ui` symlink, installed from Settings | `mesh-ui.cmd` in `<install dir>\bin`, added to user `PATH` by NSIS | `/usr/bin/mesh-ui` (deb, rpm); `~/.local/bin/mesh-ui` from Settings (AppImage) |
+| Launcher | `/usr/local/bin/eero-network-app` symlink, installed from Settings | `eero-network-app.cmd` in `<install dir>\bin`, added to user `PATH` by NSIS | `/usr/bin/eero-network-app` (deb, rpm); `~/.local/bin/eero-network-app` from Settings (AppImage) |
 | How it starts | App binary with `--cli` | Node-mode relay spawns the app with `--cli` (console output) | App binary with `--cli` |
 | Dock or taskbar icon | Hidden (`app.dock.hide()`) | None (no window) | None |
 | No display | n/a | n/a | Launcher always drops `DISPLAY` and `WAYLAND_DISPLAY` and adds `--ozone-platform=headless --disable-gpu` |
@@ -204,5 +204,5 @@ Full detail in [build-and-release.md](build-and-release.md#cli-launcher).
 - UI screenshots in demo mode are taken on Linux in CI; the milestone review
   adds macOS and Windows screenshots when a change touches the titlebar,
   menus or notifications.
-- Packaging is smoke-tested per OS in the release workflow: install, launch
-  with `--demo`, run `mesh-ui --demo run app.info`, uninstall.
+- The manual package workflow exercises each unpacked build in demo mode.
+  Install and uninstall behavior is checked separately on the target OS.

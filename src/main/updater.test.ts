@@ -60,6 +60,7 @@ let updater: Updater | null;
 function make(install: InstallKind = "mac", extra: Partial<Parameters<typeof createUpdater>[0]> = {}): Updater {
   updater = createUpdater({
     install,
+    feedConfigured: true,
     settings: async () => settings,
     onChange: (s) => events.push(s),
     load: async () => {
@@ -93,6 +94,15 @@ afterEach(() => {
 });
 
 describe("updater schedule", () => {
+  it.each(["mac", "nsis", "appimage"] as const)("never starts or checks an unconfigured %s build", async (install) => {
+    const update = make(install, { feedConfigured: false });
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(FIRST_CHECK_MS);
+    expect((await update.check()).state).toBe("unsupported");
+    await expect(update.install()).rejects.toThrow("No update is ready");
+    expect(loads).toBe(0);
+  });
+
   it("checks 10 s after launch, then every 6 h", async () => {
     make();
     await advance(FIRST_CHECK_MS - 1);

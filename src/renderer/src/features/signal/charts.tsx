@@ -744,7 +744,7 @@ export function HistoryLines({ history, loading }: { history: SignalHistory | un
         );
       })}
       </div>
-      {history && history.devices.length === 0 && <p className="py-6 text-center text-muted-foreground text-sm">Recording. Lines appear after a few minutes with Mesh UI open.</p>}
+      {history && history.devices.length === 0 && <p className="py-6 text-center text-muted-foreground text-sm">Recording. Lines appear after a few minutes with Eero Network App open.</p>}
       {tip.node}
     </div>
   );

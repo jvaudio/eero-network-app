@@ -103,7 +103,7 @@ function OneProfile({ params }: PageProps) {
           onClose={() => setRenaming(false)}
           title={`Rename ${data.name}`}
           saveLabel="Rename profile"
-          subtitle="Shown everywhere in Mesh UI and the eero app"
+          subtitle="Shown everywhere in Eero Network App and the eero app"
           value={data.name}
           error={rename.error?.code === "bad_params" ? rename.error.message : null}
           onSave={(next) =>

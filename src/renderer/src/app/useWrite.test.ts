@@ -290,10 +290,10 @@ describe("performWrite: errors", () => {
     expect(errorText("x.y", { code: "rate_limited", message: "" })).toBe("eero is rate limiting requests. Try again shortly.");
   });
 
-  it("an unknown command says Mesh UI could not run it", async () => {
+  it("an unknown command says Eero Network App could not run it", async () => {
     const t = setup();
     await performWrite({ id: "kit.nothing.here" }, t.deps);
-    expect(toast.list()).toMatchObject([{ kind: "error", detail: "Mesh UI could not run kit.nothing.here." }]);
+    expect(toast.list()).toMatchObject([{ kind: "error", detail: "Eero Network App could not run kit.nothing.here." }]);
   });
 });
 
