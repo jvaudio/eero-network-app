@@ -711,9 +711,20 @@ write or a change reversed between observations cannot be identified.
 Wake accepts the inventory ID of an offline wired main-network device with a
 unique permanent address. The desktop checks the selected site's gateway
 subnet, its local adapter's address and inventory identity, and the exact
-on-link broadcast route. Windows, bridge mode, and missing/ambiguous route
-evidence fail closed. The inventory reports the later online state separately.
-The `wake_ready` demo scenario exercises the UI with a synthetic sender.
+on-link broadcast route. Bridge mode and missing or ambiguous route evidence
+fail closed. The inventory reports the later online state separately. The
+`wake_ready` demo scenario exercises the UI with a synthetic sender.
+
+On Windows the desktop uses local NetTCPIP queries in Windows PowerShell to
+confirm a unique active host route for the exact directed broadcast and a
+preferred source on the same connected interface. It requires on-link routing
+and strong host send behavior, then rechecks after binding the UDP socket to
+the verified IPv4 address. An unavailable module or a conflicting route leaves
+wake unavailable. The Windows route and socket fixtures use synthetic data.
+Native Windows wake still needs a check on an authorized test LAN.
+[Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute)
+[Get-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netroute)
+[Get-NetIPInterface](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netipinterface)
 
 Recovery imports only version 1 JSON. A snapshot can include reservations,
 IPv4 forwards, named profiles and their schedules. Device memberships,
