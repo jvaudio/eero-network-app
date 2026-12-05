@@ -86,6 +86,7 @@ export const ROUTES: ReadonlyArray<RouteDef> = [
   { id: "profiles", path: "/profiles", title: "Profiles", icon: Users, nav: "network", count: "profiles", natOnly: true, doc: "profiles.md" },
   { id: "profile", path: "/profiles/:profileId", title: "Profile", icon: Users, parent: "profiles", natOnly: true, doc: "profile-detail.md" },
   { id: "signal", path: "/signal", title: "Signal", icon: Signal, nav: "network", doc: "signal.md" },
+  { id: "signal", path: "/signal/:section", title: "Signal", icon: Signal, doc: "signal.md" },
   { id: "activity", path: "/activity", title: "Activity", icon: Activity, nav: "network", doc: "activity.md" },
   { id: "wifi", path: "/settings/wifi", title: "Wi-Fi network", icon: Wifi, nav: "settings", doc: "wifi.md" },
   { id: "guest", path: "/guest", title: "Guest network", icon: Ticket, nav: "settings", doc: "guest.md" },

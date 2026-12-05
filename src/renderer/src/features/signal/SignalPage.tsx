@@ -25,6 +25,7 @@ import { Metric, PageHeader } from "~/components/ui/hero";
 import { Footnote, GatedButton, SectionError, useNow } from "~/components/ui/page";
 import { Status, StatusDot } from "~/components/ui/status";
 import { SignalBars } from "~/features/devices/DeviceTable";
+import { SurveyWorkspace } from "~/features/rf/SurveyWorkspace";
 import { useTopBarUpdated } from "~/features/shell/TopBar";
 import { bandColor, entityColors, signalQualityColors, wifiGenerationColors } from "~/lib/chartColors";
 import { deviceIcon } from "~/lib/deviceIcons";
@@ -65,7 +66,12 @@ function DeviceLink({ id, name, className }: { id: string; name: string; classNa
 const TH = "px-4 py-2 font-normal";
 const TD = "px-4 py-2";
 
-export function SignalPage(_props: PageProps) {
+export function SignalPage({ params }: PageProps) {
+  if (params.section === "surveys") return <SurveyWorkspace defaultOpen />;
+  return <SignalOverview />;
+}
+
+function SignalOverview() {
   const health = useQuery<WifiHealth>("wifi.health", undefined, { poll: true });
   const insights = useQuery<WifiInsights>("wifi.insights");
   // More than the default six, so a network with many dropouts shows them all; the list scrolls past seven.
@@ -86,6 +92,7 @@ export function SignalPage(_props: PageProps) {
       ) : (
         <div className="flex flex-col gap-14">
           <MeshSection health={h} eeros={eeros.data} colors={colors} loading={loading} />
+          <SurveyWorkspace />
           <SpeedSection health={h} names={names} loading={loading} />
           {/* Side by side, the two share rows (subgrid): headers, cards and footnotes line up, and the history card takes Airwaves' height. */}
           <div className="grid gap-x-7 gap-y-14 lg:grid-cols-2">

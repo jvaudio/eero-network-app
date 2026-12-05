@@ -27,6 +27,7 @@ export { commands as recovery } from "./recovery";
 export { commands as routing } from "./routing";
 export { commands as settings } from "./settings";
 export { commands as signal } from "./signal";
+export { commands as survey } from "./survey";
 export { commands as timer } from "./timer";
 export { commands as updates } from "./updates";
 export { commands as usage } from "./usage";

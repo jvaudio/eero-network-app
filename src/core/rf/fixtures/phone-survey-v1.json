@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "method": "phone-import",
+  "provenance": "synthetic",
+  "instrument": "Demo handset",
+  "procedure": "Associated connection RSSI, stationary for 20 seconds",
+  "units": {
+    "signalDbm": "dBm",
+    "downloadMbps": "Mbps",
+    "uploadMbps": "Mbps",
+    "latencyMs": "ms"
+  },
+  "samples": [
+    {
+      "pointId": "hall",
+      "at": "2026-12-04T18:00:00Z",
+      "signalDbm": -68
+    },
+    {
+      "pointId": "study",
+      "at": "2026-12-04T18:01:00Z",
+      "signalDbm": -72,
+      "latencyMs": 18
+    }
+  ]
+}

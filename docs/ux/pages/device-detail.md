@@ -111,6 +111,15 @@ and next device in the Devices table's order. Sidebar item Devices stays active.
      Left out for guests and in bridge mode; dimmed while the device is
      blocked ("Unblock Kitchen Echo to change its profile").
 
+## Roaming history
+
+Device details can show access-point and band changes from retained association
+snapshots for devices watched in local monitoring. Each inferred change shows
+the comparison window, the prior and new associations, and any signal or
+negotiated RX and TX rates recorded at either endpoint. Offline, reconnect
+and collection gap entries describe the recorded evidence. The exact time and
+cause of a transition are unknown between snapshots.
+
 ## Data
 
 | Element | Command | Refresh |
