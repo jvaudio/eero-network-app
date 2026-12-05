@@ -172,6 +172,7 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
         tabIndex={0}
         role="region"
         aria-label="Scrollable network diagram"
+        data-map-viewport
         aria-describedby={helpId}
         className="h-[min(55vh,32rem)] min-h-56 cursor-grab overflow-auto overscroll-contain bg-background/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
         onPointerDown={startPan}
@@ -208,7 +209,7 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
                   }}
                   tabIndex={node.id === tabStopId ? 0 : -1}
                   data-topology-node={node.id}
-                  aria-pressed={isSelected}
+                  aria-pressed={node.kind === "group" ? undefined : isSelected}
                   aria-label={[node.label, caption, link].filter(Boolean).join(", ")}
                   className={cn(
                     "absolute flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-left shadow-xs hover:bg-accent focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -216,7 +217,12 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
                     isSelected && "border-ring bg-accent ring-1 ring-ring",
                   )}
                   style={{ left: x, top: y, width: MAP_NODE_WIDTH, minHeight: MAP_NODE_HEIGHT }}
-                  onClick={(event) => onInspect(node.id, event.currentTarget)}
+                  onClick={(event) => {
+                    if (node.kind === "group") {
+                      const child = node.children.find((id) => layout.nodes.has(id));
+                      if (child) nodeButtons.current.get(child)?.focus();
+                    } else onInspect(node.id, event.currentTarget);
+                  }}
                   onPointerEnter={(event) => {
                     if (event.pointerType !== "touch") onPreview(node.id, event.currentTarget, "pointer");
                   }}
