@@ -171,7 +171,7 @@ export function NetworkTree({
               }
             }}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center gap-1.5 border-b border-border/50 py-1.5 pe-2 last:border-0 @md:gap-2 @md:pe-3",
+              "flex min-h-11 cursor-pointer items-center gap-1 border-b border-border/50 py-1.5 pe-1 last:border-0 @md:gap-2 @md:pe-3",
               "hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               selectedId === node.id && "bg-muted",
             )}
@@ -181,13 +181,13 @@ export function NetworkTree({
               aria-hidden="true"
               data-disclosure={expanded !== undefined && !includedIds ? "" : undefined}
               className={cn(
-                "grid h-8 w-5 shrink-0 place-items-center rounded-md text-muted-foreground @md:w-8",
+                "grid min-h-8 w-5 shrink-0 place-items-center rounded-md text-muted-foreground @md:w-8",
                 expanded !== undefined && !includedIds && "hover:bg-muted",
               )}
             >
-              {expanded !== undefined && <Chevron className="size-4" />}
+              {expanded !== undefined && <Chevron className="size-[16px] @md:size-4" />}
             </span>
-            <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <Icon aria-hidden="true" className="size-[16px] shrink-0 text-muted-foreground @md:size-4" />
             <span className="min-w-0 flex-1 wrap-anywhere @md:flex @md:flex-wrap @md:items-baseline @md:gap-x-2">
               <span className="block text-sm font-medium">{node.label}</span>
               {caption && <span className="block text-xs text-muted-foreground">{caption}</span>}

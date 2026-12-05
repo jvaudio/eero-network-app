@@ -16,7 +16,7 @@ export function filterTopology(snapshot: NetworkTopologySnapshot, search: string
         (clientFilter === "offline" && !device.connected) ||
         (clientFilter === "guest" && device.ssid === "guest") ||
         (clientFilter === "wired" && node.link.kind === "wired") ||
-        (device.connected && clientFilter === device.band);
+        (clientFilter !== "wired" && device.connected && clientFilter === device.band);
       if (!matchesFilter) continue;
       const eeroId = node.attachedEeroId ?? node.historicalEeroId;
       const parent = eeroId ? snapshot.nodes.get(topologyNodeId(snapshot.networkId, "eero", eeroId)) : undefined;
