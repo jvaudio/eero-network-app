@@ -53,7 +53,8 @@ export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefine
         try {
           const kind = engine.backend.kind === "demo" ? "demo" : fixture ? "fake" : "host";
           const evidence = await siteWanEvidence(store, kind, networkId, Date.now());
-          await engine.operations.consumeCollected(networkId, evidence.measurements, () => active);
+          await engine.operations.consumeCollected(networkId, evidence.measurements,
+            () => active && evidence.collectionIsCurrent(), evidence.observationStartedAt);
         } catch {
           // The Sites command reports a configuration read failure without private values.
         }

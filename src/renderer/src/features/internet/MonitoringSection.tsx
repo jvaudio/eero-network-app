@@ -14,6 +14,7 @@ import { useTopBarUpdated } from "~/features/shell/TopBar";
 import { datedName, saveTextFile } from "~/lib/saveFile";
 import { formatBytes, formatDuration, formatMbps, networkClock } from "../../../../core/format";
 import type { DeviceList, Eero, Network } from "../../../../core/model";
+import { desktopProbeLabels } from "../../../../core/monitoring/events";
 
 type MonitoringSettings = {
   enabled: boolean;
@@ -105,9 +106,10 @@ function label(value: string): string {
   return TITLES[value] ?? value.charAt(0).toUpperCase() + value.slice(1).replaceAll(/[-_]/g, " ");
 }
 
-function sourceLabel(source: Source | null): string {
+function sourceLabel(source: Source | null, probes?: ReadonlyMap<string, string>): string {
   if (!source) return "No source";
-  return [SOURCES[source.kind] ?? label(source.kind), source.viewpoint ? label(source.viewpoint) : null].filter(Boolean).join(" · ");
+  const viewpoint = source.viewpoint && (source.kind === "host" ? probes?.get(source.viewpoint) : label(source.viewpoint));
+  return [SOURCES[source.kind] ?? label(source.kind), viewpoint].filter(Boolean).join(" · ");
 }
 
 function MonitoringPanel({ title, children, tools }: { title: string; children: ReactNode; tools?: ReactNode }) {
@@ -204,6 +206,7 @@ export function MonitoringSection() {
 
 function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () => Promise<boolean> }) {
   const clock = networkClock(data.allowance.timezone);
+  const probes = desktopProbeLabels([...data.outages, ...data.current]);
   const scheduleEnabled = data.settings.enabled && data.settings.speedIntervalHours !== null;
   return (
     <div className="grid gap-8">
@@ -242,11 +245,11 @@ function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () =
         <Card padded className="grid gap-2">
           <p className="font-medium">Current observations</p>
           <p className={META}>Local reachability depends on this computer’s network. Provider reports and inferred outages are labeled separately.</p>
-          <OutageRows rows={data.current} clock={clock} empty="No current observations." />
+          <OutageRows rows={data.current} clock={clock} probes={probes} empty="No current observations." />
         </Card>
         <Card padded className="grid gap-2">
           <p className="font-medium">Outages and gaps</p>
-          <OutageRows rows={data.outages} clock={clock} empty="No outages or gaps recorded." />
+          <OutageRows rows={data.outages} clock={clock} probes={probes} empty="No outages or gaps recorded." />
         </Card>
       </MonitoringPanel>
       <MonitoringPanel title="Local speed tests" tools={<TextLink to="/internet/history" className="text-xs">Internet speed test history</TextLink>}>
@@ -329,14 +332,14 @@ function HistoryList<T>({ items, name, children }: { items: T[]; name: string; c
   );
 }
 
-function OutageRows({ rows, clock, empty }: { rows: Outage[]; clock: Clock; empty: string }) {
+function OutageRows({ rows, clock, probes, empty }: { rows: Outage[]; clock: Clock; probes: ReadonlyMap<string, string>; empty: string }) {
   if (!rows.length) return <p className={META}>{empty}</p>;
   return (
     <HistoryList items={rows} name="Observation intervals">
       {(item) => (
-        <li className="grid gap-1 py-2" key={`${item.from}:${item.to}:${item.state}:${sourceLabel(item.source)}`}>
+        <li className="grid gap-1 py-2" key={`${item.from}:${item.to}:${item.state}:${sourceLabel(item.source, probes)}`}>
           <div>{STATES[item.state] ?? label(item.state)} <span className={META}>· {label(item.attribution)} · {formatDuration(item.durationMs / 1000)}</span></div>
-          <div className={META}>{clock.full(item.from)} to {clock.full(item.to)} · {sourceLabel(item.source)}</div>
+          <div className={META}>{clock.full(item.from)} to {clock.full(item.to)} · {sourceLabel(item.source, probes)}</div>
           {item.reason && <p className={META}>{item.reason}</p>}
         </li>
       )}

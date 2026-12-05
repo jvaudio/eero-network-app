@@ -5,7 +5,7 @@ import { POLL } from "../poll";
 import { type CommandContext, defineCommand } from "../spec";
 import { configHistory, configTimelineEvents, retainedConfigSnapshots } from "../wan/configHistory";
 import { demoWanHistory } from "../wan/demo";
-import { usesDesktopWanCadence } from "../wan/desktopBinding";
+import { desktopWanBinding, usesDesktopWanCadence } from "../wan/desktopBinding";
 import { readWanMonitoringHistory } from "../wan/monitoring";
 import { WAN_PROBE_LIMITS, type WanQualityState } from "../wan/quality";
 import { buildWanEvidenceReport } from "../wan/report";
@@ -35,6 +35,7 @@ async function readWanHistory(ctx: CommandContext, range: WanRange): Promise<{
   availability: WanHistoryResult["availability"];
   input: WanReportInput;
   configuration: WanHistoryResult["configuration"];
+  canShowCurrent: boolean;
 }> {
   const to = ctx.now();
   const window = {
@@ -69,13 +70,23 @@ async function readWanHistory(ctx: CommandContext, range: WanRange): Promise<{
     };
   }
   if (input.samples.length > 0) {
-    return { availability: kind === "host" ? "recorded" : "synthetic", input, configuration };
+    const canShowCurrent = kind !== "host" || (partition.preferences.enabled === true && !!desktopWanBinding(partition.preferences));
+    return { availability: kind === "host" ? "recorded" : "synthetic", input, configuration, canShowCurrent };
   }
   if (kind === "demo") {
     const demo = demoWanHistory(window);
-    return { availability: "synthetic", input: { ...demo, events: [...demo.events, ...input.events] }, configuration };
+    return {
+      availability: "synthetic", configuration, canShowCurrent: true,
+      input: {
+        ...demo,
+        events: [...demo.events, ...input.events],
+        samplingGaps: [...(demo.samplingGaps ?? []), ...(input.samplingGaps ?? [])],
+        speedSamples: input.speedSamples?.length ? input.speedSamples : demo.speedSamples,
+        speedPlan: input.speedPlan ?? demo.speedPlan,
+      },
+    };
   }
-  return { availability: "unavailable", input, configuration };
+  return { availability: "unavailable", input, configuration, canShowCurrent: false };
 }
 
 const history = defineCommand({
@@ -88,14 +99,20 @@ const history = defineCommand({
   scope: "network",
   poll: POLL.network,
   async run(ctx, { range }): Promise<WanHistoryResult> {
-    const { availability, input, configuration } = await readWanHistory(ctx, range);
+    const { availability, input, configuration, canShowCurrent } = await readWanHistory(ctx, range);
     const { samples, incidents, events, gaps } = buildWanTimeline(input);
     const latest = samples.at(-1);
+    const covered = latest && (input.origin === "synthetic" || (
+      input.to - latest.observedAt < input.maxSampleGapMs &&
+      !input.samplingGaps?.some((gap) => gap.from >= latest.observedAt && gap.from <= input.to && gap.to >= input.to)
+    ));
+    const current = canShowCurrent && covered
+      ? latest : undefined;
     return {
       networkId: input.networkId,
       range,
       availability,
-      latestSample: latest ? { observedAt: latest.observedAt, state: latest.state } : null,
+      latestSample: current ? { observedAt: current.observedAt, state: current.state } : null,
       timeline: { incidents, events, gaps },
       evidence: buildWanEvidenceReport(input),
       configuration,

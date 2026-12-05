@@ -15,6 +15,7 @@ export type DesktopWanLan = {
 };
 
 export const DESKTOP_WAN_BINDING_PREFERENCE = "wanDesktopBinding";
+export const DESKTOP_WAN_BOUND_AT = "wanProbeBoundAt";
 const desktopViewpoint = /^desktop:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const schema = z.strictObject({
   version: z.literal(1),

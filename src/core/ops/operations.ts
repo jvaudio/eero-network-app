@@ -18,10 +18,11 @@ export type OperationsSource = {
 export type SiteInventoryReader = (site: AuthorizedMixedSite) => Promise<MixedProviderSnapshot>;
 
 type DeliveryKind = DeliveryDestination["kind"];
+type PendingDelivery = { event: AlertEvent; eligible: () => boolean };
 type DeliveryState = {
   destination: DeliveryDestination;
   result: DeliveryResult | null;
-  pending: AlertEvent[];
+  pending: PendingDelivery[];
   active?: AbortController;
 };
 
@@ -354,24 +355,33 @@ export class SiteOperations {
   }
 
   /** Commit event state before queuing any opted-in delivery. Repeated samples cannot resend the event. */
-  async consumeCollected(siteId: string, measurements: readonly AlertMeasurement[], canSend: () => boolean): Promise<void> {
+  async consumeCollected(
+    siteId: string, measurements: readonly AlertMeasurement[], canSend: () => boolean, observationStartedAt?: number,
+  ): Promise<void> {
     const site = this.sites.get(siteId);
     if (!site || !this.durableAccount(site) || !canSend() || !this.isCurrent(site)) return;
     const initial = await this.loadConfiguration(site);
-    if (!initial?.rules.length || !await this.canManage(site) || !canSend()) return;
+    if (!initial?.rules.length || !await this.canManage(site) ||
+        (this.options.collectionEnabled && !await this.options.collectionEnabled(siteId).catch(() => false)) || !canSend()) return;
     const now = this.now();
     const events: AlertEvent[] = [];
     const saved = await this.changeConfiguration(site, config => {
       if (!canSend()) return;
       config.checkpoints = config.rules.map(rule => {
-        const prior = config.checkpoints.find(entry => entry.ruleId === rule.id)?.state;
+        const previous = config.checkpoints.find(entry => entry.ruleId === rule.id)?.state;
+        // The old alert's ending remains unknown; a new viewpoint cannot prove recovery.
+        const prior = observationStartedAt !== undefined &&
+          (previous?.lastSample?.at ?? previous?.evaluatedAt ?? -1) <= observationStartedAt ? undefined : previous;
         const activeFrom = config.activatedAt.find(entry => entry.ruleId === rule.id)?.at ?? now;
         const samples = measurements.filter(sample =>
-          sample.siteId === siteId && sample.metric === rule.metric && sample.at >= activeFrom && sample.at <= now);
+          sample.siteId === siteId && sample.metric === rule.metric && sample.at >= activeFrom && sample.at <= now &&
+          (observationStartedAt === undefined || sample.at > observationStartedAt));
         const sample = samples.at(-1);
         // MON's half-open shutdown gap can start at the recorded sample's own time.
         const gap = samples.findLast(item => item.value === null && item.at >= (prior?.lastSample?.at ?? -1));
-        const before = prior && gap ? { ...prior, qualifyingSince: undefined } : prior;
+        const before = prior && gap ? {
+          ...prior, lastSample: { at: gap.at, value: null }, qualifyingSince: undefined,
+        } : prior;
         const result = evaluateAlert(rule, before, sample, now);
         events.push(...result.events);
         return { ruleId: rule.id, state: result.state };
@@ -380,7 +390,7 @@ export class SiteOperations {
     });
     if (!saved || !canSend() || !this.isCurrent(site)) return;
     this.applyDelivery(site, saved.destinations);
-    for (const event of events) this.queueDelivery(site, event);
+    for (const event of events) this.queueDelivery(site, event, canSend);
   }
 
   private durableAccount(site: SiteState): string | undefined {
@@ -490,13 +500,13 @@ export class SiteOperations {
     }
   }
 
-  private queueDelivery(site: SiteState, event: AlertEvent): void {
+  private queueDelivery(site: SiteState, event: AlertEvent, eligible = () => true): void {
     for (const [kind, delivery] of site.delivery) {
       if (delivery.pending.length >= MAX_EVENTS) {
         delivery.result = { status: "failed", attempts: 0 };
         continue;
       }
-      delivery.pending.push(event);
+      delivery.pending.push({ event, eligible });
       if (!delivery.active) void this.dispatch(site, kind, delivery);
     }
   }
@@ -513,19 +523,19 @@ export class SiteOperations {
     delivery.active = active;
     try {
       while (delivery.pending.length && !active.signal.aborted) {
-        const event = delivery.pending.shift()!;
+        const { event, eligible } = delivery.pending.shift()!;
         const result = await deliverAlert(event, {
           ...this.options.delivery,
           signal: active.signal,
           getPolicy: async (id) => {
-            if (id !== site.descriptor.id || !this.isCurrent(site) || site.delivery.get(kind) !== delivery || active.signal.aborted) return;
+            if (id !== site.descriptor.id || !this.isCurrent(site) || site.delivery.get(kind) !== delivery || active.signal.aborted || !eligible()) return;
             if (!await this.canManage(site)) return;
             if (this.durableAccount(site)) {
               if (this.options.collectionEnabled && !await this.options.collectionEnabled(id).catch(() => false)) return;
               const latest = await this.loadConfiguration(site).catch(() => undefined);
               if (!latest?.destinations.some(entry => entry.kind === kind && entry.endpoint === delivery.destination.endpoint)) return;
             }
-            if (!this.isCurrent(site) || active.signal.aborted || site.delivery.get(kind) !== delivery) return;
+            if (!this.isCurrent(site) || active.signal.aborted || site.delivery.get(kind) !== delivery || !eligible()) return;
             return {
               authorized: true,
               enabled: true,

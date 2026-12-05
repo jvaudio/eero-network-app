@@ -7,6 +7,7 @@ import { createEeroBackend } from "../eero/backend";
 import { createEngine } from "../engine";
 import { BackendError } from "../errors";
 import type * as M from "../model";
+import { usageDirectionsReported } from "../usageEvidence";
 import { finishSeries, hourlyAverages, monthStart, quietHours, USAGE_MAX_DAYS, usageWindow, windowAverage } from "./usage";
 
 // Thursday Nov 12 2026, 2:41 PM in Los Angeles, as in the mockups.
@@ -424,6 +425,8 @@ describe("usage on the fake eero server", () => {
     const midnight = dayStart(FAKE_NOW, "America/New_York");
     expect(hourly?.get("start")).toBe(iso(midnight));
     expect(week.points.at(-1)?.at).toBe(iso(midnight));
+    const todayPoint = week.points.at(-1);
+    expect(todayPoint && usageDirectionsReported(todayPoint)).toBe(true);
     const day = await ok(engine.execute<M.UsageSeries>("usage.get", { range: "day" }));
     expect(week.todaySoFar).toBeGreaterThan(0);
     expect(week.todaySoFar).toBe(day.todaySoFar);

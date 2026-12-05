@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { withBoundEeroSession } from "../eero/client";
 import { CommandError } from "../errors";
+import { desktopProbeGap } from "../monitoring/desktopGap";
+import { MONITORING_INTERVAL_MS } from "../monitoring/source";
 import { POLL } from "../poll";
 import { defineCommand, type CommandContext } from "../spec";
-import { bindDesktopWan, desktopWanBinding, DESKTOP_WAN_BINDING_PREFERENCE } from "../wan/desktopBinding";
+import { bindDesktopWan, desktopWanBinding, DESKTOP_WAN_BINDING_PREFERENCE, DESKTOP_WAN_BOUND_AT } from "../wan/desktopBinding";
 import { WAN_PROBE_VIEWPOINT_PREFERENCE, WAN_QUALITY_FEED } from "../wan/monitoring";
 
 export type WanDesktopStatus = {
@@ -29,13 +31,15 @@ export const commands = [
     async run(ctx): Promise<WanDesktopStatus> {
       const { preferences, observations } = await ctx.monitoring.read(ctx.net);
       const binding = desktopWanBinding(preferences);
+      const now = ctx.now();
       const latest = binding && observations.findLast((row) => row.source.kind === "host" &&
-        row.source.viewpoint === binding.viewpoint && (row.kind === WAN_QUALITY_FEED || row.data.feed === WAN_QUALITY_FEED));
+        row.source.viewpoint === binding.viewpoint && row.data.networkId === ctx.net && row.collectedAt <= now &&
+        (row.kind === WAN_QUALITY_FEED || (row.kind === "gap" && row.data.feed === WAN_QUALITY_FEED)));
       let state: WanDesktopStatus["state"] = "off";
       if (binding) {
-        state = preferences.enabled !== true ? "monitoring-paused" : !latest ? "awaiting-sample"
+        state = preferences.enabled !== true ? "monitoring-paused" : !latest || latest.data.bindingStart === true ? "awaiting-sample"
           : latest.data.lostBinding === true ? "binding-unavailable"
-          : latest.kind === "gap" || ctx.now() - latest.observedAt > 2 * POLL.network * 1_000 ? "sample-unavailable" : "sampling";
+          : latest.kind === "gap" || now - latest.observedAt >= MONITORING_INTERVAL_MS * 1.5 ? "sample-unavailable" : "sampling";
       }
       return { networkId: ctx.net, canConfigure: !!hostAction(ctx), configured: !!binding, state };
     },
@@ -75,18 +79,26 @@ export const commands = [
         });
       }
       let changed = false;
-      await ctx.monitoring.update(networkId, ({ preferences }) => {
+      await ctx.monitoring.update(networkId, ({ preferences, observations }) => {
         const previous = desktopWanBinding(preferences);
+        const selected = preferences[WAN_PROBE_VIEWPOINT_PREFERENCE];
         if (binding && previous?.lanFingerprint === binding.lanFingerprint) return;
         if (!binding && preferences[DESKTOP_WAN_BINDING_PREFERENCE] === undefined) return;
+        const at = ctx.now();
         if (binding) {
           preferences[DESKTOP_WAN_BINDING_PREFERENCE] = binding;
+          preferences[DESKTOP_WAN_BOUND_AT] = at;
           preferences[WAN_PROBE_VIEWPOINT_PREFERENCE] = binding.viewpoint;
         } else {
           delete preferences[DESKTOP_WAN_BINDING_PREFERENCE];
           // Leave the non-identifying viewpoint selected for access to retained evidence.
         }
         preferences.wanProbeRevision = (typeof preferences.wanProbeRevision === "number" ? preferences.wanProbeRevision : 0) + 1;
+        if (previous) observations.push(desktopProbeGap(networkId, previous.viewpoint, at, binding ? "Desktop probe rebound" : "Desktop probes turned off", "end"));
+        if (binding && typeof selected === "string") {
+          if (!previous) observations.push(desktopProbeGap(networkId, selected, at, "Desktop probe rebound", "end"));
+          observations.push(desktopProbeGap(networkId, binding.viewpoint, at, "Awaiting verified desktop sample", "start"));
+        }
         changed = true;
       });
       if (changed) host.changed(networkId);

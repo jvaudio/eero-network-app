@@ -293,7 +293,8 @@ export function createEngine(opts: EngineOptions): Engine {
   const operations = opts.operations ?? (source && new SiteOperations({
     source, now, evaluateOnRead: backend.kind === "demo",
     readInventory: opts.siteProviderInventory,
-    collectionEnabled: async siteId => (await monitoring.read(siteId)).preferences.enabled === true,
+    collectionEnabled: async siteId => (monitoring.readPreferences
+      ? await monitoring.readPreferences(siteId) : (await monitoring.read(siteId)).preferences).enabled === true,
     ...opts.operationsOptions,
   }));
   const registry = createRegistry(opts.commands, { backend: backend.kind });
