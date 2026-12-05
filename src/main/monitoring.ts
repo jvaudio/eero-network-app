@@ -1,0 +1,72 @@
+import type { Engine } from "../core/engine";
+import type { Permissions } from "../core/model";
+import { claimMonitoringAlert } from "../core/monitoring/alerts";
+import { createMonitoringCollector } from "../core/monitoring/collector";
+import { createMonitoringSource, demoMonitoringProbe, MONITORING_INTERVAL_MS } from "../core/monitoring/source";
+import { createSpeedScheduler } from "../core/monitoring/speed";
+import { permissionFor } from "../core/spec";
+import type { NotifyHost } from "./notify";
+
+export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefined) {
+  const store = engine.monitoring;
+  const fixture = engine.backend.kind === "demo" || engine.backend.fake === true;
+  const source = createMonitoringSource({ engine, store, probe: fixture ? demoMonitoringProbe : undefined });
+  let active = true;
+  const scheduler = createSpeedScheduler({
+    engine, store, canSend: () => active,
+    source: { kind: engine.backend.kind === "demo" ? "demo" : fixture ? "fake" : "eero-cloud" },
+    mayStart: fixture ? undefined : async (networkId) => {
+      const permissions = await engine.execute<Permissions>("network.permissions", { networkId });
+      return active && permissions.ok && permissionFor(permissions.result, "network")?.update === true;
+    },
+  });
+  const collector = createMonitoringCollector({
+    store,
+    ...source,
+    lease: true,
+    intervalMs: MONITORING_INTERVAL_MS,
+    async afterCollect(networkId) {
+      if (!active) return;
+      await scheduler.run(networkId);
+      if (!active || !notify) return;
+      const settings = await engine.execute<{ desktopNotifications: Record<string, { enabled?: boolean }> }>("app.settings.get");
+      if (!active || !settings.ok || settings.result.desktopNotifications[networkId]?.enabled === false) return;
+      const alert = await claimMonitoringAlert(store, networkId, Date.now(), MONITORING_INTERVAL_MS * 3);
+      if (active && alert) {
+        notify.show(alert, () => notify.open({ networkId, target: "/internet/monitoring" }));
+      }
+    },
+  });
+
+  const removeSessionListener = engine.onEvent((event) => {
+    if (event.type !== "session.changed") return;
+    signedOut = event.state === "signed_out";
+    reconcile();
+  });
+  let sleeping = false;
+  let signedOut = false;
+  const controller = {
+    // Resolve independent suspension reasons before allowing background work.
+    power(suspended: boolean) {
+      sleeping = suspended;
+      reconcile();
+    },
+    wake() {
+      if (active) void collector.runOnce();
+    },
+    async stop() {
+      active = false;
+      removeSessionListener();
+      await collector.stop();
+    },
+  };
+
+  function reconcile() {
+    active = !sleeping && !signedOut;
+    if (active) collector.resume();
+    else void collector.suspend(sleeping ? "sleep" : "source-unavailable");
+  }
+
+  collector.start();
+  return controller;
+}

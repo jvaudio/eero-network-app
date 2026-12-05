@@ -286,6 +286,20 @@ the prerequisites for enabling further operations.
 | `internet.plan.set` **(added)** | Set internet plan | `{ down: number, up: number, label?: string } \| { clear: true }` Mbps (more than 0, at most 100,000; label up to 40 characters) | w | none (app-local) | Stored per network in `settings.json`; `internet.get` returns it as `planMbps`. Returns the `PlanSpeed`, or null after clear. Invalidates `network` and `speedtest`. Gauges and verdicts compare against it. One object schema: a missing `down` or `up`, or `clear` with either, is `bad_params`. No eero call, so admins can set it too. |
 | `usage.breakdown` | Usage breakdown | `{ range: "day" \| "week", by: "device" \| "profile" \| "eero", profile?: Ref, top?: 1..100, format? }` | q | `GET {net}/data_usage/breakdown`; `by: "eero"` uses `GET {net}/data_usage/eeros` | `UsageBreakdown`, rows sorted by total, with share of network. `eero` option added for the Overview "By eero" list. `profile` limits `by: "device"` rows to one profile (Profile detail). `top` keeps the largest rows and folds the rest that used data into a last row `{ id: null, name: "Others (n)" }` (Internet By device). By profile, every row's id is a `profile.list` id, except one Unassigned row `{ id: null, name: "Unassigned" }` (the rest of the network, plus any row whose id `profile.list` does not have, such as eero's default profile). eero's profile rows are `{profile_id, profile_name, upload, download}` (real capture, 2026-11-13). |
 
+### Local monitoring (`commands/monitoring.ts`)
+
+Every command uses the standard network scope. The desktop background collector uses the same engine and cache. CLI and MCP commands read or change local monitoring data within their existing access levels.
+
+| ID | Effect | Result |
+| --- | --- | --- |
+| `monitoring.get` | Query | Per-network collection settings, watched devices and notes, current and historical outage evidence, scheduled speed results, weekly health and billing allowance. |
+| `monitoring.zone.get` | Query | Network time zone for billing and quiet hours. |
+| `monitoring.settings.set` | Write | Patch opt-in, retention (1–365 days, defaults to 30), schedule (1–168 hours or null), billing day (1–31), allowance (bytes or null), threshold (1–100 percent), and quiet hours (local hours 0–23 or two nulls). |
+| `monitoring.device.get` | Query | Watched state, local note, observed connection spans, explicit missing intervals and debounced alerts for the resolved device. |
+| `monitoring.device.set` | Write | Set watched state or save a local note (up to 500 characters). Empty text clears the note. |
+| `monitoring.history.clear` | Destructive | Clear records from the selected network, with `confirm: true`. Keep monitoring settings and notes. |
+| `monitoring.export` | Query | Redacted CSV with UTC times, source, viewpoint labels, outage duration and scheduled speed results in Mbps. |
+
 ### eero (`commands/eero.ts`)
 
 | id | label | params | effect | eero endpoint(s) | notes |
@@ -620,6 +634,18 @@ sends for these features (capture, 2026-11-14).
 | id | label | params | effect | eero endpoint(s) | notes |
 | --- | --- | --- | --- | --- | --- |
 | `demo.scenario.set` **(added)** | Demo scenario | `{ scenario: string }` | w | none | Registered only when the demo backend is active, so it never appears in a live session. Swaps the fixtures (for example `default`, `empty`, `offline`, `bridge`, `admin`) for UI and state tests. See [testing.md](../testing.md). |
+
+### WAN diagnostics (`commands/wan.ts`)
+
+| id | params | effect | result |
+| --- | --- | --- | --- |
+| `wan.history` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Network-scoped history with availability, latest observation, incident timeline and evidence summary. |
+| `wan.evidence.export` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Redacted JSON data including UTC times, units, probe and speed viewpoints, summary measurements, gaps and recoveries. |
+
+Both use the normal selected network or `networkId` scope. The demo uses
+network-scoped synthetic fixtures and labels them as such. The desktop uses
+the history command for display and the export command before asking the host
+to save a JSON file. See [WAN quality and evidence](wan-evidence.md).
 
 ## Testing every command
 

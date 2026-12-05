@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { composeBackend } from "../backend";
+import { createDemoBackend } from "../demo";
+import { createEngine } from "../engine";
+import type { WanHistoryResult } from "./wan";
+
+const NOW = Date.parse("2026-11-12T22:41:00Z");
+const MAPLE = "4821907";
+const LAKE = "5130264";
+const clock = () => NOW;
+
+function fixtures() {
+  const backend = createDemoBackend({ clock });
+  return { backend, engine: createEngine({ backend, clock }) };
+}
+
+async function result<T>(execution: Promise<{ ok: true; result: T } | { ok: false; error: unknown }>) {
+  const response = await execution;
+  if (!response.ok) throw new Error(JSON.stringify(response.error));
+  return response.result;
+}
+
+describe("WAN commands", () => {
+  it("reports synthetic degradation, isolated DNS failure, recovery and gaps with explicit timing", async () => {
+    const { engine } = fixtures();
+    const history = await result(engine.execute<WanHistoryResult>("wan.history"));
+    expect(history).toMatchObject({
+      networkId: MAPLE,
+      range: "hour",
+      availability: "synthetic",
+      latestSample: { observedAt: NOW - 30_000, state: "healthy" },
+      evidence: { probeViewpoint: "synthetic", window: { from: "2026-11-12T21:41:00.000Z", to: "2026-11-12T22:41:00.000Z" } },
+    });
+    expect(history.timeline.incidents.map(({ state, ending }) => ({ state, ending }))).toEqual([
+      { state: "degraded", ending: "observed-recovery" },
+      { state: "dns-only", ending: "observed-recovery" },
+    ]);
+    expect(history.timeline.incidents[0]?.relatedEvents).toEqual([
+      expect.objectContaining({ kind: "node", source: "synthetic", attribution: "temporal-only", networkId: MAPLE }),
+      expect.objectContaining({ kind: "client-association", source: "synthetic", attribution: "temporal-only", networkId: MAPLE, deviceIds: ["Demo laptop", "Demo office eero"] }),
+    ]);
+    expect(history.timeline.gaps).toContainEqual(expect.objectContaining({ reason: "lifecycle-gap" }));
+    expect(history.evidence.targetSummaries).toContainEqual(expect.objectContaining({ target: "external", lossPercent: expect.any(Number) }));
+    expect(history.evidence.targetSummaries.find(({ target }) => target === "external")?.lossPercent).toBeGreaterThan(0);
+  });
+
+  it("exports only the redacted evidence and includes older observations in the 24-hour range", async () => {
+    const { engine } = fixtures();
+    const hour = await result(engine.execute<WanHistoryResult>("wan.history"));
+    const day = await result(engine.execute<WanHistoryResult>("wan.history", { range: "day" }));
+    expect(day.evidence.qualitySampleCount).toBeGreaterThan(hour.evidence.qualitySampleCount);
+    expect(day.evidence.qualitySampleCount).toBeLessThanOrEqual(2880);
+    expect(day.evidence.speed.download.measurements?.count).toBe(2);
+    expect(day.timeline.incidents[0]?.state).toBe("cloud-only");
+    const exportResult = await result(engine.execute<WanHistoryResult["evidence"]>("wan.evidence.export", { range: "day" }));
+    expect(exportResult).toEqual(day.evidence);
+    expect(JSON.stringify(exportResult)).not.toMatch(/4821907|demo-external|Firmware maintenance|networkId|targetId|deviceId|summary/);
+  });
+
+  it("uses the engine's validation, authentication and network scoping", async () => {
+    const { engine } = fixtures();
+    const lake = await result(engine.execute<WanHistoryResult>("wan.history", { networkId: "Lake Cabin" }));
+    const maple = await result(engine.execute<WanHistoryResult>("wan.history"));
+    expect(lake.networkId).toBe(LAKE);
+    expect(lake.timeline.events.every(({ networkId }) => networkId === LAKE)).toBe(true);
+    expect(lake.evidence.speed.download.measurements?.mean).not.toBe(maple.evidence.speed.download.measurements?.mean);
+    for (const command of ["wan.history", "wan.evidence.export"]) {
+      expect(await engine.execute(command, { range: "week" })).toMatchObject({ ok: false, error: { code: "bad_params" } });
+      expect(await engine.execute(command, { networkId: "not-in-this-account" })).toMatchObject({ ok: false, error: { code: "bad_params" } });
+    }
+    await result(engine.execute("auth.logout"));
+    expect(await engine.execute("wan.history")).toMatchObject({ ok: false, error: { code: "not_signed_in" } });
+    expect(await engine.execute("wan.evidence.export")).toMatchObject({ ok: false, error: { code: "not_signed_in" } });
+  });
+
+  it("exposes only an unobserved gap for an eero backend with no local history", async () => {
+    const { backend: demo } = fixtures();
+    const backend = composeBackend("eero", { auth: demo.auth, network: demo.network });
+    const engine = createEngine({ backend, clock });
+    const history = await result(engine.execute<WanHistoryResult>("wan.history"));
+    expect(history).toMatchObject({
+      availability: "unavailable",
+      latestSample: null,
+      timeline: { incidents: [], events: [], gaps: [{ from: NOW - 3_600_000, to: NOW, reason: "missing-samples" }] },
+      evidence: { qualitySampleCount: 0, speed: { download: { measurements: null }, upload: { measurements: null } } },
+    });
+    expect(history.evidence.targetSummaries.every(({ attempted, lossPercent }) => attempted === 0 && lossPercent === null)).toBe(true);
+    expect(await result(engine.execute("wan.evidence.export"))).toEqual(history.evidence);
+  });
+});
