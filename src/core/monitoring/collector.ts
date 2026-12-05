@@ -9,6 +9,8 @@ type CollectorOptions = {
   collect: (networkId: string, collectedAt: number) => Promise<MonitoringObservation[]>;
   afterCollect?: (networkId: string) => Promise<void>;
   onError?: (error: unknown) => void;
+  /** Prevent parallel app instances sharing the same storage from duplicating collection. */
+  lease?: boolean;
 };
 
 type Coverage = {
@@ -66,6 +68,7 @@ export function createMonitoringCollector({
   collect,
   afterCollect,
   onError,
+  lease = false,
 }: CollectorOptions) {
   if (!Number.isInteger(intervalMs) || intervalMs < 1 || intervalMs > 2_147_483_647) {
     throw new RangeError("Monitoring interval must be an integer in the timer range");
@@ -141,6 +144,8 @@ export function createMonitoringCollector({
     if (current !== generation) return;
     let networks: string[];
     try {
+      if (lease && store.tryCollectorLease && !await store.tryCollectorLease(session, intervalMs * 4)) return;
+      if (current !== generation) return;
       networks = await listNetworks();
     } catch (error) {
       report(error);
@@ -176,6 +181,8 @@ export function createMonitoringCollector({
         } catch (error) {
           report(error);
         }
+        if (current !== generation) return;
+        if (lease && store.tryCollectorLease && !await store.tryCollectorLease(session, intervalMs * 4)) return;
         if (current !== generation) return;
         let recorded = false;
         await store.update(networkId, candidate => {
@@ -216,7 +223,7 @@ export function createMonitoringCollector({
     if (!inFlight) void runOnce();
   }
 
-  function interrupt(next: "suspended" | "stopped", reason: "sleep" | "shutdown"): Promise<void> {
+  function interrupt(next: "suspended" | "stopped", reason: "sleep" | "shutdown" | "source-unavailable"): Promise<void> {
     if (state === next || state === "stopped") return transition;
     state = next;
     generation++;
@@ -235,10 +242,18 @@ export function createMonitoringCollector({
             const coverage = readCoverage(partition) ?? {
               session, through: prior.at, enablementRevision: prior.revisions.enablement, pending: null,
             };
+            if (lease && coverage.session !== session) return;
             const previousReason = coverage.pending ?? (coverage.session === session ? reason : "restart");
             addGap(partition, coverage.through, at, previousReason, at);
             partition.preferences.collectorCoverage = { ...coverage, through: Math.max(at, coverage.through), pending: reason };
           });
+        } catch (error) {
+          report(error);
+        }
+      }
+      if (next === "stopped" && lease) {
+        try {
+          await store.releaseCollectorLease?.(session);
         } catch (error) {
           report(error);
         }
@@ -249,7 +264,7 @@ export function createMonitoringCollector({
 
   return {
     start: activate,
-    suspend: () => interrupt("suspended", "sleep"),
+    suspend: (reason: "sleep" | "source-unavailable" = "sleep") => interrupt("suspended", reason),
     resume: () => {
       if (state === "suspended") activate();
     },

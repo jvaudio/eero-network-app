@@ -48,13 +48,19 @@ type PartitionAccess = {
 type Storage = {
   access<T>(create: boolean, run: (partitions: PartitionAccess) => T): T;
   enabledNetworkIds(): string[];
+  tryCollectorLease(owner: string, at: number, until: number): boolean;
+  releaseCollectorLease(owner: string): void;
 };
 
 function emptyPartition(): MonitoringPartition {
   return { observations: [], preferences: {} };
 }
 
-type EnumerableMonitoringStore = MonitoringStore & { enabledNetworkIds(): Promise<string[]> };
+type EnumerableMonitoringStore = MonitoringStore & {
+  enabledNetworkIds(): Promise<string[]>;
+  tryCollectorLease(owner: string, durationMs: number): Promise<boolean>;
+  releaseCollectorLease(owner: string): Promise<void>;
+};
 
 function createStore(
   storage: Storage,
@@ -118,6 +124,13 @@ function createStore(
     async enabledNetworkIds() {
       return storage.enabledNetworkIds();
     },
+    async tryCollectorLease(owner, durationMs) {
+      const at = now();
+      return storage.tryCollectorLease(owner, at, at + durationMs);
+    },
+    async releaseCollectorLease(owner) {
+      storage.releaseCollectorLease(owner);
+    },
     async clearHistory(networkId) {
       await access(networkId, (partition) => {
         partition.observations = [];
@@ -131,6 +144,7 @@ function createStore(
 
 export function memoryMonitoringStore(options: StoreOptions = {}): EnumerableMonitoringStore {
   const partitions = new Map<string, MonitoringPartition>();
+  let lease: { owner: string; until: number } | undefined;
   return createStore({
     access(_create, run) {
       return run({
@@ -143,6 +157,14 @@ export function memoryMonitoringStore(options: StoreOptions = {}): EnumerableMon
         .filter(([, partition]) => partition.preferences.enabled === true)
         .map(([networkId]) => networkId)
         .sort();
+    },
+    tryCollectorLease(owner, at, until) {
+      if (lease && lease.owner !== owner && lease.until > at) return false;
+      lease = { owner, until };
+      return true;
+    },
+    releaseCollectorLease(owner) {
+      if (lease?.owner === owner) lease = undefined;
     },
   }, options);
 }
@@ -181,6 +203,11 @@ export function fileMonitoringStore(root: string, options: StoreOptions = {}): E
             network_id TEXT PRIMARY KEY NOT NULL,
             observations TEXT NOT NULL,
             preferences TEXT NOT NULL
+          );
+          CREATE TABLE monitoring_collector (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            owner TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
           );
           PRAGMA user_version = ${VERSION};
         `);
@@ -238,6 +265,19 @@ export function fileMonitoringStore(root: string, options: StoreOptions = {}): E
         WHERE json_type(preferences, '$.enabled') = 'true'
         ORDER BY network_id
       `).all().map(({ network_id }) => z.string().parse(network_id)));
+    },
+    tryCollectorLease(owner, at, until) {
+      const db = connect(false);
+      if (!db) return false;
+      return transaction(db, () => Number(db.prepare(`
+        INSERT INTO monitoring_collector VALUES (1, ?, ?)
+        ON CONFLICT(singleton) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
+        WHERE monitoring_collector.owner = excluded.owner OR monitoring_collector.expires_at <= ?
+      `).run(owner, until, at).changes) === 1);
+    },
+    releaseCollectorLease(owner) {
+      const db = connect(false);
+      if (db) transaction(db, () => db.prepare("DELETE FROM monitoring_collector WHERE owner = ?").run(owner));
     },
   }, options);
 }

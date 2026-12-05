@@ -1,4 +1,6 @@
 /** All timestamps are epoch milliseconds. Observation intervals are half-open. */
+import type { Band } from "../model";
+
 export type MonitoringValue = null | boolean | number | string | MonitoringValue[] | { [key: string]: MonitoringValue };
 export type MonitoringData = { [key: string]: MonitoringValue };
 
@@ -24,6 +26,19 @@ export type MonitoringObservation = {
   data: MonitoringData;
 };
 
+export const DEVICE_ASSOCIATION_FEED = "device-association";
+
+export type DeviceAssociation = { deviceId: string } & (
+  | { inventory: "absent"; connected: null; eeroId: null; band: null; rssiDbm: null; rxMbps: null; txMbps: null }
+  | { inventory: "observed"; connected: boolean; eeroId: string | null; band: Band | null; rssiDbm: number | null; rxMbps: number | null; txMbps: number | null }
+);
+
+/** Covers the exact watched-device scope of a single successful cached inventory read. */
+export type DeviceAssociationObservation = Omit<MonitoringObservation, "kind" | "data"> & {
+  kind: typeof DEVICE_ASSOCIATION_FEED;
+  data: { scope: "watched"; devices: DeviceAssociation[] };
+};
+
 export type MonitoringGapReason = "sleep" | "shutdown" | "restart" | "collector-delay" | "source-unavailable" | "disabled";
 
 export type MonitoringPartition = {
@@ -33,6 +48,9 @@ export type MonitoringPartition = {
 
 export type MonitoringStore = {
   read(networkId: string): Promise<MonitoringPartition>;
+  enabledNetworkIds?(): Promise<string[]>;
+  tryCollectorLease?(owner: string, durationMs: number): Promise<boolean>;
+  releaseCollectorLease?(owner: string): Promise<void>;
   /** A synchronous mutation serialized within this store. A thrown mutation has no effect. */
   update(networkId: string, mutate: (partition: MonitoringPartition) => void): Promise<MonitoringPartition>;
   clearHistory(networkId: string): Promise<void>;

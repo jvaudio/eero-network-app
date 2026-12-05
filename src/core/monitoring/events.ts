@@ -40,10 +40,11 @@ function ordered(observations: MonitoringObservation[], now: number): Monitoring
     });
 }
 
-function gapsFor(observations: MonitoringObservation[], feed: string, source?: MonitoringSource): Period[] {
+function gapsFor(observations: MonitoringObservation[], feed: string, source?: MonitoringSource, deviceId?: string): Period[] {
   return observations.flatMap((entry) => {
     const { from, to, feed: scope } = entry.data;
     if (entry.kind !== "gap" || (scope != null && scope !== feed)) return [];
+    if (typeof entry.data.deviceId === "string" && entry.data.deviceId !== deviceId) return [];
     if (scope == null && entry.source.kind === "host" && feed !== "reachability") return [];
     if (entry.source.viewpoint && source?.viewpoint && entry.source.viewpoint !== source.viewpoint) return [];
     if (typeof from !== "number" || typeof to !== "number" || to <= from) return [];
@@ -94,7 +95,7 @@ export function presenceHistory(
   const timeline = ordered(observations, now);
   const samples = timeline.filter(({ kind, data }) =>
     kind === "presence" && data.deviceId === deviceId && typeof data.connected === "boolean");
-  const gaps = gapsFor(timeline, "presence");
+  const gaps = gapsFor(timeline, "presence", undefined, deviceId);
   const spans: PresenceSpan[] = [];
   const alerts: PresenceAlert[] = [];
   let stable: PresenceSpan["state"] = "unobserved";

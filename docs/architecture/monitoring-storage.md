@@ -49,7 +49,8 @@ the database. On POSIX the store creates the dedicated directory with mode
 host user's app data ACL.
 
 SQLite's `user_version` records the schema version. Version 1 is the initial
-schema. A missing partition starts empty. An invalid row or unsupported
+schema and includes the expiring collector lease. The lease contains a random
+process owner ID and its expiry. A missing partition starts empty. An invalid row or unsupported
 schema version fails the operation. Future migrations must validate the
 source schema, preserve preferences, and advance the version in the same
 transaction as the data transformation.

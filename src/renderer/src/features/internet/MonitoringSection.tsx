@@ -185,10 +185,10 @@ function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () =
           <Card padded className="grid gap-4">
             <p className={META}>{clock.dateTime(data.weekly.from)} to {clock.full(data.weekly.to)}</p>
             <div className="grid grid-cols-2 gap-4">
-              <Metric label="Outages" value={data.weekly.outageCount} />
+              <Metric label="Outage records" value={data.weekly.outageCount} />
               <Metric label="Presence alerts" value={data.weekly.presenceAlertCount} />
               <Metric label="Local speed tests" value={data.weekly.speedTestCount} />
-              <Metric label="Unobserved time" value={formatDuration(data.weekly.unobservedMs / 1000)} />
+              <Metric label="Unobserved reachability" value={formatDuration(data.weekly.unobservedMs / 1000)} />
             </div>
           </Card>
         </MonitoringPanel>

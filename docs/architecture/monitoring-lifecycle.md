@@ -1,9 +1,12 @@
 # Local monitoring collector
 
-The main process can own one `createMonitoringCollector` instance. Its
+The desktop main process owns one `createMonitoringCollector` instance. Its
 network listing callback supplies the authorized network IDs, and its
 collection callback runs queries through the host's shared engine and cache.
 Only networks explicitly enabled in their own monitoring partition are polled.
+A process-sharing lease prevents a second app window process using the same
+database from collecting in parallel. Explicit quit releases the lease. A
+stopped process that could not release it ages out after four poll intervals.
 A backend adapter reports a failed poll by rejecting. An adapter with partial
 results can instead emit explicit feed-scoped gaps alongside its observations.
 
@@ -31,3 +34,18 @@ An optional host hook runs after a successful attempt is persisted and the
 collector rechecks enablement. Hooks that perform effects recheck eligibility
 at their own boundaries because a lifecycle or preference change can interrupt
 the hook. A hook failure does not invalidate source observations.
+
+Presence and association snapshots share one cached `device.list` read. A
+snapshot covers the watched device set at that read. Missing inventory entries
+are recorded with an absent state and no connection claim. A reported offline
+device has an explicit disconnected state and no current link metrics. The
+source keeps the query fetch time when the cache supplied the response. RF and
+WAN consumers use the typed `DeviceAssociationObservation` in
+`src/core/monitoring/types.ts` and apply feed and lifecycle gaps before inferring
+movement.
+
+Demo and local fake modes use a deterministic probe fixture. The provider
+adapter records network status reports independently. It does not infer local
+gateway, WAN or cloud reachability without a probe bound to that network.
+Usage is collected when `network.capabilities` explicitly allows its read.
+Billing and quiet hours follow the network time zone, falling back to UTC.

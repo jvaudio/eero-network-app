@@ -68,11 +68,15 @@ export function createSpeedScheduler({
   engine,
   store,
   now = Date.now,
+  canSend = () => true,
+  mayStart,
   source = { kind: engine.backend.kind === "demo" ? "demo" : "eero-cloud" },
 }: {
   engine: Engine;
   store: MonitoringStore;
   now?: () => number;
+  canSend?: () => boolean;
+  mayStart?: (networkId: string) => Promise<boolean>;
   source?: MonitoringSource;
 }): { run(networkId: string): Promise<void> } {
   const active = activeByStore.get(store) ?? new Set<string>();
@@ -146,10 +150,14 @@ export function createSpeedScheduler({
   }
 
   async function start(networkId: string, slot: Slot): Promise<void> {
+    if (mayStart && !await mayStart(networkId)) {
+      await fail(networkId, slot, "skipped", "permission-unavailable");
+      return;
+    }
     const before = await history(networkId);
     const current = await store.read(networkId);
     if (!ownsSlot(current.preferences, slot)) return;
-    if (!stillScheduled(current.preferences, slot)) {
+    if (!canSend() || !stillScheduled(current.preferences, slot)) {
       await fail(networkId, slot, "cancelled", "schedule-changed");
       return;
     }
