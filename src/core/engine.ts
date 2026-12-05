@@ -27,9 +27,12 @@ import {
   type Surface,
 } from "./spec";
 import { withCommand } from "./eero/inspect";
+import { demoOperationsSource } from "./ops/demo";
+import { SiteOperations } from "./ops/operations";
 
 export type EngineOptions = {
   backend: Backend;
+  operations?: SiteOperations;
   /** Defaults to every spec in src/core/commands. */
   commands?: AnyCommand[];
   /** Defaults to an in-memory store. */
@@ -252,6 +255,7 @@ export function matchRef(ref: string, candidates: RefCandidate[], kind = "item")
 export function createEngine(opts: EngineOptions): Engine {
   const { backend } = opts;
   const now = opts.clock ?? Date.now;
+  const operations = opts.operations ?? (backend.kind === "demo" ? new SiteOperations({ source: demoOperationsSource(backend, now), now, evaluateOnRead: true }) : undefined);
   const settings = opts.settings ?? memorySettings();
   const surface = opts.surface ?? "ui";
   const host: HostInfo = { version: "0.0.0", electron: null, configDir: null, keychainName: null, install: "dev", ...opts.host };
@@ -275,6 +279,7 @@ export function createEngine(opts: EngineOptions): Engine {
   let selected: Id | null | undefined; // undefined until read from settings
 
   const emit = (event: HostEvent) => {
+    if (event.type === "session.changed") operations?.clear();
     for (const l of listeners) {
       try {
         l(event);
@@ -336,6 +341,7 @@ export function createEngine(opts: EngineOptions): Engine {
   }
 
   const makeContext = (networkId: Id | null): CommandContext => ({
+    operations,
     backend,
     surface,
     host,
@@ -361,7 +367,10 @@ export function createEngine(opts: EngineOptions): Engine {
 
     if (scope !== "app" && !spec.id.startsWith("auth.")) {
       const status = await backend.auth.status();
-      if (!status.signedIn) throw new CommandError("not_signed_in", "Not signed in.");
+      if (!status.signedIn) {
+        operations?.clear();
+        throw new CommandError("not_signed_in", "Not signed in.");
+      }
     }
 
     const networkId = scope === "network" ? await resolveNetwork(netRef) : ((await selectedId()) ?? null);
