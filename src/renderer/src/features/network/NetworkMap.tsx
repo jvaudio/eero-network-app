@@ -41,6 +41,23 @@ function linkLabel(node: TopologyNode) {
 
 export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPreview, onPreviewLeave }: NetworkMapProps) {
   const layout = useMemo(() => layoutNetworkMap(snapshot, includedIds), [snapshot, includedIds]);
+  const edgePaths = useMemo(() => {
+    // Each subpath keeps its own endpoints and starts a new dash sequence.
+    const commandsByStyle = new Map<ReturnType<typeof edgeStyle>, string[]>();
+    for (const { node, start, end } of layout.edges) {
+      const style = edgeStyle(node);
+      let commands = commandsByStyle.get(style);
+      if (!commands) {
+        commands = [];
+        commandsByStyle.set(style, commands);
+      }
+      const middle = (start.x + end.x) / 2;
+      commands.push(`M ${start.x} ${start.y} C ${middle} ${start.y} ${middle} ${end.y} ${end.x} ${end.y}`);
+    }
+    return Array.from(commandsByStyle, ([{ label, dash }, commands]) => (
+      <path key={label} d={commands.join(" ")} strokeDasharray={dash} />
+    ));
+  }, [layout]);
   const viewport = useRef<HTMLDivElement>(null);
   const nodeButtons = useRef(new Map<string, HTMLButtonElement>());
   const pan = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -183,16 +200,17 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
       >
         <div className="relative overflow-clip" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
           <div className="absolute origin-top-left" style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}>
-            <svg aria-hidden="true" width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 text-muted-foreground">
-              {layout.edges.map(({ node, start, end }) => {
-                const middle = (start.x + end.x) / 2;
-                return (
-                  <path key={node.id}
-                    d={`M ${start.x} ${start.y} C ${middle} ${start.y} ${middle} ${end.y} ${end.x} ${end.y}`}
-                    fill="none" stroke="currentColor" strokeWidth="2"
-                    strokeDasharray={edgeStyle(node).dash} strokeLinecap="round" />
-                );
-              })}
+            <svg
+              aria-hidden="true"
+              width={layout.width}
+              height={layout.height}
+              className="pointer-events-none absolute inset-0 text-muted-foreground"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              {edgePaths}
             </svg>
             {[...layout.nodes.values()].map(({ node, x, y }) => {
               const Icon = topologyIcon(node);
