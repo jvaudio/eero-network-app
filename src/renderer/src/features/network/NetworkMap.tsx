@@ -180,7 +180,7 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
         onPointerCancel={stopPan}
         onLostPointerCapture={stopPan}
       >
-        <div className="relative overflow-hidden" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
+        <div className="relative overflow-clip" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
           <div className="absolute origin-top-left" style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}>
             <svg aria-hidden="true" width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 text-muted-foreground">
               {layout.edges.map(({ node, start, end }) => {

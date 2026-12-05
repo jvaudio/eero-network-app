@@ -3,13 +3,19 @@ import { describe, expect, it } from "vitest";
 import type { NetworkTopologySnapshot, TopologyNode } from "../../../../core/networkTopology";
 import { layoutNetworkMap, MAP_NODE_HEIGHT, MAP_NODE_WIDTH } from "./networkMapLayout";
 
-function topology(entries: Array<[id: string, parentId: string | null]>) {
-  const nodes = new Map(entries.map(([id, parentId]) => [id, {
+function topology(entries: Array<[id: string, parentId: string | null]>): NetworkTopologySnapshot {
+  // Layout depends on the normalized relationships and is independent of each node's inventory payload.
+  const nodes = new Map<string, TopologyNode>(entries.map(([id, parentId]) => [id, {
     id,
+    entityId: id,
+    label: id,
+    kind: "network",
+    network: undefined,
     parentId,
     children: entries.filter((entry) => entry[1] === id).map((entry) => entry[0]),
-  } as TopologyNode]));
-  return { rootId: "network", nodes } as NetworkTopologySnapshot;
+    link: { kind: "unknown", provenance: "none", reason: null },
+  }]));
+  return { networkId: "network", rootId: "network", nodes, freshness: {} };
 }
 
 describe("network map layout", () => {
