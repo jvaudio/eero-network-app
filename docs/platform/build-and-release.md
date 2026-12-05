@@ -57,6 +57,11 @@ The `CI` workflow uses the frozen lockfile, typecheck, tests, and production bui
 
 The separate **Package verification** workflow is manual. It builds an unpacked package, runs the synthetic CLI, MCP, and renderer smoke, takes a headless demo Overview screenshot, and builds the installers. Linux runs on x64 and arm64 and includes the keychainless fixture. CI grants read-only repository access. By default, builds and screenshots stay on the runners. On the approved public fork, an authorized maintainer can opt in to uploading installer and update metadata as workflow artifacts. This workflow has no GitHub Release job.
 
+The Windows x64 job builds the NSIS installers and portable ZIPs for both Windows architectures.
+The separate `win-arm64` job uses `windows-11-arm` to run the same synthetic smoke checks and
+headless Overview capture on an unpacked ARM64 build. Its screenshot stays on the runner.
+Native NSIS installation and portable ZIP launch require separate Windows verification.
+
 ## Auto-update
 
 Eligible packaged builds check GitHub Releases for `jvaudio/eero-network-app`.

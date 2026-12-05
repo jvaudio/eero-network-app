@@ -104,6 +104,28 @@ jobs:
             dist/beta*.yml
           if-no-files-found: error
 
+  win-arm64:
+    name: win-arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          architecture: arm64
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm dist:dir --arm64
+      - run: pnpm dist:smoke
+      # Use a route without a slash to avoid Git Bash path conversion.
+      - run: pnpm ui:shot --route overview --out ui-shot-win-arm64.png
+
   linux:
     name: linux-${{ matrix.arch }}
     strategy:
