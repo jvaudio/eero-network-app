@@ -73,6 +73,19 @@ const STATES: Record<string, string> = {
 };
 const SOURCES: Record<string, string> = { "eero-cloud": "eero cloud", host: "This computer", demo: "Demo", fake: "Fake provider", local: "Local collector" };
 const TITLES: Record<string, string> = { isp: "Internet provider", eero: "eero", scheduled: "Scheduled" };
+const USAGE_REASONS: Record<string, string> = {
+  access_denied: "Your network permissions do not include usage.",
+  bridge_mode: "Usage reporting requires eero to manage this network.",
+  cloud_unavailable: "Usage cannot be verified while the eero service is unreachable.",
+  evidence_stale: "The last usage capability check is out of date.",
+  entitlement_denied: "Your current subscription does not include this usage data.",
+  plus_required: "This usage data requires eero Plus.",
+  rate_limited: "eero limited requests. Usage will be checked again later.",
+};
+
+function usageReason(reason: string): string {
+  return USAGE_REASONS[reason] ?? (/^[a-z_]+$/.test(reason) ? "Available usage data could not be verified." : reason);
+}
 
 function label(value: string): string {
   return TITLES[value] ?? value.charAt(0).toUpperCase() + value.slice(1).replaceAll(/[-_]/g, " ");
@@ -206,7 +219,7 @@ function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () =
                 Usage recorded on {data.allowance.observedDays} {data.allowance.observedDays === 1 ? "day" : "days"} in this billing period.
               </p>
             )}
-            {data.allowance.reason && <p className={META}>{data.allowance.reason}</p>}
+            {data.allowance.reason && <p className={META}>{usageReason(data.allowance.reason)}</p>}
           </Card>
         </MonitoringPanel>
       </div>

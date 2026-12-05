@@ -120,11 +120,12 @@ let closingMonitoring = false;
 // ---------------------------------------------------------------------------
 // Paths. Must run before the app is ready.
 
-app.setName("Mesh UI");
+app.setName("Eero Network App");
+if (process.platform === "win32") app.setAppUserModelId("local.eeronetwork.app");
 const userDataSwitch = app.commandLine.getSwitchValue("user-data-dir");
 const configDir =
   isFake && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR
-    ? mkdtempSync(path.join(os.tmpdir(), "mesh-ui-fake-"))
+    ? mkdtempSync(path.join(os.tmpdir(), "eero-network-app-fake-"))
     : resolveConfigDir({ appData: app.getPath("appData"), userDataSwitch, env: process.env });
 const paths = configPaths(configDir);
 app.setPath("userData", configDir);
@@ -205,6 +206,7 @@ function devHandOff(args: string[]): void {
 function windowActions(settings: SettingsStore, dir: string): HostActions {
   const actions = createHostActions({
     install: installKind,
+    allowUpdates: app.isPackaged && !isDemo && !isFake && !isHeadless && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR,
     exePath: process.execPath,
     env: process.env,
     settings: () => settings.get(),
@@ -359,12 +361,12 @@ const trayMode = createTrayMode({
   create(menu) {
     const tray = new Tray(trayImage());
     trayIcon = tray;
-    tray.setToolTip("Mesh UI");
+    tray.setToolTip("Eero Network App");
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: "Open Mesh UI", click: menu.open },
+        { label: "Open Eero Network App", click: menu.open },
         { type: "separator" },
-        { label: "Quit Mesh UI", click: menu.quit },
+        { label: "Quit Eero Network App", click: menu.quit },
       ]),
     );
     // macOS opens the menu on click; Windows and Linux open the window.
@@ -452,7 +454,7 @@ function createWindow({ hidden = false }: { hidden?: boolean } = {}): BrowserWin
     ...(bounds.x !== undefined && bounds.y !== undefined ? { x: bounds.x, y: bounds.y } : {}),
     minWidth: limits.minWidth,
     minHeight: limits.minHeight,
-    title: "Mesh UI",
+    title: "Eero Network App",
     show: false,
     backgroundColor: dark ? "#000000" : "#fcfcfc",
     ...(isMac

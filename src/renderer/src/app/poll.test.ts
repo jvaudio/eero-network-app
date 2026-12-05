@@ -5,6 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { POLL } from "../../../core/poll";
+import { NETWORK_TOPOLOGY_FEEDS } from "../features/network/useNetworkTopology";
 import { pollQuery } from "./useCommand";
 
 let calls: string[] = [];
@@ -24,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -41,6 +44,39 @@ describe("pollQuery", () => {
     offs.forEach((off) => off());
     await after(300);
     expect(calls).toHaveLength(2);
+  });
+
+  it("shares one timer per Network feed and batches usage on the slower interval", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const intervals = {
+      network: POLL.network,
+      eeros: POLL.eeros,
+      devices: POLL.devices,
+      profiles: POLL.profiles,
+      usage: POLL.usage,
+    };
+    const names = Object.keys(NETWORK_TOPOLOGY_FEEDS) as (keyof typeof NETWORK_TOPOLOGY_FEEDS)[];
+    const subscribe = () => names.map((name) => {
+      const feed = NETWORK_TOPOLOGY_FEEDS[name];
+      const scope = name === "network" ? undefined : { networkId: "demo-maple" };
+      const params = "params" in feed ? { ...feed.params, ...scope } : scope;
+      return pollQuery(feed.id, params, intervals[name]);
+    });
+    const readers = [...subscribe(), ...subscribe()];
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([...calls].sort()).toEqual(["device.list", "eero.list", "network.get", "profile.list"]);
+    await vi.advanceTimersByTimeAsync(240_000);
+    expect(Object.fromEntries([...new Set(calls)].map((id) => [id, calls.filter((call) => call === id).length]))).toEqual({
+      "device.list": 5,
+      "eero.list": 5,
+      "network.get": 5,
+      "profile.list": 5,
+      "usage.breakdown": 1,
+    });
+    readers.forEach((off) => off());
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(calls).toHaveLength(21);
   });
 
   it("runs at the shortest interval asked for, and keeps going while any reader polls", async () => {

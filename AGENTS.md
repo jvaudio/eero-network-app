@@ -1,31 +1,28 @@
-# Mesh UI
+# Eero Network App
 
-> **Project board:** all story issues live on
-> [github.com/users/pkkid/projects/5](https://github.com/users/pkkid/projects/5).
-> Every story is a GitHub issue in `pkkid/mesh-ui` added to this board.
+Use the assigned `EERO-*` Jira key in worktree names, handoffs, and verification.
+The upstream Mesh UI repository remains a reference for inherited behavior and patches. See
+[upstream and distribution](docs/platform/upstream.md) for the exact baseline and sync procedure.
 
-Mesh UI is an Electron desktop app for managing eero mesh networks. Its look
-and feel follow T3 Code (`~/Sources/t3code`): quiet surfaces, a sidebar
-plus main pane, a custom titlebar, and role-based theme palettes.
+Eero Network App is an Electron desktop app for managing eero mesh networks. It inherits Mesh UI's
+sidebar, custom titlebar, semantic theme tokens, command engine, and supported platforms.
 
-**Docs:** this file holds the short rules. The detail lives in
-[docs/](docs/README.md): architecture, the command catalogue
-(`docs/architecture/commands.md`, the source of truth for command ids),
-platform and release, testing, the design system, one UX doc per page, and
-the eero API reference. The approved screens are `docs/mockups/`. Read the
-relevant docs before building a feature, and update them in the same change
-when behaviour or a command changes.
+**Docs** live in [docs/](docs/README.md). Read the relevant architecture, command catalog,
+platform, testing, design, or page documentation before changing behavior. Update the affected
+contract in the same change.
 
-## Scope: no eero Plus features
+## Product scope
 
-Mesh UI does not support anything behind the eero Plus (or eero Secure)
-subscription. Do not build commands, screens, mockups or stories for them:
-Advanced Security, ad blocking, content filters, block apps, block and allow
-sites, security insights, VPN, 1Password, Malwarebytes, Dynamic DNS, Hotspot
-or Internet Backup, Wi-Fi radio analytics, or usage history beyond what free
-accounts get (the current calendar month: the eero app's Month view, and the
-API answers for it on a free account, checked 2026-11-19).
-`notes/app-screens.md` marks these `[Plus]`.
+- Preserve the pinned desktop, CLI, MCP, and free-account behavior. Review changes against
+  [the parity inventory](docs/parity/) and keep command IDs, schemas, confirmations, existing
+  routes and links, and supported platforms compatible.
+- Use original implementation, layouts, fixtures, and assets for additions inspired by ZeroPlus
+  or other products. Reuse this project's existing components and design tokens.
+- Gate paid and provider-specific features on verified per-network capabilities. Account role,
+  operating mode, model, firmware, and observed availability can affect access. An unknown
+  capability shows the reason and provides a read-only experience.
+- New app identity, storage paths, and release wiring must coexist with Mesh UI without reading
+  or changing its config directory or credentials.
 
 ## Stack
 
@@ -43,7 +40,7 @@ MCP server are thin surfaces that all call the same `execute`. Anything a
 person can do in the window, a script or an AI agent can do headless.
 
 ```text
-surfaces   renderer (React UI) · cli (mesh-ui) · mcp (inside the CLI)
+surfaces   renderer (React UI) · cli (eero-network-app) · mcp (inside the CLI)
 host       main (Electron: window, IPC, keychain)  ·  cli (Node host)
 engine     src/core: command registry, execute, session, backends
 backends   eero (live cloud API) · demo (fixtures)
@@ -59,7 +56,7 @@ backends   eero (live cloud API) · demo (fixtures)
     (`network.list`, `device.pause`, `eero.reboot`, `settings.dns.set`).
   - `label`: the English UI label.
   - `params`: a zod schema. It validates input and generates the JSON Schema
-    shown by `mesh-ui commands` and the MCP tool, so it is the params doc.
+    shown by `eero-network-app commands` and the MCP tool, so it is the params doc.
   - `effect`: `query` (reads only) | `write` (changes something, reversible,
     no device goes offline) | `disruptive` (devices go offline, but it can be
     reversed: they come back on their own, as after a restart, a DNS change or
@@ -93,10 +90,10 @@ backends   eero (live cloud API) · demo (fixtures)
   | Surface | How it reaches `engine.execute` |
   | --- | --- |
   | UI | `window.mesh.execute(id, params)` over one IPC channel; `window.mesh.commands()` lists the registry |
-  | CLI | `mesh-ui commands` (registry as JSON), `mesh-ui run <id> --params '{...}' [--confirm]`, `mesh-ui run script.jsonl` (one `{ "id", "params" }` per line, prints each result) |
-  | MCP | `mesh-ui mcp`: one tool per command, named from the id; hints derived from `effect` (`query` is read-only and idempotent, `disruptive` and `destructive` are destructive) |
+  | CLI | `eero-network-app commands` (registry as JSON), `eero-network-app run <id> --params '{...}' [--confirm]`, `eero-network-app run script.jsonl` (one `{ "id", "params" }` per line, prints each result) |
+  | MCP | `eero-network-app mcp`: one tool per command, named from the id; hints derived from `effect` (`query` is read-only and idempotent, `disruptive` and `destructive` are destructive) |
 
-  Every surface accepts `--demo` (or `MESH_UI_DEMO=1`) to run against fixtures.
+  Every surface accepts `--demo` or the inherited `MESH_UI_DEMO=1` flag to run against fixtures.
 - **The UI is thin.** Renderer code never builds eero requests, holds tokens
   or reimplements logic a command owns. If a screen needs data or an action
   that no command provides, add the command first, then the UI. Pure view
@@ -280,9 +277,8 @@ building a new chart; port from them rather than inventing a style.
 ## Working rules
 
 - Run `pnpm check` (typecheck, test, build) locally before calling work done.
-  Testing is local-first and fast; GitHub Actions only runs a light
-  cross-platform smoke on PRs and the release builds. Do not add CI jobs.
-- Check behaviour headless first (`mesh-ui run --demo ...`); the window is for
+  CI runs the same checks for integration changes. The separate package workflow runs on demand.
+- Check behaviour headless first (`eero-network-app run --demo ...`); the window is for
   checking looks.
 - UI checks and screenshots run invisibly with `pnpm ui:shot` (demo fixtures,
   or `--fake` for the real eero client against the local fake eero server; no
@@ -300,10 +296,9 @@ building a new chart; port from them rather than inventing a style.
      that changed, with a little context (`magick in.png -crop WxH+X+Y
      +repage out.png`). Show the core one to three changes, not every one.
      PR screenshots still show the default theme in light and dark.
-  2. Save the final PNGs under the session scratchpad directory (the absolute
-     path from the system prompt), not in the worktree, `/tmp` or a git
-     branch. If a delegated child took them, copy them into your own
-     scratchpad before replying, since its worktree may be removed.
+  2. Save final PNGs outside the source checkout, in the session scratchpad
+     or the designated evidence folder. Keep test artifacts out of Git.
+     Copy worker screenshots before removing their worktree.
   3. In the reply text itself, write one Markdown image per shot on its own
      line, with the full absolute path and no `file://`:
      `![Devices page, dark](/abs/scratchpad/devices-dark.png)`.
@@ -313,8 +308,7 @@ building a new chart; port from them rather than inventing a style.
   4. Check the file exists (`ls -l <path>`) before replying.
 
   Skip this only for changes with no visible effect.
-- See "Testing" for the sandbox rule and "Milestone runs" for how work is
-  planned and reviewed.
+- Follow the testing and milestone rules below.
 - Section and settings row titles are plain text (`title="DNS"`, or a fragment
   that starts with text) so the search palette's Places can index them, and a
   section or row a page shows only sometimes names its show-if rule with
@@ -325,107 +319,29 @@ building a new chart; port from them rather than inventing a style.
 - Do not commit secrets, tokens, or real network data (device names, MACs, IPs).
 - No emdashes in docs or UI copy.
 
-## Testing: sandbox for changes, read-only on the real network
+## Testing and data access
 
-The maintainer's eero network is real and in use. Agents may read it, never
-change it. That rule outranks feature work and holds for every surface (app,
-CLI, MCP, scripts, tests).
+- Run agent checks against the built-in demo backend, synthetic stubs, or the loopback
+  fake eero server in `test/fake-eero/`. Each Electron test or screenshot uses a throwaway
+  user-data directory and runs without a visible window. Never reuse an installed app's
+  session, path, settings, or credentials.
+- The demo backend applies writes in memory. The fake HTTP server exercises real client
+  code for auth, refresh, cookie rotation, rate limits, writes, and error mapping. Cover
+  command behavior through `engine.execute`, including invalid parameters, access denials,
+  and required confirmations, with synthetic data.
+- Real network and provider calls, including reads, require separate maintainer authorization
+  and the intended test scope. Record any live-only verification as a manual check with its
+  expected result and impact.
+- Use fictional network names, IDs, addresses, serials, and diagnostics in fixtures and
+  in Jira or GitHub evidence. Keep real network data and tokens out of source and artifacts.
 
-- **Read-only checks on the real network are allowed, at any time.** Agents
-  may run `query`-effect commands against the maintainer's real network and
-  session, without asking first, for example to check a response shape.
-  Be gentle: a few sequential calls, no polling loops, no parallel bursts;
-  honour 429 and `Retry-After` (stop on `rate_limited`), and stay well under
-  the rate budget (about 100 requests a minute).
-- **Never a `write`, `disruptive` or `destructive` command on the real
-  network**, on any surface, even with `confirm`. Changes are tried only in
-  demo mode or against the fake eero server.
-- **How a CLI reaches the real session.** `pnpm mesh-ui` (the dev launcher,
-  `scripts/mesh-ui-dev.mjs`) uses a scratch user data dir in the system temp
-  folder unless `MESH_UI_USER_DATA_DIR` or `--user-data-dir` is given, so by
-  default it is `not_signed_in`. To read the real network, point it at the
-  app's config dir for that one command, after `pnpm build`:
-  `MESH_UI_USER_DATA_DIR=~/.config/mesh-ui pnpm -s mesh-ui run <query id>
-  --format json | jq '<only counts and booleans>'` (macOS
-  `~/Library/Application Support/mesh-ui`, Windows `%APPDATA%\mesh-ui`).
-  The session is decrypted by the OS keychain inside that process; never
-  open, copy or decrypt `session.json` yourself, and never sign in or out
-  there. If the session is missing or expired, record "not signed in" and
-  stop.
-- **No real data leaves the terminal.** Never print the token. Pipe real
-  output through `jq` so only shapes, counts and booleans reach the
-  terminal. Real names, MACs, IPs, serials and versions never go into files,
-  commits, PRs, screenshots or logs.
-- **Everything else stays in the sandbox.** UI screenshots, tests, `pnpm
-  ui:shot`, `pnpm dev:fake` and every Electron window an agent starts use a
-  throwaway user data directory in a temp or scratch folder and demo or fake
-  data, so the maintainer's theme, window state, settings and session are
-  never changed. Tests never call `api-user.e2ro.com`.
-- **The sandbox has two layers:**
-  1. The `demo` backend: in-memory fixtures behind the same `Backend`
-     interface, used for command tests, UI work and screenshots. Writes apply
-     to the fixtures so behaviour is visible.
-  2. A fake eero HTTP server (`test/fake-eero/`) that answers like the real
-     API, using response shapes from `docs/eero-api/` and the open source
-     clients. It keeps state, and `pnpm dev:fake` runs the app against it. The real `eero` client code (auth, session refresh,
-     cookie rotation, rate limits, `/2.3/` writes, error mapping) is tested
-     against it, so the live code path is covered without touching eero.
-- **Every command has a test** that runs it through `engine.execute` against
-  the demo backend, including its `bad_params` and `needs_confirm` cases.
-  Client behaviour has tests against the fake server.
-- **Fixtures are invented.** Fake names, MACs, IPs and serials; never copy
-  real network data into code, tests or docs.
-- **When only a real network can prove something** that a read cannot (a
-  write that must really stick, the timing of a reboot), do not try it.
-  Write a manual check instead (below). A response shape can be checked
-  with a read-only command as above; if a fixture needs the raw shape, ask
-  the maintainer to capture and redact it.
+## Delivery and sign-off
 
-### Manual checks
-
-Things only the maintainer can verify on the real network are collected and
-done at the milestone review, not during the run.
-
-- A task that needs one adds a line to its PR body:
-  `MANUAL: <what to check> | <steps> | <expected result> | <risk: none, brief outage, ...>`
-- Keep them light: read-only views, or reversible writes on a single device.
-  Anything `disruptive` or `destructive` says so plainly in its risk field.
-- The milestone review gathers every `MANUAL:` line into a **Manual checks**
-  section of `docs/reviews/M<n>.md` as a checklist. The maintainer runs them
-  before merging the review; failures become fix tasks.
-
-## Milestone runs
-
-Work is planned and run with the `milestone-plan`, `milestone-start` and
-`milestone-review` skills. These project rules override their defaults.
-
-- The roadmap lives in `docs/roadmap.md`: milestones (`M<n>`), each a slice
-  a user can try, made of stories (tasks, `M<n>.<k>`), each one PR, ending
-  with the maintainer's review `M<n>.R`.
-- Each milestone has one parent issue `M<n>: <name>` in `pkkid/mesh-ui`, and
-  each story (including `M<n>.R`) is a GitHub sub-issue of it. All of them
-  share the GitHub milestone, sit on the project board (top of this file) and
-  are linked from the roadmap. Branching and merging follow the milestone
-  skills: story PRs merge into `milestone/M<n>`, and only the maintainer
-  merges the milestone PR into `main`. Issues are created one milestone at a time,
-  after the maintainer approves the stories.
-- Only plan a milestone when the maintainer asks. Write stories only for the
-  next milestone; later ones get a Goal line.
-- A story is a vertical slice where it can be: commands in `src/core`, their
-  tests, then the UI (and CLI and MCP come for free from the registry).
-- Every story's done-when lines are provable in the sandbox. Anything that
-  needs the real network is a `MANUAL:` line, not a done-when.
-- Workers run the CLI and any Electron process headless, never on the
-  maintainer's desktop display (#115 enforces it on Linux; keep the rule on
-  other hosts).
-- When a read-only capture contradicts the docs or fixtures, the worker
-  reports it in its PR even if the fix is outside its files; the lead turns
-  it into a fix task.
-- Workers add PR screenshots with `gh pr create --attach` or `gh pr edit
-  --attach` (gh 2.99 or later; `--attach './shot.png#Alt text'` sets the alt
-  text). Write the local path in the body where each image belongs, and gh
-  swaps in the uploaded URL. Never push screenshots to a branch.
-- Reviews are written to `docs/reviews/M<n>.md` and include the Manual checks
-  section above, plus demo-mode screenshots for UI changes.
-- Never merge the milestone PR (`milestone/M<n>` into `main`); the maintainer
-  approves a milestone by merging it.
+- Use an isolated worktree and branch for each epic or delegated unit. Record the Jira key,
+  base revision, interfaces, allowed files, and acceptance checks before delegating.
+- The coordinating chat serializes changes to `eero/integration`. The epic supervisor
+  reviews the diff, verifies the relevant synthetic and parity checks, and records evidence
+  against an exact commit before closing a verified Jira issue. Keep unresolved provider,
+  platform, and publication decisions visible on their owning issue.
+- The [build and release notes](docs/platform/build-and-release.md) document local checks,
+  the CI matrix, and the prerequisites for protected integration and distribution.

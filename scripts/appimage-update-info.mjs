@@ -6,7 +6,7 @@
  *   node scripts/appimage-update-info.mjs <dir>
  *
  * For every *.AppImage directly in <dir>:
- * 1. Writes `gh-releases-zsync|pkkid|mesh-ui|latest|Mesh-UI-*-<arch>.AppImage.zsync`
+ * 1. Writes `gh-releases-zsync|<owner>|<repo>|latest|Eero-Network-App-*-<arch>.AppImage.zsync`
  *    into the runtime's empty 1 KB `.upd_info` ELF section, in place, so the
  *    file size does not change.
  * 2. Swaps the AppImage's old sha512 for the new one in the latest*.yml and
@@ -27,8 +27,11 @@ import { createHash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, readdirSync, writeFileSync, writeSync } from "node:fs";
 import { basename, join } from "node:path";
 
-const OWNER = "pkkid";
-const REPO = "mesh-ui";
+const [owner, repo] = ["jvaudio", "eero-network-app"];
+if (process.env.EERO_RELEASE_REPOSITORY !== `${owner}/${repo}`) {
+  process.stderr.write(`Set EERO_RELEASE_REPOSITORY=${owner}/${repo} to embed the fork feed.\n`);
+  process.exit(2);
+}
 
 /** Offset and size of a named section in a little-endian ELF64 file. */
 function findSection(fd, name) {
@@ -78,9 +81,9 @@ const updateFiles = readdirSync(dir).filter((n) => /^(latest|beta).*\.yml$/.test
 
 for (const name of files) {
   const file = join(dir, name);
-  const arch = /^Mesh-UI-.+-([^-]+)\.AppImage$/.exec(name)?.[1];
+  const arch = /^Eero-Network-App-.+-([^-]+)\.AppImage$/.exec(name)?.[1];
   if (!arch) throw new Error(`unexpected AppImage name ${name}`);
-  const info = `gh-releases-zsync|${OWNER}|${REPO}|latest|Mesh-UI-*-${arch}.AppImage.zsync`;
+  const info = `gh-releases-zsync|${owner}|${repo}|latest|Eero-Network-App-*-${arch}.AppImage.zsync`;
 
   const fd = openSync(file, "r+");
   try {

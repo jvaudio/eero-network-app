@@ -17,6 +17,7 @@ import { createUpdater, loadElectronUpdater, macSignedForUpdates, type UpdaterDe
 
 export type HostActionDeps = {
   install: InstallKind;
+  allowUpdates: boolean;
   exePath: string;
   env: Readonly<Record<string, string | undefined>>;
   settings(): Promise<AppSettings>;
@@ -44,6 +45,7 @@ export function createHostActions(d: HostActionDeps): HostActions {
   return {
     update: createUpdater({
       install: d.install,
+      feedConfigured: d.allowUpdates,
       settings: d.settings,
       onChange: d.onUpdate,
       load: loadElectronUpdater,

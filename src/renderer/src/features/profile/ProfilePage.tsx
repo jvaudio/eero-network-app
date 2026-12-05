@@ -24,6 +24,7 @@ import { entityColors, seriesColors } from "~/lib/chartColors";
 import type { Network, ProfileDetail, ProfileList } from "../../../../core/model";
 
 import { neighbour } from "./helpers";
+import { PlusProfileControls } from "./PlusProfileControls";
 import { ProfileDevices } from "./ProfileDevices";
 import { ProfileHero } from "./ProfileHero";
 import { ProfileSchedules } from "./ProfileSchedules";
@@ -103,7 +104,7 @@ function OneProfile({ params }: PageProps) {
           onClose={() => setRenaming(false)}
           title={`Rename ${data.name}`}
           saveLabel="Rename profile"
-          subtitle="Shown everywhere in Mesh UI and the eero app"
+          subtitle="Shown everywhere in Eero Network App and the eero app"
           value={data.name}
           error={rename.error?.code === "bad_params" ? rename.error.message : null}
           onSave={(next) =>
@@ -119,6 +120,13 @@ function OneProfile({ params }: PageProps) {
         <ProfileSchedules profile={data} timezone={timezone} fading={profile.fading} />
         <ProfileUsage profileId={id} profile={data} timezone={timezone} />
         <ProfileDevices profileId={id} profile={data} color={color} timezone={timezone} onEdit={() => data && setSheet({ kind: "devices", profile: data })} />
+        {data && network.data && (
+          <PlusProfileControls
+            key={JSON.stringify([network.data.id, data.id])}
+            networkId={network.data.id}
+            profileId={data.id}
+          />
+        )}
         {/* Delete as the last settings row at the bottom, as eero detail's Remove eero. */}
         <ProfileSettings
           profile={data}
