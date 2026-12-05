@@ -9,6 +9,7 @@ import type { SiteOperations } from "./ops/operations";
 import type { Backend } from "./backend";
 import type { AppSettings, BackendKind, CliStatus, Effect, HostEvent, Id, InstallKind, Permission, Permissions, Role, StartupStatus, UpdateStatus } from "./model";
 import type { Topic } from "./poll";
+import type { MonitoringStore } from "./monitoring/types";
 
 export type { Effect } from "./model";
 export type { Topic } from "./poll";
@@ -36,6 +37,8 @@ export interface SettingsStore {
  * commands that need them answer `bad_params` there (`HOST_ONLY`).
  */
 export type HostActions = {
+  /** Wake the app's single collector after an opt-in. */
+  monitoringChanged?: () => void;
   update?: {
     /** The updater's state now. */
     status(): Promise<UpdateStatus>;
@@ -98,6 +101,7 @@ export interface CommandContext {
   readonly surface: Surface;
   readonly host: HostInfo;
   readonly settings: SettingsStore;
+  readonly monitoring: MonitoringStore;
   /** The network this call acts on (from `networkId` or the selection); null outside network scope. */
   readonly networkId: Id | null;
   /** Same as networkId, but throws bad_params when there is none. */

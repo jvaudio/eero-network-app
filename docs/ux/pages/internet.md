@@ -98,6 +98,21 @@ Topbar: title "Internet", nothing after it (freshness is in the Refresh tooltip)
      devices" covers unassigned and is always the last row, like By
      device's Others. Bridge mode hides both sections.
 
+## WAN diagnostics
+
+Open **WAN diagnostics** from Internet to inspect one network over the last
+hour or day. The view labels its probe viewpoint and time zone and shows
+round-trip latency, loss and jitter from observed attempts. Missing probe
+coverage remains visible. A related event shows its source and an association
+in time. Recovery appears when an uninterrupted sequence reaches a healthy
+sample. Speed comparisons label the measurement viewpoint separately.
+
+**Export evidence** saves a redacted JSON file using the current range. The
+export includes UTC times, units, probe and speed viewpoints, incident
+observations, coverage gaps and available speed comparisons. Demo data is
+identified as synthetic. When WAN history is unavailable, the page explains
+that state and offers no report for it.
+
 ## Data
 
 | Element | Command | Refresh |
@@ -191,3 +206,37 @@ Topbar: title "Internet", nothing after it (freshness is in the Refresh tooltip)
 - Open question: "Gateway up ... since Oct 20, 9:41 AM" uses the gateway's
   `last_reboot`; WAN uptime might differ from gateway uptime if the ISP link
   dropped without a reboot. Show gateway uptime and label it as such.
+
+## Local monitoring
+
+**View monitoring** opens `#/internet/monitoring`. The page shows local
+records for the selected network. Background collection and the gateway speed
+schedule are opt-in. If this computer sleeps, the app quits, or observations
+become unavailable, the history can contain unobserved intervals.
+
+- **Weekly health** reports the observation window, outage count, presence
+  alerts, local speed tests, and unobserved time.
+- **Billing allowance** shows the billing window, time zone, observed and
+  projected use, and threshold status. Projection is unavailable when there
+  is insufficient data. Billing choices appear in Monitoring settings.
+- **Outage evidence** shows the source, timestamps, duration, and whether an
+  outage was reported or inferred. Host evidence describes the network from
+  this computer's viewpoint. Provider evidence can remain available when
+  observations from this computer are unavailable.
+- **Local speed tests** shows the schedule state and recent scheduled
+  results, with plan ratings when available. Manual tests and their existing
+  eero history remain on the main Internet page.
+- **Device presence** searches eero device names and local notes. Select a
+  device to view its connection spans and alerts, edit its note, or watch
+  for presence changes.
+- **Monitoring settings** contains collection, retention, speed interval,
+  billing day, data allowance, alert threshold and quiet hours. Quiet hours
+  use the reported time zone, with UTC as the fallback.
+
+The monitoring view reads `monitoring.get` and `monitoring.device.get`.
+**Save settings** uses `monitoring.settings.set`. **Save device preferences**
+uses `monitoring.device.set`. **Export CSV…** uses `monitoring.export`
+and opens the desktop save dialog. Its CSV contains outage and speed
+evidence in UTC and excludes network and device identifiers and local notes.
+**Clear history…** confirms through the app's confirmation dialog before
+running `monitoring.history.clear` for the selected network.
