@@ -8,6 +8,8 @@ import { z } from "zod";
 import type { Backend } from "./backend";
 import type { AppSettings, BackendKind, CliStatus, Effect, HostEvent, Id, InstallKind, Permission, Permissions, Role, StartupStatus, UpdateStatus } from "./model";
 import type { Topic } from "./poll";
+import type { TimerService, TimerTarget } from "./timers/service";
+import type { WakeTransport } from "./wake";
 import type { MonitoringStore } from "./monitoring/types";
 
 export type { Effect } from "./model";
@@ -36,6 +38,7 @@ export interface SettingsStore {
  * commands that need them answer `bad_params` there (`HOST_ONLY`).
  */
 export type HostActions = {
+  wake?: WakeTransport;
   /** Wake the app's single collector after an opt-in. */
   monitoringChanged?: () => void;
   update?: {
@@ -99,6 +102,8 @@ export interface CommandContext {
   readonly surface: Surface;
   readonly host: HostInfo;
   readonly settings: SettingsStore;
+  readonly timers?: TimerService;
+  overrideTimer?<T>(target: TimerTarget, change: () => Promise<T>): Promise<T>;
   readonly monitoring: MonitoringStore;
   /** The network this call acts on (from `networkId` or the selection); null outside network scope. */
   readonly networkId: Id | null;
@@ -118,6 +123,11 @@ export interface CommandContext {
   invalidate(topics: Topic[], atMs?: number): void;
   /** Sends a host event to listeners (the UI). Never eero data or the token. */
   emit(event: HostEvent): void;
+}
+
+/** A normal control cancels ownership when the desktop has an active timer. */
+export function overrideTimer<T>(ctx: CommandContext, target: TimerTarget, change: () => Promise<T>): Promise<T> {
+  return ctx.overrideTimer?.(target, change) ?? change();
 }
 
 /** Which `network.permissions` operation a write needs. */
