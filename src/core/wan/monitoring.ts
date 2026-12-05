@@ -1,0 +1,185 @@
+import { z } from "zod";
+import {
+  DEVICE_ASSOCIATION_FEED,
+  type DeviceAssociation,
+  type DeviceAssociationObservation,
+  type MonitoringObservation,
+  type MonitoringPartition,
+  type MonitoringSource,
+} from "../monitoring/types";
+import { assessWanQuality, WAN_PROBE_LIMITS, type WanQualitySample } from "./quality";
+import type { WanSpeedSample } from "./report";
+import type { WanTimelineEvent, WanTimelineInput } from "./timeline";
+
+export const WAN_QUALITY_FEED = "wan-quality";
+export const FIXTURE_WAN_VIEWPOINT = "fixture-wan";
+export const WAN_PROBE_VIEWPOINT_PREFERENCE = "wanProbeViewpoint";
+
+type ProbeKind = Extract<MonitoringSource["kind"], "host" | "demo" | "fake">;
+type ProbeSource = { kind: ProbeKind; viewpoint: string };
+type Window = Pick<WanTimelineInput, "networkId" | "from" | "to" | "maxSampleGapMs" | "correlationWindowMs">;
+type Period = { from: number; to: number };
+
+const probeOrigin = (kind: ProbeKind): WanQualitySample["origin"] => kind === "host" ? "desktop-local" : "synthetic";
+const timestamp = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const identifier = z.string().refine((value) => value.trim() === value && value.length > 0);
+const measurement = z.number().nonnegative().nullable();
+const target = z.object({
+  target: z.enum(["gateway", "external", "dns", "eero-cloud"]),
+  targetId: identifier,
+  attempted: z.int().min(0).max(WAN_PROBE_LIMITS.attempts),
+  received: z.int().min(0).max(WAN_PROBE_LIMITS.attempts),
+  latencyMs: measurement,
+  jitterMs: measurement,
+}).refine(({ attempted, received, latencyMs, jitterMs }) =>
+  received <= attempted && (received === 0) === (latencyMs === null) && (received < 2) === (jitterMs === null));
+const targets = z.array(target).max(WAN_PROBE_LIMITS.targets).refine((readings) => {
+  return new Set(readings.map(({ targetId }) => targetId)).size === readings.length &&
+    readings.every(({ target }) => readings.filter((entry) => entry.target === target).length <= (target === "external" ? 2 : 1));
+});
+
+const associationLink = {
+  eeroId: identifier.nullable(),
+  band: z.enum(["2.4", "5", "6", "wired"]).nullable(),
+  rssiDbm: z.number().nullable(),
+  rxMbps: measurement,
+  txMbps: measurement,
+};
+const noLink = { eeroId: z.null(), band: z.null(), rssiDbm: z.null(), rxMbps: z.null(), txMbps: z.null() };
+const associations = z.object({
+  scope: z.literal("watched"),
+  devices: z.array(z.union([
+    z.object({ deviceId: identifier, inventory: z.literal("absent"), connected: z.null(), ...noLink }),
+    z.object({ deviceId: identifier, inventory: z.literal("observed"), connected: z.literal(false), ...noLink }),
+    z.object({ deviceId: identifier, inventory: z.literal("observed"), connected: z.literal(true), ...associationLink }),
+  ])),
+}).refine(({ devices }) => new Set(devices.map(({ deviceId }) => deviceId)).size === devices.length);
+
+const speed = z.object({ downMbps: measurement, upMbps: measurement })
+  .refine(({ downMbps, upMbps }) => downMbps !== null || upMbps !== null);
+
+/** Encode a timed result for a collector that has already verified its site and viewpoint binding. */
+export function encodeWanMonitoringObservation(
+  sample: WanQualitySample,
+  source: ProbeSource,
+  collectedAt: number,
+): MonitoringObservation {
+  if (sample.origin !== probeOrigin(source.kind) ||
+      !identifier.safeParse(source.viewpoint).success || !identifier.safeParse(sample.networkId).success ||
+      !timestamp(sample.observedAt) || !timestamp(collectedAt) || collectedAt < sample.observedAt) {
+    throw new RangeError("Invalid WAN observation scope or time");
+  }
+
+  // Preserve identity within the sample without storing resolver addresses or endpoint labels.
+  const parsed = targets.parse(sample.targets);
+  const orderedIds = parsed.map(({ targetId }) => targetId).sort();
+  const readings = parsed.map((reading) => ({
+    ...reading,
+    targetId: String(orderedIds.indexOf(reading.targetId) + 1),
+  }));
+  return {
+    id: `${WAN_QUALITY_FEED}:${source.kind}:${source.viewpoint}:${sample.observedAt}`,
+    kind: WAN_QUALITY_FEED,
+    observedAt: sample.observedAt,
+    collectedAt,
+    source: { kind: source.kind, viewpoint: source.viewpoint },
+    freshness: { state: "historical" },
+    data: { networkId: sample.networkId, targets: readings },
+  };
+}
+
+function scopedGaps(rows: MonitoringObservation[], feed: string, source: MonitoringSource): Period[] {
+  return rows.flatMap((row) => {
+    const { feed: scope, deviceId, from, to } = row.data;
+    if (row.kind !== "gap" || deviceId != null || !timestamp(from) || !timestamp(to) || from >= to) return [];
+    const fromLifecycle = row.source.kind === "local" && row.source.viewpoint === undefined;
+    const fromSource = row.source.kind === source.kind &&
+      (row.source.viewpoint === undefined || row.source.viewpoint === source.viewpoint);
+    return (fromLifecycle && scope == null) || (scope === feed && (fromLifecycle || fromSource)) ? [{ from, to }] : [];
+  });
+}
+
+function associationEvents(rows: MonitoringObservation[], window: Window, source: MonitoringSource) {
+  const gaps = scopedGaps(rows, DEVICE_ASSOCIATION_FEED, source);
+  const snapshots = rows.filter((row) => row.kind === DEVICE_ASSOCIATION_FEED &&
+    row.source.kind === source.kind && row.source.viewpoint === source.viewpoint)
+    .sort((left, right) => left.observedAt - right.observedAt);
+  const events: WanTimelineEvent[] = [];
+  let previous: DeviceAssociationObservation | undefined;
+  for (const [index, row] of snapshots.entries()) {
+    const at = row.observedAt;
+    const expiresAt = (row.freshness.state === "current" || row.freshness.state === "stale")
+      ? row.freshness.expiresAt : undefined;
+    const parsed = associations.safeParse(row.data);
+    const ambiguous = snapshots[index - 1]?.observedAt === at || snapshots[index + 1]?.observedAt === at;
+    if (ambiguous || !parsed.success || !timestamp(expiresAt) || at >= expiresAt ||
+        gaps.some((gap) => gap.from <= at && at < gap.to)) {
+      previous = undefined;
+      continue;
+    }
+    const snapshot: DeviceAssociationObservation = { ...row, kind: DEVICE_ASSOCIATION_FEED, data: parsed.data };
+    const previousAt = previous?.observedAt;
+    if (previous && previousAt !== undefined && at >= window.from &&
+        (previous.freshness.state === "current" || previous.freshness.state === "stale") &&
+        previous.freshness.expiresAt >= at &&
+        !gaps.some((gap) => gap.from <= at && gap.to > previousAt)) {
+      const priorDevices = new Map<string, DeviceAssociation>(
+        previous.data.devices.map((device) => [device.deviceId, device]),
+      );
+      for (const device of snapshot.data.devices) {
+        const before = priorDevices.get(device.deviceId);
+        if (!before?.connected || !device.connected || !before.eeroId || !device.eeroId || before.eeroId === device.eeroId) continue;
+        events.push({
+          networkId: window.networkId,
+          observedAt: at,
+          previousObservedAt: previousAt,
+          source: source.kind === "eero-cloud" ? "monitor" : "synthetic",
+          kind: "client-association",
+          deviceIds: [device.deviceId, before.eeroId, device.eeroId],
+          summary: "Watched client changed eero between inventory observations",
+        });
+      }
+    }
+    previous = snapshot;
+  }
+  return events;
+}
+
+/** Read within the partition that the command engine already authorized for this network. */
+export function readWanMonitoringHistory(
+  partition: MonitoringPartition,
+  window: Window,
+  kind: ProbeKind,
+): WanTimelineInput & { speedSamples: WanSpeedSample[] } {
+  const { networkId, from, to } = window;
+  const origin = probeOrigin(kind);
+  const configured = partition.preferences[WAN_PROBE_VIEWPOINT_PREFERENCE];
+  const hasBinding = typeof configured === "string" && configured.trim().length > 0;
+  const viewpoint = identifier.safeParse(hasBinding || kind === "host" ? configured : FIXTURE_WAN_VIEWPOINT);
+  const rows = partition.observations.filter((row) => timestamp(row.observedAt) && timestamp(row.collectedAt) &&
+    (row.kind === "gap" ? row.observedAt <= to : row.observedAt < to) && row.collectedAt <= to && (row.data.networkId === undefined || row.data.networkId === networkId));
+  const speedKind = kind === "host" ? "eero-cloud" : kind;
+  const speedSamples = rows.flatMap((row): WanSpeedSample[] => {
+    if (row.kind !== "speed" || row.source.kind !== speedKind || row.source.viewpoint !== undefined ||
+        row.observedAt < from || row.freshness.state === "unavailable") return [];
+    const parsed = speed.safeParse(row.data);
+    return parsed.success ? [{
+      networkId, observedAt: row.observedAt,
+      viewpoint: origin === "synthetic" ? "synthetic" : "eero-gateway",
+      source: origin === "synthetic" ? "synthetic" : "eero-cloud",
+      downloadMbps: parsed.data.downMbps, uploadMbps: parsed.data.upMbps,
+    }] : [];
+  });
+  const events = associationEvents(rows, window, { kind: speedKind, viewpoint: "eero-cloud" });
+  const probeSource = viewpoint.success ? { kind, viewpoint: viewpoint.data } : undefined;
+  const samplingGaps = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).map((gap) => ({ ...gap, networkId, origin }));
+  const samples = probeSource ? rows.flatMap((row) => {
+    if (row.kind !== WAN_QUALITY_FEED || row.source.kind !== kind || row.source.viewpoint !== probeSource.viewpoint ||
+        row.data.networkId !== networkId || row.observedAt < from || row.collectedAt < row.observedAt ||
+        row.freshness.state === "unavailable") return [];
+    const parsed = targets.safeParse(row.data.targets);
+    return parsed.success ? [assessWanQuality({ networkId, origin, observedAt: row.observedAt, targets: parsed.data })] : [];
+  }) : [];
+  return { ...window, origin, samples, samplingGaps, events, speedSamples };
+}

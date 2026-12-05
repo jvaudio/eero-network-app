@@ -3,6 +3,8 @@ import { WAN_PROBE_ORIGINS, WAN_QUALITY_STATES, type WanProbeOrigin, type WanQua
 export type WanTimelineEvent = {
   networkId: string;
   observedAt: number;
+  /** Previous observed state when the change time is only bounded by readings. */
+  previousObservedAt?: number;
   source: "monitor" | "configuration" | "synthetic";
   kind: "node" | "client-association" | "firmware" | "configuration";
   deviceIds: readonly string[];

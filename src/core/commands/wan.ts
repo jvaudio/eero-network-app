@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { MONITORING_INTERVAL_MS } from "../monitoring/source";
+import { POLL } from "../poll";
 import { type CommandContext, defineCommand } from "../spec";
 import { demoWanHistory } from "../wan/demo";
+import { readWanMonitoringHistory } from "../wan/monitoring";
 import { WAN_PROBE_LIMITS, type WanQualityState } from "../wan/quality";
 import { buildWanEvidenceReport } from "../wan/report";
 import { buildWanTimeline } from "../wan/timeline";
@@ -34,10 +37,19 @@ async function readWanHistory(ctx: CommandContext, range: WanRange): Promise<{
     maxSampleGapMs: WAN_PROBE_LIMITS.cadenceMs,
     correlationWindowMs: 120_000,
   };
-  if (ctx.backend.kind === "demo") {
+  const kind = ctx.backend.kind === "demo" ? "demo" : ctx.backend.fake ? "fake" : "host";
+  const partition = await ctx.monitoring.read(ctx.net);
+  const input = readWanMonitoringHistory(partition, {
+    ...window,
+    maxSampleGapMs: kind === "host" ? window.maxSampleGapMs : MONITORING_INTERVAL_MS * 1.5,
+  }, kind);
+  if (input.samples.length > 0) {
+    return { availability: kind === "host" ? "recorded" : "synthetic", input };
+  }
+  if (kind === "demo") {
     return { availability: "synthetic", input: demoWanHistory(window) };
   }
-  return { availability: "unavailable", input: { ...window, origin: "desktop-local", samples: [], events: [] } };
+  return { availability: "unavailable", input };
 }
 
 const history = defineCommand({
@@ -48,6 +60,7 @@ const history = defineCommand({
   params,
   effect: "query",
   scope: "network",
+  poll: POLL.network,
   async run(ctx, { range }): Promise<WanHistoryResult> {
     const { availability, input } = await readWanHistory(ctx, range);
     const { samples, incidents, events, gaps } = buildWanTimeline(input);

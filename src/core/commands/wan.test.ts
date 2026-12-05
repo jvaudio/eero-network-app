@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { composeBackend } from "../backend";
 import { createDemoBackend } from "../demo";
 import { createEngine } from "../engine";
+import { memoryMonitoringStore } from "../monitoring/store";
+import { encodeWanMonitoringObservation, FIXTURE_WAN_VIEWPOINT } from "../wan/monitoring";
+import { assessWanQuality, type WanProbeTarget } from "../wan/quality";
 import type { WanHistoryResult } from "./wan";
 
 const NOW = Date.parse("2026-11-12T22:41:00Z");
@@ -20,7 +23,47 @@ async function result<T>(execution: Promise<{ ok: true; result: T } | { ok: fals
   return response.result;
 }
 
+const roles: WanProbeTarget[] = ["gateway", "external", "external", "dns", "eero-cloud"];
+
 describe("WAN commands", () => {
+  it.each(["host", "demo", "fake"] as const)("reads retained %s quality only from the chosen site", async (kind) => {
+    const demo = createDemoBackend({ clock });
+    const eero = composeBackend("eero", { auth: demo.auth, network: demo.network });
+    const backend = kind === "demo" ? demo : kind === "fake" ? { ...eero, fake: true as const } : eero;
+    const monitoring = memoryMonitoringStore({ now: clock });
+    const engine = createEngine({ backend, clock, monitoring });
+    const viewpoint = kind === "host" ? "authorized-probe" : FIXTURE_WAN_VIEWPOINT;
+    await monitoring.update(LAKE, (data) => {
+      if (kind === "host") data.preferences.wanProbeViewpoint = viewpoint;
+      data.observations.push(encodeWanMonitoringObservation(assessWanQuality({
+        networkId: LAKE,
+        observedAt: NOW - 33_000,
+        origin: kind === "host" ? "desktop-local" : "synthetic",
+        targets: roles.map((target, index) => ({
+          target, targetId: String(index), attempted: 3, received: target === "dns" ? 0 : 3,
+          latencyMs: target === "dns" ? null : 12, jitterMs: target === "dns" ? null : 2,
+        })),
+      }), { kind, viewpoint }, NOW - 30_000));
+    });
+    const read = vi.spyOn(monitoring, "read");
+    const resultForLake = await result(engine.execute<WanHistoryResult>("wan.history", { networkId: LAKE }));
+    expect(read.mock.calls).toEqual([[LAKE]]);
+    expect(resultForLake).toMatchObject({
+      availability: kind === "host" ? "recorded" : "synthetic",
+      latestSample: { observedAt: NOW - 33_000, state: "dns-only" },
+      evidence: {
+        qualitySampleCount: 1,
+        probeViewpoint: kind === "host" ? "desktop-local" : "synthetic",
+        window: { maxSampleGapMs: kind === "host" ? 30_000 : 90_000 },
+      },
+    });
+    const resultForMaple = await result(engine.execute<WanHistoryResult>("wan.history", { networkId: MAPLE }));
+    expect(read.mock.calls).toEqual([[LAKE], [MAPLE]]);
+    expect(resultForMaple.availability).toBe(kind === "demo" ? "synthetic" : "unavailable");
+    expect(await result(engine.execute("wan.evidence.export", { networkId: LAKE }))).toEqual(resultForLake.evidence);
+    expect(read.mock.calls).toEqual([[LAKE], [MAPLE], [LAKE]]);
+  });
+
   it("reports synthetic degradation, isolated DNS failure, recovery and gaps with explicit timing", async () => {
     const { engine } = fixtures();
     const history = await result(engine.execute<WanHistoryResult>("wan.history"));
