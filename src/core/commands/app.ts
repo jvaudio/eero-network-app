@@ -17,6 +17,10 @@ import { type AnyCommand, type CommandContext, defineCommand, HOST_ONLY, type Ho
 
 const OS = new Set(["darwin", "win32", "linux"]);
 
+function publicSettings({ planEffectiveFrom: _effectiveFrom, ...settings }: AppSettings): AppSettings {
+  return settings;
+}
+
 /** The host action a command needs, or bad_params where the host has none (CLI, MCP). */
 function action<K extends keyof HostActions>(ctx: CommandContext, key: K): NonNullable<HostActions[K]> {
   const a = ctx.host.actions?.[key];
@@ -87,7 +91,7 @@ export const commands: AnyCommand[] = [
     params: z.object({}),
     effect: "query",
     scope: "app",
-    run: (ctx): Promise<AppSettings> => ctx.settings.get(),
+    run: async (ctx): Promise<AppSettings> => publicSettings(await ctx.settings.get()),
   }),
 
   defineCommand({
@@ -105,7 +109,7 @@ export const commands: AnyCommand[] = [
       const next = await ctx.settings.update(patch);
       // The window shows or removes its tray icon at once; other hosts pick it up on the next launch.
       if (patch.runInTray !== undefined) await ctx.host.actions?.tray?.apply(next.runInTray);
-      return next;
+      return publicSettings(next);
     },
   }),
 
@@ -131,7 +135,7 @@ export const commands: AnyCommand[] = [
       if (p.mcp) patch.mcpAccess = p.mcp;
       if (p.secrets !== undefined) patch.revealSecrets = p.secrets;
       if (Object.keys(patch).length === 0) throw new CommandError("bad_params", "Give cli, mcp, secrets or more than one.");
-      return ctx.settings.update(patch);
+      return publicSettings(await ctx.settings.update(patch));
     },
   }),
 

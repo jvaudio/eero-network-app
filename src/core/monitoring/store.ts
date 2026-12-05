@@ -8,6 +8,8 @@ const DAY_MS = 86_400_000;
 const DEFAULT_MAX_AGE_MS = 30 * DAY_MS;
 const DEFAULT_MAX_RECORDS = 50_000;
 const VERSION = 1;
+export const CONFIG_SNAPSHOT_FEED = "wan-config";
+const CONFIG_SNAPSHOT_LIMIT = 30;
 
 const data = z.record(z.string(), z.json());
 const finiteTime = z.number().finite();
@@ -86,8 +88,11 @@ function createStore(
         return record.observedAt >= at - age;
       })
       .sort((a, b) => a.observedAt - b.observedAt);
+    let snapshots = 0;
+    const retained = observations.reverse().filter((record) =>
+      record.kind !== CONFIG_SNAPSHOT_FEED || ++snapshots <= CONFIG_SNAPSHOT_LIMIT);
     return {
-      observations: observations.slice(Math.max(0, observations.length - maxRecords)),
+      observations: retained.slice(0, maxRecords).reverse(),
       preferences: partition.preferences,
     };
   }

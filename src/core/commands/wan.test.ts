@@ -26,6 +26,34 @@ async function result<T>(execution: Promise<{ ok: true; result: T } | { ok: fals
 const roles: WanProbeTarget[] = ["gateway", "external", "external", "dns", "eero-cloud"];
 
 describe("WAN commands", () => {
+  it("dates a subscriber's plan for later scheduled gateway measurements only", async () => {
+    let now = NOW - 30_000;
+    const { backend: demo } = fixtures();
+    const backend = composeBackend("eero", { auth: demo.auth, network: demo.network });
+    const engine = createEngine({ backend, clock: () => now });
+    expect(await result(engine.execute("internet.plan.set", { networkId: MAPLE, down: 100, up: 20 }))).toEqual({ down: 100, up: 20 });
+    expect(await result(engine.execute("app.settings.get"))).not.toHaveProperty("planEffectiveFrom");
+    now = NOW;
+    await engine.monitoring.update(MAPLE, ({ observations }) => {
+      for (const [observedAt, downMbps] of [[NOW - 60_000, 10], [NOW - 10_000, 70]] as const) {
+        observations.push({
+          id: `speed:${observedAt}`, kind: "speed", observedAt, collectedAt: observedAt,
+          source: { kind: "eero-cloud" }, freshness: { state: "historical" },
+          data: { downMbps, upMbps: 15, rating: "good", scheduled: true },
+        });
+      }
+    });
+    await result(engine.execute("internet.plan.set", { networkId: MAPLE, down: 100, up: 20, label: "Renamed plan" }));
+    const report = await result(engine.execute<WanHistoryResult["evidence"]>("wan.evidence.export", { networkId: MAPLE }));
+    expect(report.speed.download).toMatchObject({
+      measurements: { count: 2, mean: 40 },
+      planComparison: { advertisedMbps: 100, meanPercentOfPlan: 70, measurements: { count: 1 } },
+    });
+    expect(JSON.stringify(report)).not.toContain("Renamed plan");
+    await result(engine.execute("internet.plan.set", { networkId: MAPLE, clear: true }));
+    const cleared = await result(engine.execute<WanHistoryResult["evidence"]>("wan.evidence.export", { networkId: MAPLE }));
+    expect(cleared.speed.download.planComparison).toBeNull();
+  });
   it.each(["host", "demo", "fake"] as const)("reads retained %s quality only from the chosen site", async (kind) => {
     const demo = createDemoBackend({ clock });
     const eero = composeBackend("eero", { auth: demo.auth, network: demo.network });

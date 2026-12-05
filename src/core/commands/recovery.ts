@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withBoundEeroSession } from "../eero/client";
 import { CommandError } from "../errors";
 import { RESTORE_BATCH_LIMIT } from "../model";
-import { applyRestore, exportSnapshot, previewRestore, recoverySnapshotSchema, restoreApplyInputSchema, type RecoveryAdapter, type RecoveryState } from "../recovery";
+import { applyRestore, exportSnapshot, observeRecoverySnapshot, previewRestore, recoverySnapshotSchema, restoreApplyInputSchema, type RecoveryAdapter, type RecoveryKind, type RecoveryState } from "../recovery";
 import { type AnyCommand, type CommandContext, defineCommand, HOST_ONLY, permissionFor } from "../spec";
 import { timerOwner } from "./timer";
 
@@ -37,12 +37,23 @@ async function adapter(ctx: CommandContext, includeHistory = false): Promise<Rec
       const domainPolicies = backend.kind === "demo" && lists.read.state === "available" && readPolicy
         ? new Map(await Promise.all(profiles.map(async (profile) => [profile.id, await readPolicy(net, profile.id)] as const)))
         : undefined;
+      const completeReads: RecoveryKind[] = [];
+      // The eero model mappers can omit raw rows or replace missing fields with
+      // defaults. The demo exposes its complete collections directly.
+      if (backend.kind === "demo" && nat) {
+        if (permissionFor(permissions, "settings")?.read === true) completeReads.push("reservation", "forward");
+        if (permissionFor(permissions, "profiles")?.read === true) {
+          completeReads.push("profile", "schedule");
+          if (domainPolicies) completeReads.push("domain_entry");
+        }
+      }
       return {
         target: JSON.stringify([ownerId, net]),
         devices,
         routing,
         profiles,
         domainPolicies,
+        completeReads,
         history: history?.events.map(({ at }) => ({ at })),
         capabilities: {
           reservation: routingAllowed && routing.lan !== null ? "supported" : "unknown",
@@ -89,6 +100,14 @@ export const commands: AnyCommand[] = [
       const provider = await adapter(ctx, includeHistory);
       return exportSnapshot(await provider.read());
     }),
+  }),
+  defineCommand({
+    id: "recovery.snapshot.observe",
+    label: "Observe recovery configuration",
+    description: "Reads password-free configuration for the scoped network and identifies fully observed groups.",
+    params: z.object({}),
+    effect: "query",
+    run: (ctx) => withBoundEeroSession(async () => observeRecoverySnapshot(await (await adapter(ctx)).read())),
   }),
   defineCommand({
     id: "recovery.restore.preview",

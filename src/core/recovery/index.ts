@@ -15,7 +15,17 @@ import {
   type RecoveryState,
 } from "./snapshot";
 
-export { exportSnapshot, recoverySnapshotSchema, type RecoveryItem, type RecoverySnapshot, type RecoveryState } from "./snapshot";
+export {
+  exportSnapshot,
+  observeRecoverySnapshot,
+  recoveryObservationSchema,
+  recoverySnapshotSchema,
+  type RecoveryItem,
+  type RecoveryKind,
+  type RecoveryObservation,
+  type RecoverySnapshot,
+  type RecoveryState,
+} from "./snapshot";
 
 export type RecoveryOperation =
   | { kind: "reservation"; input: ReservationInput }
@@ -60,7 +70,7 @@ const inProgress = new Set<string>();
 const labelKey = (name: string) => name.trim().toLowerCase();
 const rowKey = (...parts: (string | null)[]) => JSON.stringify(parts);
 
-function identity(item: RecoveryItem): string {
+export function recoveryItemIdentity(item: RecoveryItem): string {
   switch (item.kind) {
     case "reservation": return rowKey(item.kind, item.deviceMac);
     case "forward": return rowKey(item.kind, item.protocol, item.externalPort);
@@ -100,11 +110,11 @@ const matchesDevice = (state: RecoveryState, mac: string) => state.devices.filte
 const exactPort = (left: string, right: string) => JSON.stringify(portBounds(left)) === JSON.stringify(portBounds(right));
 
 function planRow(item: RecoveryItem, snapshot: RecoverySnapshot, state: RecoveryState): PlannedRow {
-  const key = identity(item);
+  const key = recoveryItemIdentity(item);
   const row = (status: RestoreRow["status"], reason?: string): PlannedRow => ({ key, item, status, reason: status === "present" ? undefined : reason });
   const addition = (operation: RecoveryOperation): PlannedRow => ({ ...row("add"), operation });
   const dependency = (kind: RecoveryKind, keyToFind: string): PlannedRow => {
-    const candidate = snapshot.items.find((entry) => entry.kind === kind && identity(entry) === keyToFind);
+    const candidate = snapshot.items.find((entry) => entry.kind === kind && recoveryItemIdentity(entry) === keyToFind);
     if (candidate && planRow(candidate, snapshot, state).status === "add") {
       return { ...row("add", "Select its prerequisite as well."), requires: [keyToFind] };
     }
@@ -112,7 +122,7 @@ function planRow(item: RecoveryItem, snapshot: RecoverySnapshot, state: Recovery
   };
 
   if (refOnly(item)) return row("reference_only", "This entry is kept for reference.");
-  if (snapshot.items.filter((candidate) => identity(candidate) === key).length > 1) {
+  if (snapshot.items.filter((candidate) => recoveryItemIdentity(candidate) === key).length > 1) {
     return row("conflict", "The snapshot contains duplicate entries for this setting.");
   }
 

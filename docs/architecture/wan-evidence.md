@@ -31,7 +31,9 @@ and lifecycle. History reads the authorized partition once. Probe evidence
 uses the selected site's exact viewpoint. Watched-device movement uses the
 prior and current known inventory times and ends continuity across gaps,
 absence and unavailable snapshots. Recorded ISP speed retains its gateway
-viewpoint. Plan comparison requires an effective dated plan.
+viewpoint. Saving a plan dates the comparison baseline used for subsequently
+observed tests. Older settings with no baseline still display their measured
+speeds.
 
 Each target records attempted and received counts, mean round-trip latency
 in milliseconds from replies, and mean absolute difference in latency

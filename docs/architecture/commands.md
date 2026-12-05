@@ -641,6 +641,8 @@ sends for these features (capture, 2026-11-14).
 | --- | --- | --- | --- |
 | `wan.history` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Network-scoped history with availability, latest observation, incident timeline and evidence summary. |
 | `wan.evidence.export` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Redacted JSON data including UTC times, units, probe and speed viewpoints, summary measurements, gaps and recoveries. |
+| `wan.config.snapshot` | `{ observedAt: epoch milliseconds }` | q | Private password-free CTL recovery snapshot for one retained observation. CLI/MCP require Full access. |
+| `recovery.snapshot.observe` | `{}` | q | Password-free CTL snapshot with explicit complete setting groups for monitoring. Omitted or unverifiable groups remain outside the coverage declaration. |
 
 Both use the normal selected network or `networkId` scope. The demo uses
 network-scoped synthetic fixtures and labels them as such. The desktop uses

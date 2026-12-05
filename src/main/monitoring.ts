@@ -5,6 +5,7 @@ import { createMonitoringCollector } from "../core/monitoring/collector";
 import { createMonitoringSource, demoMonitoringProbe, MONITORING_INTERVAL_MS } from "../core/monitoring/source";
 import { createSpeedScheduler } from "../core/monitoring/speed";
 import { permissionFor } from "../core/spec";
+import { createWanConfigCollector } from "../core/wan/configHistory";
 import { createFixtureWanCollector } from "../core/wan/demo";
 import type { NotifyHost } from "./notify";
 
@@ -13,6 +14,7 @@ export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefine
   const fixture = engine.backend.kind === "demo" || engine.backend.fake === true;
   const source = createMonitoringSource({ engine, store, probe: fixture ? demoMonitoringProbe : undefined });
   const captureWan = fixture ? createFixtureWanCollector(engine.backend.kind === "demo" ? "demo" : "fake") : undefined;
+  const captureConfig = createWanConfigCollector(engine, engine.backend.kind === "demo" ? "demo" : fixture ? "fake" : "eero-cloud");
   let active = true;
   const scheduler = createSpeedScheduler({
     engine, store, canSend: () => active,
@@ -28,7 +30,10 @@ export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefine
     async collect(networkId, at) {
       const observations = await source.collect(networkId, at);
       const wan = await captureWan?.(networkId, at);
-      return wan ? [...observations, wan] : observations;
+      if (wan) observations.push(wan);
+      const config = await captureConfig(networkId, at);
+      if (config) observations.push(config);
+      return observations;
     },
     lease: true,
     intervalMs: MONITORING_INTERVAL_MS,

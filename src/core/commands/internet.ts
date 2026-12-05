@@ -430,12 +430,14 @@ export const commands: AnyCommand[] = [
     invalidates: ["network", "speedtest"],
     async run(ctx, p): Promise<M.PlanSpeed | null> {
       const net = ctx.net;
-      const { [net]: previous, ...others } = (await ctx.settings.get()).planMbps;
+      const settings = await ctx.settings.get();
+      const { [net]: previous, ...others } = settings.planMbps;
+      const { [net]: effective, ...otherEffective } = settings.planEffectiveFrom ?? {};
       if (p.clear) {
         if (p.down !== undefined || p.up !== undefined || p.label !== undefined) {
           throw new CommandError("bad_params", "Pass either clear, or down and up, not both.");
         }
-        if (previous) await ctx.settings.update({ planMbps: others });
+        if (previous || effective) await ctx.settings.update({ planMbps: others, planEffectiveFrom: otherEffective });
         return null;
       }
       const missing = (["down", "up"] as const).filter((k) => p[k] === undefined);
@@ -445,7 +447,13 @@ export const commands: AnyCommand[] = [
         });
       }
       const plan: M.PlanSpeed = { down: p.down as number, up: p.up as number, ...(p.label ? { label: p.label } : {}) };
-      await ctx.settings.update({ planMbps: { ...others, [net]: plan } });
+      const at = previous?.down === plan.down && previous.up === plan.up &&
+        effective?.down === plan.down && effective.up === plan.up && Number.isSafeInteger(effective.at)
+        ? effective.at : ctx.now();
+      await ctx.settings.update({
+        planMbps: { ...others, [net]: plan },
+        planEffectiveFrom: { ...otherEffective, [net]: { at, down: plan.down, up: plan.up } },
+      });
       return plan;
     },
   }),
