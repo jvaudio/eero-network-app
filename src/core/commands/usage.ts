@@ -13,6 +13,7 @@ import { BackendError, CommandError } from "../errors";
 import { type CsvColumn, toCsv } from "../format";
 import type * as M from "../model";
 import { POLL, USAGE_TTL } from "../poll";
+import { usageDirectionsReported, withReportedUsageDirections } from "../usageEvidence";
 import { type CommandContext, defineCommand, ref } from "../spec";
 
 const HOUR = 3_600_000;
@@ -62,7 +63,7 @@ export function finishSeries(s: M.UsageSeries, w: UsageWindow, tz: string): M.Us
       const at = Date.parse(p.at);
       return at >= first && at <= w.to;
     })
-    .map((p) => ({ at: p.at, down: p.down, up: p.up }));
+    .map((p) => withReportedUsageDirections({ at: p.at, down: p.down, up: p.up }, usageDirectionsReported(p)));
   const total = points.reduce((t, p) => ({ down: t.down + p.down, up: t.up + p.up }), { down: 0, up: 0 });
   const busiest = points.reduce<M.UsagePoint | null>((best, p) => (bytesOf(p) > (best ? bytesOf(best) : 0) ? p : best), null);
   const today = dayStart(w.to, tz);
@@ -92,12 +93,12 @@ async function fetchSeries(ctx: CommandContext, q: UsageQuery): Promise<M.UsageS
     if (err instanceof BackendError) return s;
     throw err;
   }
-  const part = hours.points
-    .filter((p) => {
-      const at = Date.parse(p.at);
-      return at >= today && at <= to;
-    })
-    .reduce((t, p) => ({ down: t.down + p.down, up: t.up + p.up }), { down: 0, up: 0 });
+  const todaysHours = hours.points.filter((p) => {
+    const at = Date.parse(p.at);
+    return at >= today && at <= to;
+  });
+  if (todaysHours.length === 0) return s;
+  const part = todaysHours.reduce((t, p) => ({ down: t.down + p.down, up: t.up + p.up }), { down: 0, up: 0 });
   return { ...s, points: [...s.points, { at: new Date(today).toISOString(), ...part }] };
 }
 

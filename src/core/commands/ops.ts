@@ -39,6 +39,12 @@ export const commands: AnyCommand[] = [
     run: (ctx, { siteId }) => operations(ctx).detail(siteId),
   }),
   defineCommand({
+    id: "ops.site.inventory", label: "Site inventory", effect: "query", scope: "account", icon: "network",
+    description: "Reads scoped eero inventory and the explicitly paired UniFi provider for one authorized site ID.",
+    params: site.strict(),
+    run: (ctx, { siteId }) => operations(ctx).inventory(siteId),
+  }),
+  defineCommand({
     id: "ops.rule.set", label: "Save alert rule", effect: "write", scope: "account", gate: { area: null },
     description: "Creates or replaces a local alert rule for one site.",
     params: z.object({ rule }),

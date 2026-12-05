@@ -123,15 +123,16 @@ describe("usage.get on the demo backend", () => {
     expect(week.total).toEqual(heat.total);
   });
 
-  it("leaves today so far unknown, not zero, when today's hours cannot be fetched", async () => {
+  it.each(["failed", "empty"])("leaves today so far unknown when today's hourly fetch is %s", async (outcome) => {
     const demo = createDemoBackend({ clock: () => NOW });
     const backend: Backend = composeBackend("demo", {
       ...demo,
       usage: {
         ...demo.usage,
         series: async (net, q) => {
-          if (q.cadence === "hourly") throw new BackendError("network_error", "offline");
-          return demo.usage.series(net, q);
+          if (q.cadence === "daily") return demo.usage.series(net, q);
+          if (outcome === "failed") throw new BackendError("network_error", "offline");
+          return { ...(await demo.usage.series(net, q)), points: [] };
         },
       },
     });

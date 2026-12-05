@@ -10,7 +10,7 @@ export type SiteProviderSidecar = {
 
 const SIDECAR_BUDGET_MS = 600;
 
-async function readSidecar(
+export async function readProviderSidecar(
   sidecar: SiteProviderSidecar,
   accountId: string,
   siteId: string,
@@ -61,7 +61,7 @@ export function providerOperationsSource(
       const accountId = site.accountId;
       const eligible = sidecar && accountId && connectionMode === "bridged";
       const [upstream, recentIncidents] = await Promise.all([
-        eligible ? readSidecar(sidecar, accountId, site.id, signal) : null,
+        eligible ? readProviderSidecar(sidecar, accountId, site.id, signal) : null,
         incidents?.(site.id).catch(() => null) ?? reading.recentIncidents,
       ]);
       return { ...reading, recentIncidents, upstream, measurements: [] };

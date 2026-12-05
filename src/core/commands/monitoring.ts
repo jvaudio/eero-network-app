@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CommandError } from "../errors";
 import { toCsv } from "../format";
 import { outageHistory, presenceHistory } from "../monitoring/events";
-import { billingPreferences, dataAllowance, weeklyEvents } from "../monitoring/report";
+import { billingPreferences, dailyUsage, dataAllowance, weeklyEvents } from "../monitoring/report";
 import { watchedDeviceIds } from "../monitoring/source";
 import { speedSettings } from "../monitoring/speed";
 import type { MonitoringData, MonitoringObservation, MonitoringPartition } from "../monitoring/types";
@@ -100,6 +100,7 @@ function dashboard(partition: MonitoringPartition, now: number) {
       presenceAlerts: weeklyEvents(alerts, from, to),
     },
     allowance: dataAllowance(observations, now, events.settings),
+    dailyUsage: dailyUsage(observations, now, events.settings.dailyThresholdBytes),
   };
 }
 
@@ -137,7 +138,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "monitoring.get",
     label: "Monitoring history",
-    description: "Local monitoring preferences, recent outage and speed evidence, and weekly and billing summaries for this network.",
+    description: "Local monitoring preferences, recent outage and speed evidence, and weekly, billing and daily usage summaries for this network.",
     icon: "activity",
     params: z.object({}),
     effect: "query",
@@ -148,7 +149,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "monitoring.settings.set",
     label: "Set monitoring preferences",
-    description: "Choose local collection, retention, optional gateway speed schedule, billing period and quiet hours for this network.",
+    description: "Choose local collection, retention, optional gateway speed schedule, billing, a daily usage threshold and quiet hours for this network.",
     icon: "sliders-horizontal",
     params: z.object({
       enabled: z.boolean().optional(),
@@ -156,6 +157,7 @@ export const commands: AnyCommand[] = [
       speedIntervalHours: boundedInt(1, 168).nullable().optional(),
       billingDay: boundedInt(1, 31).optional(),
       allowanceBytes: boundedInt(1, Number.MAX_SAFE_INTEGER).nullable().optional(),
+      dailyThresholdBytes: boundedInt(1, Number.MAX_SAFE_INTEGER).nullable().optional(),
       thresholdPercent: boundedInt(1, 100).optional(),
       quietStart: boundedInt(0, 23).nullable().optional(),
       quietEnd: boundedInt(0, 23).nullable().optional(),

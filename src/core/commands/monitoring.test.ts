@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { createFakeEero } from "../../../test/fake-eero/server";
+import type { SecretStore } from "../backend";
 import { createDemoBackend } from "../demo";
+import { createEeroBackend } from "../eero/backend";
 import { createEngine } from "../engine";
 import type { DeviceList, NetworkSummary } from "../model";
 import { claimMonitoringAlert } from "../monitoring/alerts";
 import { createMonitoringCollector } from "../monitoring/collector";
-import { billingPreferences, billingWindow, dataAllowance, inQuietHours, weeklyEvents } from "../monitoring/report";
+import { billingPreferences, billingWindow, dailyUsage, dataAllowance, inQuietHours, weeklyEvents } from "../monitoring/report";
 import { createMonitoringSource, demoMonitoringProbe, MONITORING_INTERVAL_MS } from "../monitoring/source";
 import { fileMonitoringStore, memoryMonitoringStore } from "../monitoring/store";
 import { DEVICE_ASSOCIATION_FEED, type DeviceAssociationObservation, type MonitoringData, type MonitoringObservation } from "../monitoring/types";
@@ -89,6 +92,117 @@ describe("monitoring command surfaces and collection", () => {
       .toMatchObject({ freshness: { state: "unavailable", reason: "role_unknown" } });
     expect(observations.some((result) => result.kind === "reachability")).toBe(false);
     expect(dataAllowance(observations, NOW, billingPreferences({}))).toMatchObject({ usedBytes: null, reason: "role_unknown" });
+  });
+
+  it("evaluates an optional daily threshold from the existing network-scoped collector feed", async () => {
+    const backend = createDemoBackend({ clock: () => NOW });
+    const original = backend.usage.series;
+    const usage = vi.spyOn(backend.usage, "series").mockImplementation(async (id, query) => ({
+      ...(await original(id, query)),
+      points: [{ at: "2026-11-19T08:00:00Z", down: 120, up: 80 }, { at: "2026-11-20T08:00:00Z", down: 400, up: 0 }],
+    }));
+    const engine = createEngine({ backend, clock: () => NOW });
+    const store = engine.monitoring;
+    const source = createMonitoringSource({ engine, store, now: () => NOW });
+    const set = (value: number | null, networkId = net) =>
+      engine.execute("monitoring.settings.set", { networkId, enabled: true, dailyThresholdBytes: value });
+
+    expect(await set(0)).toMatchObject({ ok: false, error: { code: "bad_params" } });
+    expect(await set(200)).toMatchObject({ ok: true, result: { dailyThresholdBytes: 200 } });
+    await set(10, "5130264");
+    const observations = await source.collect(net, NOW);
+    await store.update(net, (draft) => { draft.observations.push(...observations); });
+    expect(usage.mock.calls.map(([id, q]) => [id, q.scope, q.id, q.range])).toEqual([[net, "network", null, "month"]]);
+    expect(observations.find((row) => row.kind === "usage")).toMatchObject({ data: { points: [
+      { at: Date.parse("2026-11-19T08:00:00Z"), sampledAt: NOW, complete: true },
+      { at: Date.parse("2026-11-20T08:00:00Z"), sampledAt: NOW, complete: false },
+    ] } });
+    const read = (networkId = net) => engine.execute<MonitoringDashboard>("monitoring.get", { networkId });
+    expect(await read()).toMatchObject({ ok: true, result: { dailyUsage: {
+      state: "complete", from: Date.parse("2026-11-19T08:00:00Z"), to: Date.parse("2026-11-20T08:00:00Z"),
+      timezone: "America/Los_Angeles", usedBytes: 200, thresholdBytes: 200, thresholdReached: true,
+      asOf: NOW, source: { kind: "demo" },
+    } } });
+    expect(await read("5130264")).toMatchObject({ ok: true, result: { dailyUsage: {
+      state: "unavailable", usedBytes: null, thresholdBytes: 10, thresholdReached: null, timezone: null,
+    } } });
+    const bridged = await source.collect("6092118", NOW);
+    expect(dailyUsage(bridged, NOW, 10)).toMatchObject({
+      state: "unavailable", timezone: null, reason: "bridge_mode", thresholdReached: null,
+    });
+    await set(10, "6092118");
+    const configuredBridge = await source.collect("6092118", NOW);
+    expect(dailyUsage(configuredBridge, NOW, 10)).toMatchObject({
+      state: "unavailable", timezone: "America/Los_Angeles", reason: "bridge_mode", thresholdReached: null,
+    });
+    await set(null);
+    expect(await read()).toMatchObject({ ok: true, result: { dailyUsage: {
+      state: "complete", usedBytes: 200, thresholdBytes: null, thresholdReached: null,
+    } } });
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("keeps usage JSON compatible and requires both raw directions (%s) for a threshold", async (withUpload) => {
+    const fake = createFakeEero({ now: () => NOW });
+    const networkId = "100001";
+    Object.assign(fake.state.networks.get(networkId)!.network, { capabilities: { device_usage: { capable: true } } });
+    const token = fake.signIn();
+    const secrets: SecretStore = {
+      load: async () => token, save: async () => "memory", clear: async () => {}, storage: async () => "memory",
+    };
+    const day = "2026-11-19T05:00:00.000Z";
+    const fetch: typeof globalThis.fetch = async (request, init) => {
+      const url = new URL(request instanceof Request ? request.url : request);
+      if (url.pathname !== `/2.2/networks/${networkId}/data_usage`) return fake.fetch(request, init);
+      const values = [{ time: day, value: 0 }];
+      const series = [
+        { type: "download", values },
+        ...(withUpload ? [{ type: "upload", values }] : []),
+      ];
+      return Response.json({ meta: { code: 200 }, data: { series } });
+    };
+    const backend = createEeroBackend({ secrets, origin: fake.origin, fetch });
+    const engine = createEngine({ backend, clock: () => NOW });
+    const oldContract = await engine.execute("usage.get", { networkId, range: "month" });
+    expect(oldContract).toMatchObject({ ok: true, result: { todaySoFar: null } });
+    if (!oldContract.ok) throw new Error(oldContract.error.message);
+    expect((oldContract.result as { points: unknown[] }).points).toEqual([{ at: day, down: 0, up: 0 }]);
+
+    const source = createMonitoringSource({ engine, store: engine.monitoring, now: () => NOW });
+    const rows = await source.collect(networkId, NOW);
+    expect(dailyUsage(rows, NOW, 1)).toMatchObject({
+      state: withUpload ? "complete" : "partial",
+      usedBytes: withUpload ? 0 : null,
+      thresholdReached: withUpload ? false : null,
+      reason: withUpload ? null : "The sample did not report both usage directions.",
+      source: { kind: "fake" },
+    });
+    expect(dataAllowance(rows, NOW, billingPreferences({ billingDay: 19 }))).toMatchObject({
+      state: "partial", usedBytes: 0, projectedBytes: 0,
+    });
+  });
+
+  it("uses one shared recent-week refill at rollover and skips it once yesterday is verified", async () => {
+    let time = Date.parse("2026-12-01T18:00:00Z");
+    const backend = createDemoBackend({ clock: () => time });
+    const original = backend.usage.series;
+    const usage = vi.spyOn(backend.usage, "series").mockImplementation(async (id, query) => ({
+      ...(await original(id, query)),
+      points: [
+        ...(query.range === "week" ? [{ at: "2026-11-30T08:00:00Z", down: 10, up: 1 }] : []),
+        { at: "2026-12-01T08:00:00Z", down: 2, up: 1 },
+      ],
+    }));
+    const engine = createEngine({ backend, clock: () => time });
+    const source = createMonitoringSource({ engine, store: engine.monitoring, now: () => time });
+    const first = await source.collect(net, time);
+    await engine.monitoring.update(net, ({ observations }) => { observations.push(...first); });
+    expect(dailyUsage(first, time, 12)).toMatchObject({ state: "complete", usedBytes: 11, thresholdReached: false });
+    time += 60 * PERIOD;
+    await source.collect(net, time);
+    expect(usage.mock.calls.map(([, q]) => [q.scope, q.range])).toEqual([
+      ["network", "month"], ["network", "week"], ["network", "month"],
+    ]);
   });
 
   it("persists notes across restart, exports redacted evidence, and clears only the chosen network with confirmation", async () => {
@@ -195,6 +309,26 @@ describe("billing and weekly summaries", () => {
     expect(dataAllowance([usage], at, configured)).toMatchObject({ state: "measured", usedBytes: 0, projectedBytes: 0 });
     expect(dataAllowance([usage], at + 2 * DAY, configured)).toMatchObject({ state: "partial", usedBytes: 0, projectedBytes: null });
     expect(dataAllowance([], at, configured)).toMatchObject({ state: "unavailable", usedBytes: null, projectedBytes: null });
+  });
+
+  it.each([
+    ["2026-03-09T12:00Z", "2026-03-08T06:00Z", "2026-03-09T05:00Z"],
+    ["2026-11-02T12:00Z", "2026-11-01T05:00Z", "2026-11-02T06:00Z"],
+  ])("only evaluates a verified completed day across DST at %s", (now, start, end) => {
+    const time = Date.parse(now);
+    const from = Date.parse(start);
+    const to = Date.parse(end);
+    const timezone = "America/Chicago";
+    const legacy = row("usage", "legacy", time - 1000, { timezone, points: [{ at: from, down: 2000, up: 0 }] });
+    const early = row("usage", "early", time, { timezone, points: [{ at: from, down: 1000, up: 0, sampledAt: to - 1, reported: true, complete: true }] });
+    const zero = row("usage", "zero", time, { timezone, points: [{ at: from, down: 0, up: 0, sampledAt: to, reported: true, complete: true }] });
+    expect(dailyUsage([early], time, 500)).toMatchObject({ state: "partial", from, to, usedBytes: 1000, thresholdReached: null });
+    expect(dailyUsage([legacy], time, 500)).toMatchObject({ state: "partial", usedBytes: 2000, thresholdReached: null });
+    expect(dailyUsage([early, zero, legacy], time, 500)).toMatchObject({
+      state: "complete", usedBytes: 0, thresholdReached: false, asOf: to, source: { kind: "demo" },
+    });
+    const gap = { ...row("gap", "gap", time, { feed: "usage" }), freshness: { state: "unavailable", reason: "entitlement_denied" } } as const;
+    expect(dailyUsage([legacy, gap], time, 500)).toMatchObject({ state: "partial", reason: "entitlement_denied", thresholdReached: null });
   });
 
   it("clips intervals to a half-open weekly window and excludes repeated IDs", () => {

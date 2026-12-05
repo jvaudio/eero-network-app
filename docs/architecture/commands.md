@@ -274,6 +274,12 @@ The provider registry exposes the queries. The Plus evidence matrix records
 the prerequisites for enabling further operations.
 [Capability evidence](../eero-api/plus-capability-evidence.md)
 
+### Site inventory (`commands/ops.ts`)
+
+| id | params | effect | notes |
+| --- | --- | --- | --- |
+| `ops.site.inventory` | `{ siteId: string }` | q | Reads eero inventory for an authorized site and the paired UniFi site when available. Inventory is on demand, scoped by account and site, and cancelled on observed membership loss. Hosts without provider configuration return an unavailable state. |
+
 ### internet, speed tests and usage (`commands/internet.ts`)
 
 | id | label | params | effect | eero endpoint(s) | notes |
@@ -292,9 +298,9 @@ Every command uses the standard network scope. The desktop background collector 
 
 | ID | Effect | Result |
 | --- | --- | --- |
-| `monitoring.get` | Query | Per-network collection settings, watched devices and notes, current and historical outage evidence, scheduled speed results, weekly health and billing allowance. |
+| `monitoring.get` | Query | Per-network collection settings, watched devices and notes, current and historical outage evidence, scheduled speed results, weekly health, billing allowance and previous local calendar day usage with source, coverage and optional threshold result. |
 | `monitoring.zone.get` | Query | Network time zone for billing and quiet hours. |
-| `monitoring.settings.set` | Write | Patch opt-in, retention (1–365 days, defaults to 30), schedule (1–168 hours or null), billing day (1–31), allowance (bytes or null), threshold (1–100 percent), and quiet hours (local hours 0–23 or two nulls). |
+| `monitoring.settings.set` | Write | Patch opt-in, retention (1–365 days, defaults to 30), schedule (1–168 hours or null), billing day (1–31), allowance (bytes or null), allowance alert (1–100 percent), optional `dailyThresholdBytes` (positive whole bytes or null), and quiet hours (local hours 0–23 or two nulls). |
 | `monitoring.device.get` | Query | Watched state, local note, observed connection spans, explicit missing intervals and debounced alerts for the resolved device. |
 | `monitoring.device.set` | Write | Set watched state or save a local note (up to 500 characters). Empty text clears the note. |
 | `monitoring.history.clear` | Destructive | Clear records from the selected network, with `confirm: true`. Keep monitoring settings and notes. |
@@ -713,9 +719,20 @@ write or a change reversed between observations cannot be identified.
 Wake accepts the inventory ID of an offline wired main-network device with a
 unique permanent address. The desktop checks the selected site's gateway
 subnet, its local adapter's address and inventory identity, and the exact
-on-link broadcast route. Windows, bridge mode, and missing/ambiguous route
-evidence fail closed. The inventory reports the later online state separately.
-The `wake_ready` demo scenario exercises the UI with a synthetic sender.
+on-link broadcast route. Bridge mode and missing or ambiguous route evidence
+fail closed. The inventory reports the later online state separately. The
+`wake_ready` demo scenario exercises the UI with a synthetic sender.
+
+On Windows the desktop uses local NetTCPIP queries in Windows PowerShell to
+confirm a unique active host route for the exact directed broadcast and a
+preferred source on the same connected interface. It requires on-link routing
+and strong host send behavior, then rechecks after binding the UDP socket to
+the verified IPv4 address. An unavailable module or a conflicting route leaves
+wake unavailable. The Windows route and socket fixtures use synthetic data.
+Native Windows wake still needs a check on an authorized test LAN.
+[Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute)
+[Get-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netroute)
+[Get-NetIPInterface](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netipinterface)
 
 Recovery imports only version 1 JSON. A snapshot can include reservations,
 IPv4 forwards, named profiles and their schedules. Device memberships,

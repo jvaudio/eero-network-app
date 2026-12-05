@@ -227,6 +227,15 @@ become unavailable, the history can contain unobserved intervals.
 - **Billing allowance** shows the billing window, time zone, observed and
   projected use, and threshold status. Projection is unavailable when there
   is insufficient data. Billing choices appear in Monitoring settings.
+- **Daily usage** shows the most recently finished network-local calendar day,
+  its recorded total, source, sampling time, and whether coverage is complete.
+  The view labels the UTC day when the network time zone is unavailable.
+  A daily threshold is optional and uses the complete upload plus download
+  total for that day. Both directions must be explicitly reported. Partial,
+  missing, and older samples without coverage
+  evidence do not produce a threshold result. The local collector uses the
+  existing network usage feed and can use its supported recent-week window
+  at the month boundary. Daily threshold status appears in Monitoring.
 - **Outage evidence** shows the source, timestamps, duration, and whether an
   outage was reported or inferred. Host evidence describes the network from
   this computer's viewpoint. Provider evidence can remain available when
@@ -238,7 +247,7 @@ become unavailable, the history can contain unobserved intervals.
   device to view its connection spans and alerts, edit its note, or watch
   for presence changes.
 - **Monitoring settings** contains collection, retention, speed interval,
-  billing day, data allowance, alert threshold and quiet hours. Quiet hours
+  billing day, data allowance, allowance alert, daily usage threshold and quiet hours. Quiet hours
   use the reported time zone, with UTC as the fallback.
 
 The monitoring view reads `monitoring.get` and `monitoring.device.get`.

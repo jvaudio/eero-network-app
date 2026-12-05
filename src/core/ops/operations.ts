@@ -2,7 +2,8 @@ import type { AlertConfiguration, OperationsConfigStore } from "./config-store";
 import { CommandError } from "../errors";
 import { acknowledgeAlert, evaluateAlert, validateAlertRule, type AlertEvent, type AlertMeasurement, type AlertRule, type AlertState } from "./alerts";
 import { deliverAlert, validateDestination, type DeliveryDestination, type DeliveryOptions, type DeliveryResult } from "./delivery";
-import { SiteHealthScheduler, type SiteDescriptor, type SiteHealthReading } from "./sites";
+import type { AuthorizedMixedSite, MixedProviderSnapshot } from "../providers/mixedSite";
+import { SiteAccessRevoked, SiteHealthScheduler, type SiteDescriptor, type SiteHealthReading } from "./sites";
 
 export type AuthorizedSite = SiteDescriptor & { manageAlerts: boolean; accountId?: string | null };
 export type SiteObservation = SiteHealthReading & { measurements: readonly AlertMeasurement[] };
@@ -14,6 +15,8 @@ export type OperationsSource = {
   read(site: Readonly<AuthorizedSite>, signal: AbortSignal): Promise<SiteObservation>;
 };
 
+export type SiteInventoryReader = (site: AuthorizedMixedSite) => Promise<MixedProviderSnapshot>;
+
 type DeliveryKind = DeliveryDestination["kind"];
 type DeliveryState = {
   destination: DeliveryDestination;
@@ -24,6 +27,7 @@ type DeliveryState = {
 
 export type OperationsOptions = {
   source: OperationsSource;
+  readInventory?: SiteInventoryReader;
   now?: () => number;
   /** Demo-only UI polling may evaluate synthetic alerts when delivery is disabled. */
   evaluateOnRead?: boolean;
@@ -43,6 +47,7 @@ type SiteState = {
   history: AlertEvent[];
   delivery: Map<DeliveryKind, DeliveryState>;
   measurements?: readonly AlertMeasurement[];
+  inventory?: { controller: AbortController; pending: Promise<MixedProviderSnapshot> };
 };
 
 const MAX_EVENTS = 100;
@@ -76,9 +81,14 @@ export class SiteOperations {
       read: async (siteId, signal) => {
         const site = this.sites.get(siteId);
         if (!site) throw deadlineError();
-        const reading = await options.source.read(site.descriptor, signal);
-        if (this.sites.get(siteId) === site && !signal.aborted) site.measurements = reading.measurements;
-        return reading;
+        try {
+          const reading = await options.source.read(site.descriptor, signal);
+          if (this.sites.get(siteId) === site && !signal.aborted) site.measurements = reading.measurements;
+          return reading;
+        } catch (error) {
+          if (error instanceof SiteAccessRevoked && this.sites.get(siteId) === site) site.inventory?.controller.abort();
+          throw error;
+        }
       },
     });
   }
@@ -102,6 +112,7 @@ export class SiteOperations {
       if (!next || next.accountId !== site.descriptor.accountId) {
         accountChanged ||= next !== undefined;
         this.stopDelivery(site);
+        site.inventory?.controller.abort();
         this.sites.delete(id);
         changed = true;
       }
@@ -149,7 +160,10 @@ export class SiteOperations {
       } catch {
         if (generation === this.generation) {
           this.membershipValid = false;
-          for (const site of this.sites.values()) this.stopDelivery(site);
+          for (const site of this.sites.values()) {
+            this.stopDelivery(site);
+            site.inventory?.controller.abort();
+          }
           this.lastPoll = null;
           this.healthPoll = undefined;
           this.scheduler.setAuthorizedSites([]);
@@ -214,6 +228,7 @@ export class SiteOperations {
     if (saved) this.applyDelivery(site, saved.destinations);
     return {
       site: health,
+      canReadInventory: !!this.options.readInventory && !!site.descriptor.accountId,
       canManageAlerts: canManage,
       canConfigureDelivery: canManage && !!this.options.allowedDestinations?.length,
       rules: (saved ? saved.rules.map(rule => ({
@@ -225,6 +240,36 @@ export class SiteOperations {
       events: (saved ? saved.events : canManage ? site.history : []).map(event => ({ ...event })),
       delivery: (canManage ? [...site.delivery.entries()] : []).map(([kind, { result }]) => ({ kind, result: result && { ...result } })),
     };
+  }
+
+  async inventory(siteId: string) {
+    const generation = this.generation;
+    await this.checkMembership();
+    this.requireCurrentSession(generation);
+    const site = this.requireSite(siteId);
+    const read = this.options.readInventory;
+    if (!read || !site.descriptor.accountId) return { state: "unavailable" as const };
+
+    let job = site.inventory;
+    if (!job || job.controller.signal.aborted) {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const pending = read({ accountId: site.descriptor.accountId, networkId: siteId, signal }).finally(() => {
+        if (site.inventory?.controller === controller) site.inventory = undefined;
+      });
+      job = { controller, pending };
+      site.inventory = job;
+    }
+    try {
+      const snapshot = await job.pending;
+      if (job.controller.signal.aborted || !this.isCurrent(site)) {
+        throw new CommandError("access_denied", "Site inventory access changed during the read.");
+      }
+      return { state: "available" as const, snapshot };
+    } catch (error) {
+      if (job.controller.signal.aborted) throw new CommandError("access_denied", "Site inventory access changed during the read.");
+      throw error;
+    }
   }
 
   async saveRule(rule: AlertRule): Promise<void> {

@@ -16,6 +16,7 @@ import type { SiteOperations } from "../../../../core/ops/operations";
 import type { SiteHealthReading, SiteHealthSummary } from "../../../../core/ops/sites";
 import { POLL } from "../../../../core/poll";
 import { metricLabel, RuleForm } from "./RuleForm";
+import { SiteInventory } from "./SiteInventory";
 
 type SiteDetail = Awaited<ReturnType<SiteOperations["detail"]>>;
 type DeliveryKind = "webhook" | "syslog";
@@ -97,6 +98,11 @@ function SiteSummary({ site }: { site: SiteHealthSummary }) {
       <Fact label="Firmware">{site.firmware ?? "Unavailable"}</Fact>
       <Fact label="Recent incidents">{site.recentIncidents?.length ?? "Unavailable"}</Fact>
       <Fact label="Problems">{site.problems?.length ?? "Unavailable"}</Fact>
+      {site.upstream ? (
+        <Fact label="UniFi device health">
+          <Status tone={health[site.upstream.health].tone}>{health[site.upstream.health].label}</Status>
+        </Fact>
+      ) : null}
     </dl>
   );
 }
@@ -124,6 +130,7 @@ function SitePage({ siteId }: { siteId: string }) {
           <>
             <h1 className="wrap-break-word text-[28px] font-semibold tracking-tight">{detail.site.name}</h1>
             <Card padded><SiteSummary site={detail.site} /></Card>
+            {detail.canReadInventory ? <SiteInventory siteId={siteId} /> : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <SiteIssues title="Recent incidents" items={detail.site.recentIncidents} />
               <SiteIssues title="Problems" items={detail.site.problems} />
