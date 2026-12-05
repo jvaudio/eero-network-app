@@ -11,20 +11,36 @@ check replaces the site panel with an error. A failed poll for a single site can
 show stale readings while other sites continue reporting current data.
 
 The account supplies current membership. Site reads share the app's eero request
-budget and a failed read for one site does not prevent the others from loading.
-The eero-backed Sites view is read-only. Collector-backed incident history and
-alert operations can be exercised with fixtures while integration is pending.
+budget. One failed site read leaves the other sites visible. The incident list
+uses the site's retained WAN history and displays the first observed time.
 
-## Alert operations in demo
+## Alert operations
 
-Site managers can set numeric or binary conditions, minimum breach and recovery
-durations, a maximum sample age, daily quiet hours and dated maintenance windows.
-Schedules are entered in UTC. Quiet hours may cross midnight. Managers can
-acknowledge an open incident and choose whether the rule emits recovery events.
+Site owners can set numeric or binary conditions, minimum breach and recovery
+durations, maximum sample age, daily quiet hours, and dated maintenance windows.
+Schedules use UTC. Quiet hours may cross midnight. Owners can acknowledge an
+incident and choose whether a rule emits a recovery event.
 
-Webhook and syslog delivery are off until enabled individually for a site.
-Demo has an empty destination allowlist by default. The
-destination must match the host allowlist. The confirmation explains the scope
-before an endpoint is enabled. The page shows the last delivery status and
-attempt count without echoing the configured address. A manager can disable a
-channel independently. Viewer access does not expose edit controls.
+Enable background monitoring on the site's Internet page to evaluate rules on
+new collected WAN samples. Rules, acknowledgements, recent events, and alert
+checkpoints are stored locally by account and site. A collector gap interrupts
+an unconfirmed threshold duration. The app evaluates live WAN metrics only when
+the collector has measurements for a verified probe viewpoint. The shipped
+synthetic demo and fake collections require no external probe.
+
+## Webhook and syslog delivery
+
+An administrator can create `operations/destinations.json` in the app's active
+configuration directory. See Application settings for that directory. Use file
+permissions 0600 on macOS or Linux. Restart the app after changing the file.
+Use version 1 with a `destinations` array of objects containing `kind` and
+`endpoint`. The kind is `webhook` for HTTPS or `syslog` for TLS with an
+explicit port. The app rejects embedded credentials, query strings, fragments,
+and redirects. Demo and fake profiles use separate `operations-demo` and
+`operations-fake` directories and can allow literal loopback HTTP or TCP sinks.
+
+After a host destination is listed, a site owner can select that exact
+destination and confirm delivery on the site page. Delivery remains off by
+default for every site and channel. Status shows the outcome and attempt count.
+The redacted wire format includes the event type, metric, time, and a per-delivery
+identifier shared by retries. Monitor shutdown cancels pending delivery.

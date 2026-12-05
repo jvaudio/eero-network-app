@@ -166,7 +166,12 @@ function SiteIssues({
       <Card>
         {items?.length ? (
           <ul className="divide-y divide-border/50">
-            {items.map((item) => <li key={item.id} className="wrap-break-word px-5 py-3 text-xs">{item.label}</li>)}
+            {items.map((item) => (
+              <li key={item.id} className="flex flex-wrap justify-between gap-2 wrap-break-word px-5 py-3 text-xs">
+                <span>{item.label}</span>
+                {item.at === undefined ? null : <span className="text-muted-foreground"><Timestamp value={item.at} /></span>}
+              </li>
+            ))}
           </ul>
         ) : <Empty>{items === null ? "Data unavailable." : "None reported."}</Empty>}
       </Card>

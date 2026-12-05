@@ -1,3 +1,4 @@
+import type { AlertConfiguration, OperationsConfigStore } from "./config-store";
 import { CommandError } from "../errors";
 import { acknowledgeAlert, evaluateAlert, validateAlertRule, type AlertEvent, type AlertMeasurement, type AlertRule, type AlertState } from "./alerts";
 import { deliverAlert, validateDestination, type DeliveryDestination, type DeliveryOptions, type DeliveryResult } from "./delivery";
@@ -26,6 +27,10 @@ export type OperationsOptions = {
   now?: () => number;
   /** Demo-only UI polling may evaluate synthetic alerts when delivery is disabled. */
   evaluateOnRead?: boolean;
+  configuration?: OperationsConfigStore;
+  /** eero-backed hosts verify the current owner's right before accessing saved alert policy. */
+  authorize?: (site: Readonly<AuthorizedSite>) => Promise<boolean>;
+  collectionEnabled?: (siteId: string) => Promise<boolean>;
   /** Admin-controlled host allowlist. No command can expand it. */
   allowedDestinations?: readonly DeliveryDestination[];
   delivery?: Omit<DeliveryOptions, "getPolicy" | "signal">;
@@ -43,6 +48,10 @@ type SiteState = {
 const MAX_EVENTS = 100;
 const MAX_RULES_PER_SITE = 32;
 const POLL_INTERVAL = 30_000;
+const ruleLimit = () => new CommandError("bad_params", "This site already has the maximum number of rules.");
+const missingIncident = () => new CommandError("bad_params", "The incident is no longer active.");
+const deniedOperation = () => new CommandError("access_denied", "You do not have access to this site operation.");
+const unavailableConfiguration = () => new CommandError("network_error", "Saved alert configuration is unavailable.");
 const deadlineError = () => new CommandError("network_error", "Site membership is unavailable.");
 
 /** One instance per host session. The collector can call refresh() after publishing new observations. */
@@ -101,7 +110,7 @@ export class SiteOperations {
     for (const descriptor of descriptors.values()) {
       const old = this.sites.get(descriptor.id);
       if (old) {
-        if (!descriptor.manageAlerts) {
+        if (!descriptor.manageAlerts && !this.options.authorize) {
           this.stopDelivery(old);
           old.delivery.clear();
           for (const entry of old.rules.values()) entry.state = undefined;
@@ -180,7 +189,7 @@ export class SiteOperations {
   }
 
   private readHealth(): Promise<void> {
-    const evaluateDemo = this.options.evaluateOnRead === true && !this.options.allowedDestinations?.length;
+    const evaluateDemo = this.options.evaluateOnRead === true && !this.options.configuration && !this.options.allowedDestinations?.length;
     return evaluateDemo ? this.refresh() : this.loadHealth();
   }
 
@@ -198,16 +207,23 @@ export class SiteOperations {
     const site = this.requireSite(siteId);
     const health = this.scheduler.get(siteId);
     if (!health) throw new CommandError("access_denied", "You do not have access to this site operation.");
+    const canManage = await this.canManage(site);
+    const saved = canManage && await this.loadConfiguration(site);
+    this.requireCurrentSession(generation);
+    if (!this.isCurrent(site)) throw new CommandError("access_denied", "You do not have access to this site operation.");
+    if (saved) this.applyDelivery(site, saved.destinations);
     return {
       site: health,
-      canManageAlerts: site.descriptor.manageAlerts,
-      canConfigureDelivery: site.descriptor.manageAlerts && !!this.options.allowedDestinations?.length,
-      rules: [...site.rules.values()].map(({ rule, state }) => ({
+      canManageAlerts: canManage,
+      canConfigureDelivery: canManage && !!this.options.allowedDestinations?.length,
+      rules: (saved ? saved.rules.map(rule => ({
+        rule, state: saved.checkpoints.find(checkpoint => checkpoint.ruleId === rule.id)?.state,
+      })) : canManage ? [...site.rules.values()] : []).map(({ rule, state }) => ({
         rule: structuredClone(rule),
         incident: state?.incident ? { ...state.incident } : null,
       })),
-      events: site.history.map(event => ({ ...event })),
-      delivery: [...site.delivery.entries()].map(([kind, { result }]) => ({ kind, result: result && { ...result } })),
+      events: (saved ? saved.events : canManage ? site.history : []).map(event => ({ ...event })),
+      delivery: (canManage ? [...site.delivery.entries()] : []).map(([kind, { result }]) => ({ kind, result: result && { ...result } })),
     };
   }
 
@@ -215,16 +231,24 @@ export class SiteOperations {
     const generation = this.generation;
     await this.checkMembership();
     this.requireCurrentSession(generation);
-    const site = this.requireSite(rule.siteId, true);
+    const site = await this.requireManage(rule.siteId);
     try {
       validateAlertRule(rule);
     } catch (error) {
       throw new CommandError("bad_params", error instanceof RangeError ? error.message : "Invalid alert rule.");
     }
+    if (await this.changeConfiguration(site, config => {
+      const existing = config.rules.find(old => old.id === rule.id);
+      if (existing && JSON.stringify(existing) === JSON.stringify(rule)) return;
+      if (!existing && config.rules.length >= MAX_RULES_PER_SITE) throw ruleLimit();
+      config.rules = [...config.rules.filter(old => old.id !== rule.id), structuredClone(rule)];
+      config.checkpoints = config.checkpoints.filter(entry => entry.ruleId !== rule.id);
+      config.activatedAt = [...config.activatedAt.filter(entry => entry.ruleId !== rule.id), { ruleId: rule.id, at: this.now() }];
+    })) return;
     const existing = site.rules.get(rule.id);
     if (existing && JSON.stringify(existing.rule) === JSON.stringify(rule)) return;
     if (!existing && site.rules.size >= MAX_RULES_PER_SITE) {
-      throw new CommandError("bad_params", "This site already has the maximum number of rules.");
+      throw ruleLimit();
     }
     site.rules.set(rule.id, { rule: structuredClone(rule), activatedAt: this.now() });
   }
@@ -233,16 +257,28 @@ export class SiteOperations {
     const generation = this.generation;
     await this.checkMembership();
     this.requireCurrentSession(generation);
-    this.requireSite(siteId, true).rules.delete(ruleId);
+    const site = await this.requireManage(siteId);
+    if (await this.changeConfiguration(site, config => {
+      config.rules = config.rules.filter(rule => rule.id !== ruleId);
+      config.activatedAt = config.activatedAt.filter(entry => entry.ruleId !== ruleId);
+      config.checkpoints = config.checkpoints.filter(entry => entry.ruleId !== ruleId);
+    })) return;
+    site.rules.delete(ruleId);
   }
 
   async acknowledge(siteId: string, ruleId: string, incidentId: string): Promise<void> {
     const generation = this.generation;
     await this.checkMembership();
     this.requireCurrentSession(generation);
-    const entry = this.requireSite(siteId, true).rules.get(ruleId);
+    const site = await this.requireManage(siteId);
+    if (await this.changeConfiguration(site, config => {
+      const entry = config.checkpoints.find(checkpoint => checkpoint.ruleId === ruleId);
+      if (!entry || entry.state.incident?.id !== incidentId) throw missingIncident();
+      entry.state = acknowledgeAlert(entry.state, incidentId);
+    })) return;
+    const entry = site.rules.get(ruleId);
     if (!entry?.state || entry.state.incident?.id !== incidentId) {
-      throw new CommandError("bad_params", "The incident is no longer active.");
+      throw missingIncident();
     }
     entry.state = acknowledgeAlert(entry.state, incidentId);
   }
@@ -251,33 +287,137 @@ export class SiteOperations {
     const generation = this.generation;
     await this.checkMembership();
     this.requireCurrentSession(generation);
-    const site = this.requireSite(siteId, true);
-    const existing = site.delivery.get(kind);
-    if (endpoint === null) {
-      existing?.active?.abort();
-      site.delivery.delete(kind);
+    const site = await this.requireManage(siteId);
+    const candidate = endpoint === null ? null : this.allowed({ kind, endpoint });
+    if (endpoint !== null && !candidate) throw new CommandError("bad_params", "That destination is outside the host allowlist.");
+    if (await this.changeConfiguration(site, config => {
+      config.destinations = config.destinations.filter(destination => destination.kind !== kind);
+      if (candidate) config.destinations.push(candidate);
+    })) {
+      const saved = await this.loadConfiguration(site);
+      if (saved && this.isCurrent(site)) this.applyDelivery(site, saved.destinations);
       return;
     }
-    const allowLoopback = this.options.delivery?.allowLoopbackFixtures === true;
-    const candidate = validateDestination({ kind, endpoint }, allowLoopback);
-    const match = candidate && this.options.allowedDestinations?.some(destination =>
-      destination.kind === kind && validateDestination(destination, allowLoopback)?.endpoint === candidate.endpoint,
-    );
-    if (!candidate || !match) throw new CommandError("bad_params", "That destination is outside the host allowlist.");
-    if (existing?.destination.endpoint === candidate.endpoint) return;
-    existing?.active?.abort();
-    site.delivery.set(kind, { destination: candidate, result: null, pending: [] });
+    const next = [...site.delivery.values()].map(entry => entry.destination).filter(destination => destination.kind !== kind);
+    this.applyDelivery(site, candidate ? [...next, candidate] : next);
+  }
+
+  /** Called by the one monitoring coordinator before its scope-specific collection. */
+  async collectionSites(): Promise<string[]> {
+    await this.checkMembership();
+    return [...this.sites.keys()];
+  }
+
+  /** Commit event state before queuing any opted-in delivery. Repeated samples cannot resend the event. */
+  async consumeCollected(siteId: string, measurements: readonly AlertMeasurement[], canSend: () => boolean): Promise<void> {
+    const site = this.sites.get(siteId);
+    if (!site || !this.durableAccount(site) || !canSend() || !this.isCurrent(site)) return;
+    const initial = await this.loadConfiguration(site);
+    if (!initial?.rules.length || !await this.canManage(site) || !canSend()) return;
+    const now = this.now();
+    const events: AlertEvent[] = [];
+    const saved = await this.changeConfiguration(site, config => {
+      if (!canSend()) return;
+      config.checkpoints = config.rules.map(rule => {
+        const prior = config.checkpoints.find(entry => entry.ruleId === rule.id)?.state;
+        const activeFrom = config.activatedAt.find(entry => entry.ruleId === rule.id)?.at ?? now;
+        const samples = measurements.filter(sample =>
+          sample.siteId === siteId && sample.metric === rule.metric && sample.at >= activeFrom && sample.at <= now);
+        const sample = samples.at(-1);
+        // MON's half-open shutdown gap can start at the recorded sample's own time.
+        const gap = samples.findLast(item => item.value === null && item.at >= (prior?.lastSample?.at ?? -1));
+        const before = prior && gap ? { ...prior, qualifyingSince: undefined } : prior;
+        const result = evaluateAlert(rule, before, sample, now);
+        events.push(...result.events);
+        return { ruleId: rule.id, state: result.state };
+      });
+      config.events = [...events, ...config.events].slice(0, MAX_EVENTS);
+    });
+    if (!saved || !canSend() || !this.isCurrent(site)) return;
+    this.applyDelivery(site, saved.destinations);
+    for (const event of events) this.queueDelivery(site, event);
+  }
+
+  private durableAccount(site: SiteState): string | undefined {
+    return this.options.configuration && site.descriptor.accountId || undefined;
+  }
+
+  private async loadConfiguration(site: SiteState): Promise<AlertConfiguration | undefined> {
+    const account = this.durableAccount(site);
+    if (!account) return;
+    try {
+      return await this.options.configuration!.read(account, site.descriptor.id);
+    } catch {
+      this.stopDelivery(site);
+      throw unavailableConfiguration();
+    }
+  }
+
+  private async changeConfiguration(site: SiteState, apply: (config: AlertConfiguration) => void): Promise<AlertConfiguration | undefined> {
+    const account = this.durableAccount(site);
+    if (!account) return;
+    try {
+      return await this.options.configuration!.update(account, site.descriptor.id, config => {
+        if (!this.isCurrent(site)) throw deniedOperation();
+        apply(config);
+      });
+    } catch (error) {
+      if (error instanceof CommandError) throw error;
+      this.stopDelivery(site);
+      throw unavailableConfiguration();
+    }
+  }
+
+  private isCurrent(site: SiteState): boolean {
+    return this.membershipValid && this.sites.get(site.descriptor.id) === site;
+  }
+
+  private async canManage(site: SiteState): Promise<boolean> {
+    const authorize = this.options.authorize;
+    if (!this.isCurrent(site)) return false;
+    const allowed = this.options.configuration
+      ? !!this.durableAccount(site) && (authorize ? await authorize(site.descriptor).catch(() => false) : site.descriptor.manageAlerts)
+      : site.descriptor.manageAlerts;
+    if (!allowed) this.stopDelivery(site);
+    return allowed && this.isCurrent(site);
+  }
+
+  private async requireManage(siteId: string): Promise<SiteState> {
+    const site = this.requireSite(siteId);
+    if (!await this.canManage(site)) throw deniedOperation();
+    return site;
+  }
+
+  private allowed(destination: DeliveryDestination): DeliveryDestination | undefined {
+    const loopback = this.options.delivery?.allowLoopbackFixtures === true;
+    const candidate = validateDestination(destination, loopback);
+    if (candidate && this.options.allowedDestinations?.some(allowed =>
+      allowed.kind === candidate.kind && validateDestination(allowed, loopback)?.endpoint === candidate.endpoint)) return candidate;
+  }
+
+  private applyDelivery(site: SiteState, destinations: readonly DeliveryDestination[]): void {
+    const allowed = new Map<DeliveryKind, DeliveryDestination>();
+    for (const destination of destinations) {
+      const entry = this.allowed(destination);
+      if (entry) allowed.set(entry.kind, entry);
+    }
+    for (const [kind, existing] of site.delivery) {
+      if (allowed.get(kind)?.endpoint === existing.destination.endpoint) continue;
+      existing.active?.abort();
+      site.delivery.delete(kind);
+    }
+    for (const [kind, destination] of allowed) {
+      if (!site.delivery.has(kind)) site.delivery.set(kind, { destination, result: null, pending: [] });
+    }
   }
 
   private requireCurrentSession(generation: number): void {
     if (this.generation !== generation) throw new CommandError("access_denied", "The site session changed.");
   }
 
-  private requireSite(siteId: string, manageAlerts = false): SiteState {
+  private requireSite(siteId: string): SiteState {
     const site = this.sites.get(siteId);
-    if (!this.membershipValid || !site || (manageAlerts && !site.descriptor.manageAlerts)) {
-      throw new CommandError("access_denied", "You do not have access to this site operation.");
-    }
+    if (!site || !this.isCurrent(site)) throw deniedOperation();
     return site;
   }
 
@@ -300,15 +440,19 @@ export class SiteOperations {
       for (const event of events) {
         site.history.unshift(event);
         site.history.length = Math.min(site.history.length, MAX_EVENTS);
-        for (const [kind, delivery] of site.delivery) {
-          if (delivery.pending.length >= MAX_EVENTS) {
-            delivery.result = { status: "failed", attempts: 0 };
-            continue;
-          }
-          delivery.pending.push(event);
-          if (!delivery.active) void this.dispatch(site, kind, delivery);
-        }
+        this.queueDelivery(site, event);
       }
+    }
+  }
+
+  private queueDelivery(site: SiteState, event: AlertEvent): void {
+    for (const [kind, delivery] of site.delivery) {
+      if (delivery.pending.length >= MAX_EVENTS) {
+        delivery.result = { status: "failed", attempts: 0 };
+        continue;
+      }
+      delivery.pending.push(event);
+      if (!delivery.active) void this.dispatch(site, kind, delivery);
     }
   }
 
@@ -328,8 +472,15 @@ export class SiteOperations {
         const result = await deliverAlert(event, {
           ...this.options.delivery,
           signal: active.signal,
-          getPolicy: (id) => {
-            if (!this.membershipValid || this.sites.get(id) !== site || !site.descriptor.manageAlerts || site.delivery.get(kind) !== delivery) return;
+          getPolicy: async (id) => {
+            if (id !== site.descriptor.id || !this.isCurrent(site) || site.delivery.get(kind) !== delivery || active.signal.aborted) return;
+            if (!await this.canManage(site)) return;
+            if (this.durableAccount(site)) {
+              if (this.options.collectionEnabled && !await this.options.collectionEnabled(id).catch(() => false)) return;
+              const latest = await this.loadConfiguration(site).catch(() => undefined);
+              if (!latest?.destinations.some(entry => entry.kind === kind && entry.endpoint === delivery.destination.endpoint)) return;
+            }
+            if (!this.isCurrent(site) || active.signal.aborted || site.delivery.get(kind) !== delivery) return;
             return {
               authorized: true,
               enabled: true,

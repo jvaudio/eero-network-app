@@ -8,7 +8,9 @@ export function demoOperationsSource(backend: Backend, now: () => number): Opera
   return {
     async membership() {
       if (!(await backend.auth.status()).signedIn) return [];
-      return (await backend.network.list()).map(site => ({
+      const [account, sites] = await Promise.all([backend.account.get(), backend.network.list()]);
+      return sites.map(site => ({
+        accountId: account.id,
         id: site.id,
         name: site.nickname || site.name || "Unnamed site",
         manageAlerts: site.role === "owner",

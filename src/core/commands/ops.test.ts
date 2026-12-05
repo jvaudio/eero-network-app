@@ -97,7 +97,7 @@ describe("site operation commands", () => {
     await engine.execute("ops.site.get", { siteId: first.id });
     expect(transport).not.toHaveBeenCalled();
     await operations.refresh();
-    expect(transport).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
     const projected = transport.mock.calls[0]![1];
     expect(projected).toContain('"kind":"breach"');
     expect(projected).not.toContain(first.id);
@@ -110,7 +110,7 @@ describe("site operation commands", () => {
     expect((await operations.detail(first.id)).rules[0]?.incident?.acknowledged).toBe(true);
     advance(30);
     await operations.refresh();
-    expect(transport).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
     expect(transport.mock.calls[1]![1]).toContain('"kind":"recovery"');
   });
 

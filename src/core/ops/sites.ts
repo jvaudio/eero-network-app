@@ -7,6 +7,7 @@ export interface SiteHealthDetail {
   id: string;
   label: string;
   deviceId?: string;
+  at?: number;
 }
 
 export type SiteProviderHealth = {
@@ -74,8 +75,8 @@ function copyReading(reading: SiteHealthReading): SiteHealthReading {
       upstream: upstream && { provider: upstream.provider, health: upstream.health, observedAt: upstream.observedAt },
     }),
     firmware: reading.firmware,
-    recentIncidents: reading.recentIncidents?.map(({ id, label, deviceId }) => ({ id, label, deviceId })) ?? null,
-    problems: reading.problems?.map(({ id, label, deviceId }) => ({ id, label, deviceId })) ?? null,
+    recentIncidents: reading.recentIncidents?.map(({ id, label, deviceId, at }) => ({ id, label, deviceId, at })) ?? null,
+    problems: reading.problems?.map(({ id, label, deviceId, at }) => ({ id, label, deviceId, at })) ?? null,
   };
 }
 

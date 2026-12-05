@@ -1,7 +1,7 @@
 import type { SiteOperationsBackend } from "../backend";
 import { BackendError, CommandError } from "../errors";
 import type { OperationsSource } from "./operations";
-import { SiteAccessRevoked, type SiteProviderHealth } from "./sites";
+import { SiteAccessRevoked, type SiteProviderHealth, type SiteHealthDetail } from "./sites";
 
 export type SiteProviderSidecar = {
   read(scope: Readonly<{ accountId: string; siteId: string; connectionMode: "bridged" }>, signal: AbortSignal):
@@ -38,7 +38,11 @@ async function readSidecar(
 }
 
 /** Runs a sidecar from the same authoritative eero membership and primary reading. */
-export function providerOperationsSource(primary: SiteOperationsBackend, sidecar?: SiteProviderSidecar): OperationsSource {
+export function providerOperationsSource(
+  primary: SiteOperationsBackend,
+  sidecar?: SiteProviderSidecar,
+  incidents?: (siteId: string) => Promise<readonly SiteHealthDetail[] | null>,
+): OperationsSource {
   return {
     async membership(signal) {
       const { accountId, sites } = await primary.membership(signal);
@@ -56,11 +60,11 @@ export function providerOperationsSource(primary: SiteOperationsBackend, sidecar
       const { connectionMode, ...reading } = primaryReading;
       const accountId = site.accountId;
       const eligible = sidecar && accountId && connectionMode === "bridged";
-      return {
-        ...reading,
-        upstream: eligible ? await readSidecar(sidecar, accountId, site.id, signal) : null,
-        measurements: [],
-      };
+      const [upstream, recentIncidents] = await Promise.all([
+        eligible ? readSidecar(sidecar, accountId, site.id, signal) : null,
+        incidents?.(site.id).catch(() => null) ?? reading.recentIncidents,
+      ]);
+      return { ...reading, recentIncidents, upstream, measurements: [] };
     },
   };
 }
