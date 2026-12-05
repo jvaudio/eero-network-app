@@ -162,12 +162,13 @@ export function WanDiagnostics() {
 }
 
 function ProbeSummary({ evidence }: { evidence: Evidence }) {
+  const count = evidence.qualitySampleCount;
   return (
     <Card padded>
       <h3 className="font-medium">Reachability and probe quality</h3>
       <p className="mt-1 text-xs text-muted-foreground">
         <UtcTime at={evidence.window.from} /> to <UtcTime at={evidence.window.to} />
-        {" · "}{formatCount(evidence.qualitySampleCount)} samples
+        {" · "}{formatCount(count)} {count === 1 ? "sample" : "samples"}
       </p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-start text-xs tabular-nums" aria-label="Probe quality by target">
@@ -299,6 +300,9 @@ function TimelineEvents({ events }: { events: readonly WanTimelineEvent[] }) {
       {events.map((event, index) => (
         <li key={`${event.source}-${event.kind}-${event.observedAt}-${index}`} className="py-2 first:pt-0 last:pb-0">
           <p>{EVENT_KINDS[event.kind]} · {EVENT_SOURCES[event.source]} · <UtcTime at={event.observedAt} /></p>
+          {event.previousObservedAt === undefined ? null : (
+            <p className="mt-1 text-muted-foreground">Prior observation <UtcTime at={event.previousObservedAt} /></p>
+          )}
           {event.summary ? <p className="mt-1 break-words text-muted-foreground">{event.summary}</p> : null}
           {event.deviceIds.length ? (
             <p className="mt-1 break-all text-muted-foreground">Devices · {event.deviceIds.join(", ")}</p>

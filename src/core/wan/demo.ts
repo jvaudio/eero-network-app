@@ -1,4 +1,5 @@
-import { assessWanQuality, type WanProbeTarget, type WanQualitySample, type WanTargetObservation } from "./quality";
+import { FIXTURE_WAN_VIEWPOINT, encodeWanMonitoringObservation } from "./monitoring";
+import { assessWanQuality, createWanProbeSampler, type WanProbeTarget, type WanQualitySample, type WanTargetObservation } from "./quality";
 import type { WanSpeedPlan, WanSpeedSample } from "./report";
 import type { WanTimelineInput } from "./timeline";
 
@@ -12,6 +13,25 @@ const TARGETS: { target: WanProbeTarget; targetId: string; latencyMs: number }[]
   { target: "dns", targetId: "demo-resolver", latencyMs: 12 },
   { target: "eero-cloud", targetId: "demo-cloud", latencyMs: 35 },
 ];
+
+/** The demo and loopback fake hosts have a known fictional vantage. This transport opens no socket. */
+export function createFixtureWanCollector(kind: "demo" | "fake", now = Date.now) {
+  const targets = TARGETS.map(({ target, targetId }) => ({ target, targetId }));
+  const latencies = new Map(TARGETS.map(({ targetId, latencyMs }) => [targetId, latencyMs]));
+  const samplers = new Map<string, ReturnType<typeof createWanProbeSampler>>();
+  return async (networkId: string, at: number) => {
+    let sampler = samplers.get(networkId);
+    if (!sampler) {
+      sampler = createWanProbeSampler({ networkId, origin: "synthetic", targets }, async ({ targetId }) => {
+        const latencyMs = latencies.get(targetId);
+        return latencyMs === undefined ? { outcome: "unavailable" } : { outcome: "reply", latencyMs };
+      });
+      samplers.set(networkId, sampler);
+    }
+    const sample = await sampler(at);
+    return sample ? encodeWanMonitoringObservation(sample, { kind, viewpoint: FIXTURE_WAN_VIEWPOINT }, Math.max(at, now())) : null;
+  };
+}
 
 export function demoWanHistory(window: DemoWindow): WanTimelineInput & {
   speedSamples: WanSpeedSample[];
