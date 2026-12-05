@@ -118,7 +118,7 @@ type CaptureSlot = { attempt: number; capture: Capture | null };
 
 type SharedRead = {
   promise: Promise<Exchange<unknown>>;
-  controller: AbortController;
+  controller?: AbortController;
   consumers: number;
   expires: number;
 };
@@ -431,9 +431,10 @@ export class EeroClient {
     // A credential read never takes a finished answer, only one still in flight.
     if (entry && spec.share === false && entry.expires !== Number.POSITIVE_INFINITY) entry = undefined;
     if (!entry) {
-      const controller = new AbortController();
+      const controller = spec.signal ? new AbortController() : undefined;
+      const request = controller ? { ...spec, signal: controller.signal } : spec;
       const fresh: SharedRead = {
-        promise: this.withRetries<unknown>({ ...spec, signal: controller.signal }, "query"),
+        promise: this.withRetries<unknown>(request, "query"),
         controller,
         consumers: 0,
         expires: Number.POSITIVE_INFINITY,
@@ -459,7 +460,7 @@ export class EeroClient {
       entry.consumers--;
       if (entry.consumers === 0 && entry.expires === Number.POSITIVE_INFINITY && spec.signal?.aborted) {
         if (this.shared.get(key) === entry) this.shared.delete(key);
-        entry.controller.abort();
+        entry.controller?.abort();
       }
     }
   }
@@ -771,7 +772,7 @@ function requestUrl(spec: RequestSpec, origin: string): URL {
   return url;
 }
 
-async function waitForRead<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+function waitForRead<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
   let abort!: () => void;
   const aborted = new Promise<never>((_, reject) => {
@@ -779,11 +780,7 @@ async function waitForRead<T>(promise: Promise<T>, signal?: AbortSignal): Promis
     if (signal.aborted) abort();
     else signal.addEventListener("abort", abort, { once: true });
   });
-  try {
-    return await Promise.race([promise, aborted]);
-  } finally {
-    signal.removeEventListener("abort", abort);
-  }
+  return Promise.race([promise, aborted]).finally(() => signal.removeEventListener("abort", abort));
 }
 
 async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
