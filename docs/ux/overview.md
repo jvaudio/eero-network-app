@@ -86,6 +86,7 @@ Top to bottom, as in every page mockup (rendered by `docs/mockups/assets/mockup.
 | Group | Item | Icon (lucide) | Count | Page doc | Mockup |
 | --- | --- | --- | --- | --- | --- |
 | Network | Overview | `layout-dashboard` | - | [pages/overview.md](pages/overview.md) | 01 |
+| Network | Network | `network` | - | [pages/network.md](pages/network.md) | - |
 | Network | Internet | `globe` | - | [pages/internet.md](pages/internet.md) | 02 |
 | Network | eeros | `router` | eero count | [pages/eeros.md](pages/eeros.md), [pages/eero-detail.md](pages/eero-detail.md) | 03, 04 |
 | Network | Devices | `monitor-smartphone` | device count | [pages/devices.md](pages/devices.md), [pages/device-detail.md](pages/device-detail.md) | 05, 06 |

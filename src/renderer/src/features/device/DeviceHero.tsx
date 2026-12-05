@@ -71,7 +71,7 @@ export function DeviceHero({ view, fallback, onBlock }: { view: DeviceView; fall
   const now = useNow();
   const gate = useGate({ area: "devices", bridgeOff: true });
   const blockGate = useGate({ area: "devices", bridgeOff: true, capability: "device_blacklist" });
-  // Rename and the icon change what Mesh UI and the eero app show; they work in bridge mode too.
+  // Rename and the icon change what Eero Network App and the eero app show; they work in bridge mode too.
   const editGate = useGate({ area: "devices" });
   const [renaming, setRenaming] = useState(false);
   const [iconOpen, setIconOpen] = useState(false);
@@ -222,7 +222,7 @@ export function DeviceHero({ view, fallback, onBlock }: { view: DeviceView; fall
           onClose={() => setRenaming(false)}
           title={`Rename ${ready.name}`}
           saveLabel="Rename device"
-          subtitle="Shown everywhere in Mesh UI and the eero app"
+          subtitle="Shown everywhere in Eero Network App and the eero app"
           value={ready.nickname ?? ""}
           placeholder={ready.hostname ?? ready.name}
           allowEmpty
@@ -275,7 +275,7 @@ export function IconSheet({ device: d, open, onClose }: { device: Device; open: 
       open={open}
       onClose={onClose}
       title={`Select icon for ${d.name}`}
-      subtitle="Shown everywhere in Mesh UI and the eero app"
+      subtitle="Shown everywhere in Eero Network App and the eero app"
       dirty={changed}
       valid
       onSave={save}

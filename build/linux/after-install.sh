@@ -1,8 +1,8 @@
 #!/bin/bash
-# deb postinst / rpm %post for Mesh UI (docs/platform/build-and-release.md#cli-launcher).
+# deb postinst / rpm %post for Eero Network App (docs/platform/build-and-release.md#cli-launcher).
 # electron-builder's default after-install script, with one change: in place
 # of a /usr/bin symlink to the app binary, /usr/bin/${executable} is the headless
-# CLI launcher shipped in resources/bin (build/linux/mesh-ui). The desktop
+# CLI launcher shipped in resources/bin (build/linux/eero-network-app). The desktop
 # entry starts the window from /opt directly.
 
 # A symlink or update-alternatives entry from an older package goes first.

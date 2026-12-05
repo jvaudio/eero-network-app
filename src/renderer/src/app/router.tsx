@@ -173,7 +173,8 @@ export function useNavigationShortcuts(): void {
   useShortcut("nav.back", () => navigateHistory("back"));
   useShortcut("nav.forward", () => navigateHistory("forward"));
   useEffect(() => {
-    const numbered = ROUTES.filter((r) => r.nav === "network");
+    // Network joins the sidebar without moving the existing numbered shortcuts.
+    const numbered = ROUTES.filter((r) => r.nav === "network" && r.id !== "network");
     const onKey = (e: KeyboardEvent) => {
       const mod = isMac() ? e.metaKey : e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {

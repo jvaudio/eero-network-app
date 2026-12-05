@@ -1,16 +1,13 @@
-/**
- * The app name as a two-tone wordmark, modelled on T3 Code's sidebar brand
- * ("T3" bold in the text colour, "Code" quieter in muted text): "Mesh" bold in
- * the current text colour, "UI" medium weight in `text-muted-foreground`.
- * Size it with a `text-*` class. The words are plain text with a real space,
- * so it reads and copies as "Mesh UI".
- */
 import { cn } from "~/lib/utils";
 
-export function AppWordmark({ className }: { className?: string }) {
+export function AppWordmark({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <span className={cn("min-w-0 truncate tracking-tight", className)}>
-      <span className="font-bold">Mesh</span> <span className="font-medium text-muted-foreground">UI</span>
+    <span className={cn("min-w-0 truncate tracking-tight", className)} title={compact ? "Eero Network App" : undefined}>
+      {compact && <span className="sr-only">Eero Network App</span>}
+      <span aria-hidden={compact || undefined}>
+        <span className="font-bold">Eero</span>
+        {!compact && <> <span className="font-medium text-muted-foreground">Network App</span></>}
+      </span>
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { appImageScript, createCliInstaller, MAC_INSTALL_SCRIPT, macInstallArgs,
 
 let home: string;
 beforeEach(() => {
-  home = mkdtempSync(path.join(tmpdir(), "mesh-ui-M6.6-cli-"));
+  home = mkdtempSync(path.join(tmpdir(), "eero-network-app-M6.6-cli-"));
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
@@ -16,9 +16,9 @@ const posix = process.platform !== "win32";
 
 // AppImages exist only on Linux, and the launcher paths are POSIX paths.
 describe.runIf(posix)("AppImage", () => {
-  const appImage = "/opt/apps/Mesh UI's \"build\"/Mesh-UI-0.1.0-x86_64.AppImage";
+  const appImage = "/opt/apps/Eero Network App's \"build\"/Eero-Network-App-0.1.0-x86_64.AppImage";
   /** The AppImage runtime mounts the image at APPDIR and runs the exe from inside it. */
-  const mount = { APPDIR: "/tmp/.mount_MeshUIab12", exePath: "/tmp/.mount_MeshUIab12/mesh-ui" };
+  const mount = { APPDIR: "/tmp/.mount_MeshUIab12", exePath: "/tmp/.mount_MeshUIab12/eero-network-app" };
   const local = () => path.join(home, ".local", "bin");
 
   it("writes an executable launcher and warns when ~/.local/bin is not on PATH", async () => {
@@ -26,7 +26,7 @@ describe.runIf(posix)("AppImage", () => {
     expect(await cli.status()).toMatchObject({ installed: false, canInstall: true, onPath: false, reinstall: false });
 
     const s = await cli.install();
-    const file = path.join(local(), "mesh-ui");
+    const file = path.join(local(), "eero-network-app");
     expect(s).toMatchObject({ installed: true, path: file, onPath: false, canInstall: true, reinstall: false });
     expect(s.pathLine).toBe(`export PATH="${local()}:$PATH"`);
     expect(readFileSync(file, "utf8")).toBe(appImageScript(appImage));
@@ -65,7 +65,7 @@ describe.runIf(posix)("AppImage", () => {
     const moved = createCliInstaller({ install: "appimage", exePath: mount.exePath, env: { APPIMAGE: "/new/Mesh.AppImage", APPDIR: mount.APPDIR }, home });
     expect(await moved.status()).toMatchObject({ installed: true, reinstall: true });
     expect(await moved.install()).toMatchObject({ installed: true, reinstall: false });
-    expect(readFileSync(path.join(local(), "mesh-ui"), "utf8")).toContain("'/new/Mesh.AppImage'");
+    expect(readFileSync(path.join(local(), "eero-network-app"), "utf8")).toContain("'/new/Mesh.AppImage'");
   });
 
   it.each([
@@ -82,10 +82,10 @@ describe.runIf(posix)("AppImage", () => {
 });
 
 describe("macOS", () => {
-  const app = "/Applications/My \"Apps\" it's/Mesh UI.app";
-  const exePath = `${app}/Contents/MacOS/Mesh UI`;
-  const bundled = `${app}/Contents/Resources/bin/mesh-ui`;
-  const link = "/usr/local/bin/mesh-ui";
+  const app = "/Applications/My \"Apps\" it's/Eero Network App.app";
+  const exePath = `${app}/Contents/MacOS/Eero Network App`;
+  const bundled = `${app}/Contents/Resources/bin/eero-network-app`;
+  const link = "/usr/local/bin/eero-network-app";
 
   /** A fake /usr/local/bin and /etc/paths: the runner "creates" the link. */
   function mac(opts: { linkTo?: string | null; etcPaths?: string; env?: Record<string, string>; runner?: Runner } = {}) {
@@ -127,7 +127,7 @@ describe("macOS", () => {
     // The script text is fixed: no path, quote or space from the app's location is in it.
     for (const line of MAC_INSTALL_SCRIPT) {
       expect(line).not.toContain("Applications");
-      expect(line).not.toContain("mesh-ui");
+      expect(line).not.toContain("eero-network-app");
     }
     expect(MAC_INSTALL_SCRIPT.join("\n")).toContain("with administrator privileges");
     expect(MAC_INSTALL_SCRIPT.join("\n")).toMatch(/quoted form of \(item 1 of argv\)/);
@@ -155,14 +155,14 @@ describe("macOS", () => {
   it("answers bad_params when osascript fails for another reason", async () => {
     const { cli } = mac({
       runner: async () => {
-        throw new Error("ln: /usr/local/bin/mesh-ui: Read-only file system");
+        throw new Error("ln: /usr/local/bin/eero-network-app: Read-only file system");
       },
     });
     await expect(cli.install()).rejects.toMatchObject({ code: "bad_params" });
   });
 
   it("asks for Reinstall when the link points at an app that moved", async () => {
-    const { cli, runner } = mac({ linkTo: "/Users/me/Downloads/Mesh UI.app/Contents/Resources/bin/mesh-ui" });
+    const { cli, runner } = mac({ linkTo: "/Users/me/Downloads/Eero Network App.app/Contents/Resources/bin/eero-network-app" });
     const stale = await cli.status();
     expect(stale).toMatchObject({ installed: true, reinstall: true });
     // The old link may dangle, so the bundle's PATH line stays on offer until Reinstall.
@@ -190,33 +190,33 @@ describe("installers and portable only report", () => {
     },
   };
 
-  it.each(["deb", "rpm"] as const)("%s reports /usr/bin/mesh-ui", async (install) => {
-    const cli = createCliInstaller({ install, exePath: "/opt/Mesh UI/mesh-ui", env: { PATH: "/usr/local/bin:/usr/bin" }, home, fs: { ...noWrites, exists: (f) => f === "/usr/bin/mesh-ui" }, runPrivileged: never });
-    const expected = { installed: true, path: "/usr/bin/mesh-ui", onPath: true, canInstall: false, reinstall: false, pathLine: null };
+  it.each(["deb", "rpm"] as const)("%s reports /usr/bin/eero-network-app", async (install) => {
+    const cli = createCliInstaller({ install, exePath: "/opt/Eero Network App/eero-network-app", env: { PATH: "/usr/local/bin:/usr/bin" }, home, fs: { ...noWrites, exists: (f) => f === "/usr/bin/eero-network-app" }, runPrivileged: never });
+    const expected = { installed: true, path: "/usr/bin/eero-network-app", onPath: true, canInstall: false, reinstall: false, pathLine: null };
     expect(await cli.status()).toEqual(expected);
     expect(await cli.install()).toEqual(expected);
   });
 
   it("nsis reports the launcher the installer put on the user PATH (case-insensitive)", async () => {
-    const exePath = "C:\\Users\\Pat\\AppData\\Local\\Programs\\Mesh UI\\Mesh UI.exe";
-    const launcher = "C:\\Users\\Pat\\AppData\\Local\\Programs\\Mesh UI\\bin\\mesh-ui.cmd";
-    const cli = createCliInstaller({ install: "nsis", platform: "win32", exePath, env: { PATH: "C:\\Windows;c:\\users\\pat\\appdata\\local\\programs\\mesh ui\\bin\\" }, home, fs: { ...noWrites, exists: (f) => f === launcher }, runPrivileged: never });
+    const exePath = "C:\\Users\\Pat\\AppData\\Local\\Programs\\Eero Network App\\Eero Network App.exe";
+    const launcher = "C:\\Users\\Pat\\AppData\\Local\\Programs\\Eero Network App\\bin\\eero-network-app.cmd";
+    const cli = createCliInstaller({ install: "nsis", platform: "win32", exePath, env: { PATH: "C:\\Windows;c:\\users\\pat\\appdata\\local\\programs\\eero network app\\bin\\" }, home, fs: { ...noWrites, exists: (f) => f === launcher }, runPrivileged: never });
     expect(await cli.install()).toEqual({ installed: true, path: launcher, onPath: true, canInstall: false, reinstall: false, pathLine: null });
   });
 
   it("portable reports its bin folder and the PowerShell line to add it", async () => {
-    const exePath = "D:\\Tools\\Mesh UI\\Mesh UI.exe";
-    const launcher = "D:\\Tools\\Mesh UI\\bin\\mesh-ui.cmd";
+    const exePath = "D:\\Tools\\Eero Network App\\Eero Network App.exe";
+    const launcher = "D:\\Tools\\Eero Network App\\bin\\eero-network-app.cmd";
     const cli = createCliInstaller({ install: "portable", platform: "win32", exePath, env: { PATH: "C:\\Windows" }, home, fs: { ...noWrites, exists: (f) => f === launcher }, runPrivileged: never });
     const s = await cli.install();
     expect(s).toMatchObject({ installed: true, path: launcher, onPath: false, canInstall: false, reinstall: false });
-    expect(s.pathLine).toBe(pathLine("D:\\Tools\\Mesh UI\\bin", true));
-    expect(s.pathLine).toContain('+ ";D:\\Tools\\Mesh UI\\bin", "User")');
+    expect(s.pathLine).toBe(pathLine("D:\\Tools\\Eero Network App\\bin", true));
+    expect(s.pathLine).toContain('+ ";D:\\Tools\\Eero Network App\\bin", "User")');
   });
 
   it("an unpacked build on Linux or macOS has no launcher of its own", async () => {
     for (const platform of ["linux", "darwin"] as const) {
-      const cli = createCliInstaller({ install: "portable", platform, exePath: "/home/pat/Mesh UI/linux-unpacked/mesh-ui", env: { PATH: "/usr/bin" }, home, fs: noWrites, runPrivileged: never });
+      const cli = createCliInstaller({ install: "portable", platform, exePath: "/home/pat/Eero Network App/linux-unpacked/eero-network-app", env: { PATH: "/usr/bin" }, home, fs: noWrites, runPrivileged: never });
       expect(await cli.install()).toEqual({ installed: false, path: null, onPath: false, canInstall: false, reinstall: false, pathLine: null });
     }
   });

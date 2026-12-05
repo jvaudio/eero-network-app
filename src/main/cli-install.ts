@@ -1,13 +1,13 @@
 /**
- * The `mesh-ui` command on PATH (docs/platform/build-and-release.md#cli-launcher,
+ * The `eero-network-app` command on PATH (docs/platform/build-and-release.md#cli-launcher,
  * docs/architecture/cli.md#install), behind `app.cli.install`.
  *
- * - macOS: a symlink `/usr/local/bin/mesh-ui` to the bundle's
- *   `Contents/Resources/bin/mesh-ui`, made through the system admin prompt
+ * - macOS: a symlink `/usr/local/bin/eero-network-app` to the bundle's
+ *   `Contents/Resources/bin/eero-network-app`, made through the system admin prompt
  *   (`osascript ... with administrator privileges`). The paths go to osascript
  *   as arguments and reach the shell only through AppleScript's
  *   `quoted form of`, never spliced into a command string.
- * - AppImage: a script `~/.local/bin/mesh-ui` that runs `$APPIMAGE --cli`
+ * - AppImage: a script `~/.local/bin/eero-network-app` that runs `$APPIMAGE --cli`
  *   with no display, like the deb and rpm launcher.
  * - deb, rpm and nsis: the installer put the launcher there; this only
  *   reports it. portable: reports its `bin` folder. dev: no launcher.
@@ -71,33 +71,33 @@ export function launcherPath(d: Pick<CliInstallDeps, "install" | "exePath" | "ho
   const home = d.home ?? os.homedir();
   switch (d.install) {
     case "mac":
-      return path.posix.join(MAC_BIN, "mesh-ui");
+      return path.posix.join(MAC_BIN, "eero-network-app");
     case "appimage":
-      return path.join(home, ".local", "bin", "mesh-ui");
+      return path.join(home, ".local", "bin", "eero-network-app");
     case "deb":
     case "rpm":
-      return "/usr/bin/mesh-ui";
+      return "/usr/bin/eero-network-app";
     case "nsis":
     case "portable":
       if (!isWin(d)) return null;
-      return path.win32.join(path.win32.dirname(d.exePath), "bin", "mesh-ui.cmd");
+      return path.win32.join(path.win32.dirname(d.exePath), "bin", "eero-network-app.cmd");
     default:
       return null;
   }
 }
 
-/** The bundle's launcher script: `<app>/Contents/MacOS/Mesh UI` to `<app>/Contents/Resources/bin/mesh-ui`. */
+/** The bundle's launcher script: `<app>/Contents/MacOS/Eero Network App` to `<app>/Contents/Resources/bin/eero-network-app`. */
 export function macBundleLauncher(exePath: string): string {
-  return path.posix.join(path.posix.dirname(path.posix.dirname(exePath)), "Resources", "bin", "mesh-ui");
+  return path.posix.join(path.posix.dirname(path.posix.dirname(exePath)), "Resources", "bin", "eero-network-app");
 }
 
 const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-/** The `~/.local/bin/mesh-ui` script for an AppImage at `appImage`. */
+/** The `~/.local/bin/eero-network-app` script for an AppImage at `appImage`. */
 export function appImageScript(appImage: string): string {
   return [
     "#!/bin/sh",
-    "# Mesh UI command line launcher, written by Settings (Install CLI).",
+    "# Eero Network App command line launcher, written by Settings (Install CLI).",
     "# It runs the AppImage headless and never lets it reach a display server.",
     "unset DISPLAY WAYLAND_DISPLAY",
     `exec ${shQuote(appImage)} --cli --ozone-platform=headless --disable-gpu "$@"`,
@@ -222,7 +222,7 @@ export function createCliInstaller(d: CliInstallDeps): NonNullable<HostActions["
     const file = launcherPath(d);
     const want = target();
     if (d.install === "appimage") {
-      if (!file || !want) throw new CommandError("bad_params", "Mesh UI is not running from its own AppImage (APPIMAGE or APPDIR does not match), so it cannot install the launcher.");
+      if (!file || !want) throw new CommandError("bad_params", "Eero Network App is not running from its own AppImage (APPIMAGE or APPDIR does not match), so it cannot install the launcher.");
       fs.mkdirp(path.dirname(file));
       fs.writeExecutable(file, appImageScript(want));
     } else if (d.install === "mac") {

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Dev launcher for the `mesh-ui` CLI: runs the built app (`pnpm build`)
+ * Dev launcher for the `eero-network-app` CLI: runs the built app (`pnpm build`)
  * through the local Electron binary in headless `--cli` mode, the same way
  * the packaged launchers do (docs/platform/build-and-release.md#cli-launcher).
  *
- *   pnpm mesh-ui --demo run app.info
+ *   pnpm eero-network-app --demo run app.info
  *   node scripts/mesh-ui-dev.mjs --demo commands
  *
  * It never uses the real config dir: unless --user-data-dir or
@@ -30,7 +30,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  */
 export function launchPlan({ main, args, env, platform, tmp }) {
   const given = args.find((a) => a.startsWith("--user-data-dir"));
-  const userDataDir = env.MESH_UI_USER_DATA_DIR || (given ? null : join(tmp, "mesh-ui-dev-cli"));
+  const userDataDir = env.MESH_UI_USER_DATA_DIR || (given ? null : join(tmp, "eero-network-app-dev-cli"));
   const extra = [];
   if (userDataDir) extra.push(`--user-data-dir=${userDataDir}`);
   const childEnv = { ...env, ...(userDataDir ? { MESH_UI_USER_DATA_DIR: userDataDir } : {}) };

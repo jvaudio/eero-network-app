@@ -571,7 +571,7 @@ export function themesFromExtension(extension: ThemeExtension, files: ReadonlyAr
       return []; // A theme with no editor background cannot become a palette.
     }
   });
-  if (parsed.length === 0) throw new Error(`${extension.name} has no themes Mesh UI can use.`);
+  if (parsed.length === 0) throw new Error(`${extension.name} has no themes Eero Network App can use.`);
   const prefix = themeIdFromName(extension.id);
   return buildThemeCollection(parsed, { id: `open-vsx:${extension.id.toLowerCase()}`, label: extension.name.slice(0, 48) }).map(
     (theme) => ({ ...theme, id: themeIdFromName(`${prefix}-${theme.id}`) }),

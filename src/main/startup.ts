@@ -6,7 +6,7 @@
  * - macOS: a login item (`app.setLoginItemSettings`); a launch at login is
  *   seen with `wasOpenedAtLogin`.
  * - Windows: the Run key entry Electron writes, with `--hidden`.
- * - Linux: `~/.config/autostart/mesh-ui.desktop` (XDG autostart; KDE, GNOME,
+ * - Linux: `~/.config/autostart/eero-network-app.desktop` (XDG autostart; KDE, GNOME,
  *   Cinnamon and XFCE all read it), `Exec` the AppImage or the installed
  *   binary, with `--hidden`.
  *
@@ -48,7 +48,7 @@ export type StartupDeps = {
 /** Where the Linux autostart entry lives: `$XDG_CONFIG_HOME/autostart`, else `~/.config/autostart`. */
 export function autostartFile(env: StartupDeps["env"], home: string): string {
   const base = env.XDG_CONFIG_HOME?.startsWith("/") ? env.XDG_CONFIG_HOME : `${home}/.config`;
-  return `${base}/autostart/mesh-ui.desktop`;
+  return `${base}/autostart/eero-network-app.desktop`;
 }
 
 /** Quotes a path for a desktop entry's Exec key. */
@@ -57,7 +57,7 @@ const quoteExec = (p: string) => `"${p.replace(/(["`$\\])/g, "\\$1")}"`;
 /** The Linux autostart entry. The AppImage starts from its own file, not the mounted copy. */
 export function autostartEntry(d: Pick<StartupDeps, "install" | "exePath" | "env">): string {
   const exe = d.install === "appimage" && d.env.APPIMAGE ? d.env.APPIMAGE : d.exePath;
-  return ["[Desktop Entry]", "Type=Application", "Name=Mesh UI", "Comment=Manage eero mesh networks", `Exec=${quoteExec(exe)} ${HIDDEN_FLAG}`, "Icon=mesh-ui", "Terminal=false", "X-GNOME-Autostart-enabled=true", ""].join("\n");
+  return ["[Desktop Entry]", "Type=Application", "Name=Eero Network App", "Comment=Manage eero mesh networks", `Exec=${quoteExec(exe)} ${HIDDEN_FLAG}`, "Icon=eero-network-app", "Terminal=false", "X-GNOME-Autostart-enabled=true", ""].join("\n");
 }
 
 /** An entry turned off in the desktop's startup settings counts as off. */
