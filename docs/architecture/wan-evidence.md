@@ -72,3 +72,35 @@ The redacted JSON report uses UTC, explicit units and one network and WAN
 probe viewpoint. It omits site, endpoint and device identifiers and free text.
 Speed results from the provider retain the eero gateway measurement viewpoint.
 The report compares results only with a plan effective at the measurement time.
+
+## Opt-in desktop observations
+
+The macOS desktop starts with probes off. **Verify LAN and enable** pairs the
+site after matching the selected eero NAT network's reported gateway MAC,
+private IPv4 gateway and LAN prefix to the desktop's unique physical-interface
+route and on-link neighbor entry. The local configuration pins that route and
+source address to an opaque viewpoint. If the OS cannot attest to the route,
+the gateway differs, or the interface or address changes, the host sends no new
+probe for that binding and records an explicit coverage gap. A new binding has
+its own viewpoint. Turning probes off keeps the previous viewpoint's retained
+history available.
+
+The existing opt-in monitoring collector attempts at most one desktop slot per
+minute. It checks the current opt-in and binding before transport and cancels
+pending work on disable, rebind, suspend or sign-out. The macOS transport binds
+to the interface and source address and uses fixed checks. It sends ICMP to the
+local gateway, connects to `1.1.1.1` and `8.8.8.8` on TCP `443`, asks `9.9.9.9`
+on TCP `53` for an A record for `example.com`, and connects on TCP `443` to a
+validated public IPv4 answer for the fixed eero API hostname. These checks carry
+no app or eero credentials. TCP times describe connection attempts from this
+desktop. When the shared resolver cannot resolve the eero hostname, cloud
+measurement remains unavailable. The timeline labels the classification as
+limited and preserves observed results for the other targets.
+
+The host leaves unsupported OS, bridge, IPv6-only, ambiguous and restricted
+route cases unbound. Provider membership remains authoritative, so a provider
+membership interruption leaves unobserved time. Manual verification requires an
+authorized macOS eero NAT test site with permission to inspect its physical
+route and ARP neighbor and contact the fixed probe destinations. Check each
+approved connection type, then change the LAN or interface and verify that the
+next slot stops and records a gap.

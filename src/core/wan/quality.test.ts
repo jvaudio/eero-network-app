@@ -88,6 +88,20 @@ describe("WAN quality classification", () => {
 describe("WAN probe sampler", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("retains earlier cloud replies if a later lookup limits classification", async () => {
+    let cloudAttempts = 0;
+    const sample = await createWanProbeSampler(config, async ({ target }) => {
+      if (target === "eero-cloud" && ++cloudAttempts > 1) {
+        return { outcome: "unavailable", limitation: "cloud-dns-unavailable" };
+      }
+      return { outcome: "reply", latencyMs: 18 };
+    })(time);
+    expect(sample?.state).toBe("insufficient-data");
+    expect(sample?.targets.find(({ target }) => target === "eero-cloud")).toMatchObject({
+      attempted: 1, received: 1, latencyMs: 18, limitation: "cloud-dns-unavailable",
+    });
+  });
+
   it("calls only configured endpoints and enforces both slot time and elapsed cadence", async () => {
     vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
     const transport = vi.fn<WanProbeTransport>().mockResolvedValue({ outcome: "reply", latencyMs: 18 });

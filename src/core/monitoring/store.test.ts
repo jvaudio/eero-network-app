@@ -41,6 +41,23 @@ describe.each(["memory", "file"])("%s monitoring store", (kind) => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it("reads the latest preferences without exposing another site's history", async () => {
+    const reader = kind === "file" ? fileMonitoringStore(root) : store;
+    expect(await reader.readPreferences!(networkId)).toEqual({});
+    await store.update(networkId, ({ observations, preferences }) => {
+      preferences.enabled = true;
+      observations.push(record("fixture-only"));
+    });
+    const preferences = await reader.readPreferences!(networkId);
+    expect(preferences).toEqual({ enabled: true });
+    preferences.enabled = false;
+    expect(await reader.readPreferences!(networkId)).toEqual({ enabled: true });
+    await store.update(networkId, (partition) => { partition.preferences.enabled = false; });
+    expect(await reader.readPreferences!(networkId)).toEqual({ enabled: false });
+    expect(await reader.readPreferences!(otherNetworkId)).toEqual({});
+    expect((await store.read(networkId)).observations.map((item) => item.id)).toEqual(["fixture-only"]);
+  });
+
   it("returns isolated copies and rolls back a thrown or invalid mutation", async () => {
     expect(await store.read(networkId)).toEqual({ observations: [], preferences: {} });
     await expect(store.read(" ")).rejects.toThrow("requires a network ID");

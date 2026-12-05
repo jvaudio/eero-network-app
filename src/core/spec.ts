@@ -9,6 +9,7 @@ import type { SiteOperations } from "./ops/operations";
 import type { Backend } from "./backend";
 import type { AppSettings, BackendKind, CliStatus, Effect, HostEvent, Id, InstallKind, Permission, Permissions, Role, StartupStatus, UpdateStatus } from "./model";
 import type { Topic } from "./poll";
+import type { DesktopWanLan } from "./wan/desktopBinding";
 import type { TimerService, TimerTarget } from "./timers/service";
 import type { WakeTransport } from "./wake";
 import type { MonitoringStore } from "./monitoring/types";
@@ -39,6 +40,10 @@ export interface SettingsStore {
  * commands that need them answer `bad_params` there (`HOST_ONLY`).
  */
 export type HostActions = {
+  wanProbe?: {
+    readLan(signal: AbortSignal): Promise<DesktopWanLan | null>;
+    changed(networkId: string): void;
+  };
   wake?: WakeTransport;
   /** Wake the app's single collector after an opt-in. */
   monitoringChanged?: () => void;

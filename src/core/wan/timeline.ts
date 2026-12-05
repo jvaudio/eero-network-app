@@ -16,6 +16,7 @@ export type WanSamplingGap = {
   origin: WanProbeOrigin;
   from: number;
   to: number;
+  reason?: "binding-unavailable";
 };
 
 export type WanTimelineInput = {
@@ -54,14 +55,16 @@ export function buildWanTimeline(input: WanTimelineInput) {
   const events = input.events.filter(
     (event) => event.networkId === networkId && inWindow(event.observedAt)
   ).sort((a, b) => a.observedAt - b.observedAt);
-  const gaps: { from: number; to: number; reason: "missing-samples" | "insufficient-data" | "lifecycle-gap" }[] = [];
+  const gaps: { from: number; to: number; reason: "missing-samples" | "insufficient-data" | "lifecycle-gap" | "binding-unavailable" | "cloud-dns-unavailable" }[] = [];
   const lifecycleGaps = (input.samplingGaps ?? [])
     .filter((gap) => gap.networkId === networkId && gap.origin === origin &&
       Number.isFinite(gap.from) && Number.isFinite(gap.to))
-    .map((gap) => ({ from: Math.max(from, gap.from), to: Math.min(to, gap.to) }))
+    .map((gap) => ({ from: Math.max(from, gap.from), to: Math.min(to, gap.to), bindingUnavailable: gap.reason === "binding-unavailable" }))
     .filter((gap) => gap.from < gap.to)
     .sort((a, b) => a.from - b.from || a.to - b.to);
-  for (const gap of lifecycleGaps) gaps.push({ ...gap, reason: "lifecycle-gap" });
+  for (const gap of lifecycleGaps) gaps.push({
+    from: gap.from, to: gap.to, reason: gap.bindingUnavailable ? "binding-unavailable" : "lifecycle-gap",
+  });
   const hasLifecycleGap = (start: number, end: number) =>
     lifecycleGaps.some((gap) => gap.from < end && gap.to > start);
   function addMissingCoverage(start: number, end: number, minimum: number) {
@@ -82,7 +85,7 @@ export function buildWanTimeline(input: WanTimelineInput) {
     if (sample.networkId !== networkId || sample.origin !== origin || !inWindow(at) ||
         lifecycleGaps.some((gap) => gap.from <= at && at < gap.to)) continue;
     const readings = sample.targets.map((target) => JSON.stringify([
-      target.target, target.targetId, target.attempted, target.received, target.latencyMs, target.jitterMs,
+      target.target, target.targetId, target.attempted, target.received, target.latencyMs, target.jitterMs, target.limitation,
     ])).sort();
     const signature = JSON.stringify([sample.state, readings]);
     const slot = slots.get(at);
@@ -111,7 +114,9 @@ export function buildWanTimeline(input: WanTimelineInput) {
     previousAt = at;
     previousState = sample.state;
     if (sample.state === "insufficient-data") {
-      gaps.push({ from: at, to: at, reason: "insufficient-data" })
+      const reason = sample.targets.some((target) => target.limitation === "cloud-dns-unavailable")
+        ? "cloud-dns-unavailable" : "insufficient-data";
+      gaps.push({ from: at, to: at, reason });
     }
     if (active && (interrupted || sample.state !== active.state)) {
       if (interrupted || sample.state === "insufficient-data") {

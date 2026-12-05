@@ -6,7 +6,7 @@ type CollectorOptions = {
   clock?: MonitoringClock;
   intervalMs?: number;
   listNetworks: () => Promise<string[]>;
-  collect: (networkId: string, collectedAt: number) => Promise<MonitoringObservation[]>;
+  collect: (networkId: string, collectedAt: number, signal: AbortSignal) => Promise<MonitoringObservation[]>;
   afterCollect?: (networkId: string) => Promise<void>;
   onError?: (error: unknown) => void;
   /** Prevent parallel app instances sharing the same storage from duplicating collection. */
@@ -37,12 +37,13 @@ function readRevisions({ preferences }: MonitoringPartition) {
   return {
     history: typeof preferences.historyRevision === "number" ? preferences.historyRevision : 0,
     enablement: typeof preferences.enablementRevision === "number" ? preferences.enablementRevision : 0,
+    wanProbe: typeof preferences.wanProbeRevision === "number" ? preferences.wanProbeRevision : 0,
   };
 }
 
 function revisionsMatch(partition: MonitoringPartition, expected: ReturnType<typeof readRevisions>) {
   const revisions = readRevisions(partition);
-  return revisions.history === expected.history && revisions.enablement === expected.enablement;
+  return revisions.history === expected.history && revisions.enablement === expected.enablement && revisions.wanProbe === expected.wanProbe;
 }
 
 function addGap(partition: MonitoringPartition, from: number, to: number, reason: MonitoringGapReason, collectedAt: number) {
@@ -78,6 +79,7 @@ export function createMonitoringCollector({
   let state: "idle" | "running" | "suspended" | "stopped" = "idle";
   let generation = 0;
   let inFlight: Promise<void> | undefined;
+  let inFlightAbort: AbortController | undefined;
   let timer: ReturnType<MonitoringClock["setTimeout"]> | undefined;
   let transition = Promise.resolve();
   let runOnActivation = false;
@@ -139,7 +141,7 @@ export function createMonitoringCollector({
     return true;
   }
 
-  async function tick(current: number) {
+  async function tick(current: number, signal: AbortSignal) {
     await transition;
     if (current !== generation) return;
     let networks: string[];
@@ -177,7 +179,7 @@ export function createMonitoringCollector({
         known.set(networkId, { revisions, at });
         let observations: MonitoringObservation[] | undefined;
         try {
-          observations = await collect(networkId, at);
+          observations = await collect(networkId, at, signal);
         } catch (error) {
           report(error);
         }
@@ -208,7 +210,10 @@ export function createMonitoringCollector({
     if (inFlight) return inFlight;
     clearTimer();
     runOnActivation = false;
-    inFlight = tick(generation).finally(() => {
+    const controller = new AbortController();
+    inFlightAbort = controller;
+    inFlight = tick(generation, controller.signal).finally(() => {
+      inFlightAbort = undefined;
       inFlight = undefined;
       schedule();
     });
@@ -227,6 +232,7 @@ export function createMonitoringCollector({
     if (state === next || state === "stopped") return transition;
     state = next;
     generation++;
+    inFlightAbort?.abort();
     clearTimer();
     const observedNetworks = [...known];
     const at = clock.now();

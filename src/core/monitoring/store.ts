@@ -2,7 +2,7 @@ import { closeSync, mkdirSync, openSync, statSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import type { MonitoringPartition, MonitoringStore } from "./types";
+import type { MonitoringData, MonitoringPartition, MonitoringStore } from "./types";
 
 const DAY_MS = 86_400_000;
 const DEFAULT_MAX_AGE_MS = 30 * DAY_MS;
@@ -49,6 +49,7 @@ type PartitionAccess = {
 
 type Storage = {
   access<T>(create: boolean, run: (partitions: PartitionAccess) => T): T;
+  readPreferences(networkId: string): MonitoringData;
   enabledNetworkIds(): string[];
   tryCollectorLease(owner: string, at: number, until: number): boolean;
   releaseCollectorLease(owner: string): void;
@@ -125,6 +126,10 @@ function createStore(
 
   return {
     read: (networkId) => access(networkId),
+    async readPreferences(networkId) {
+      if (!networkId.trim()) throw new Error("Monitoring requires a network ID");
+      return storage.readPreferences(networkId);
+    },
     update: access,
     async enabledNetworkIds() {
       return storage.enabledNetworkIds();
@@ -156,6 +161,9 @@ export function memoryMonitoringStore(options: StoreOptions = {}): EnumerableMon
         load: (networkId) => partitions.get(networkId) ?? emptyPartition(),
         save: (networkId, partition) => { partitions.set(networkId, partition); },
       });
+    },
+    readPreferences(networkId) {
+      return structuredClone(partitions.get(networkId)?.preferences ?? {});
     },
     enabledNetworkIds() {
       return Array.from(partitions)
@@ -261,6 +269,20 @@ export function fileMonitoringStore(root: string, options: StoreOptions = {}): E
           `).run(networkId, JSON.stringify(partition.observations), JSON.stringify(partition.preferences));
         },
       }));
+    },
+    readPreferences(networkId) {
+      const db = connect(false);
+      if (!db) return {};
+      try {
+        db.exec("PRAGMA busy_timeout = 100");
+        if (db.prepare("PRAGMA user_version").get()?.user_version !== VERSION) {
+          throw new Error("Invalid or unsupported monitoring storage");
+        }
+        const row = db.prepare("SELECT preferences FROM monitoring_partitions WHERE network_id = ?").get(networkId);
+        return row ? data.parse(JSON.parse(z.string().parse(row.preferences))) : {};
+      } finally {
+        db.close();
+      }
     },
     enabledNetworkIds() {
       const db = connect(false);

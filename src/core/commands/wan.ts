@@ -5,6 +5,7 @@ import { POLL } from "../poll";
 import { type CommandContext, defineCommand } from "../spec";
 import { configHistory, configTimelineEvents, retainedConfigSnapshots } from "../wan/configHistory";
 import { demoWanHistory } from "../wan/demo";
+import { usesDesktopWanCadence } from "../wan/desktopBinding";
 import { readWanMonitoringHistory } from "../wan/monitoring";
 import { WAN_PROBE_LIMITS, type WanQualityState } from "../wan/quality";
 import { buildWanEvidenceReport } from "../wan/report";
@@ -50,7 +51,8 @@ async function readWanHistory(ctx: CommandContext, range: WanRange): Promise<{
   const configurationEvents = configTimelineEvents(ctx.net, configuration);
   const input: WanReportInput = readWanMonitoringHistory(partition, {
     ...window,
-    maxSampleGapMs: kind === "host" ? window.maxSampleGapMs : MONITORING_INTERVAL_MS * 1.5,
+    maxSampleGapMs: kind === "host" && !usesDesktopWanCadence(partition.preferences)
+      ? window.maxSampleGapMs : MONITORING_INTERVAL_MS * 1.5,
   }, kind);
   input.events = [...input.events, ...configurationEvents];
   const { planMbps, planEffectiveFrom } = await ctx.settings.get();

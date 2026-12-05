@@ -9,12 +9,15 @@ import { permissionFor } from "../core/spec";
 import { createWanConfigCollector } from "../core/wan/configHistory";
 import { createFixtureWanCollector } from "../core/wan/demo";
 import type { NotifyHost } from "./notify";
+import { createHostWanCollector } from "./wanCollector";
+import type { DesktopWanTransport } from "./wanTransport";
 
-export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefined) {
+export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefined, desktopTransport?: DesktopWanTransport) {
   const store = engine.monitoring;
   const fixture = engine.backend.kind === "demo" || engine.backend.fake === true;
   const source = createMonitoringSource({ engine, store, probe: fixture ? demoMonitoringProbe : undefined });
   const captureWan = fixture ? createFixtureWanCollector(engine.backend.kind === "demo" ? "demo" : "fake") : undefined;
+  const hostWan = !fixture && desktopTransport ? createHostWanCollector(desktopTransport) : undefined;
   const captureConfig = createWanConfigCollector(engine, engine.backend.kind === "demo" ? "demo" : fixture ? "fake" : "eero-cloud");
   let active = true;
   const scheduler = createSpeedScheduler({
@@ -29,10 +32,14 @@ export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefine
     store,
     ...source,
     listNetworks: () => engine.operations?.collectionSites() ?? source.listNetworks(),
-    async collect(networkId, at) {
+    async collect(networkId, at, signal) {
       const observations = await source.collect(networkId, at);
-      const wan = await captureWan?.(networkId, at);
+      if (signal.aborted) return observations;
+      const readPreferences = async () => store.readPreferences ? store.readPreferences(networkId) : (await store.read(networkId)).preferences;
+      if (hostWan && (await readPreferences().catch(() => null))?.enabled !== true) return observations;
+      const wan = captureWan ? await captureWan(networkId, at) : await hostWan?.collect(networkId, at, readPreferences, signal).catch(() => null);
       if (wan) observations.push(wan);
+      if (signal.aborted) return observations;
       const config = await captureConfig(networkId, at);
       if (config) observations.push(config);
       return observations;
@@ -76,6 +83,10 @@ export function startAppMonitoring(engine: Engine, notify: NotifyHost | undefine
       reconcile();
     },
     wake() {
+      if (active) void collector.runOnce();
+    },
+    probeChanged(networkId: string) {
+      hostWan?.cancel(networkId);
       if (active) void collector.runOnce();
     },
     async stop() {

@@ -80,7 +80,7 @@ describe("monitoring collector", () => {
     await collector.runOnce();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(collect.mock.calls).toEqual([["one", 0], ["one", 100]]);
+    expect(collect.mock.calls.map(([networkId, at]) => [networkId, at])).toEqual([["one", 0], ["one", 100]]);
     expect(await store.read("two")).toEqual({ observations: [], preferences: {} });
     await collector.stop();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -104,12 +104,12 @@ describe("monitoring collector", () => {
     expect(collector.runOnce()).toBe(tick);
     await entered.promise;
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(collect.mock.calls).toEqual([["one", 0]]);
+    expect(collect.mock.calls.map(([networkId, at]) => [networkId, at])).toEqual([["one", 0]]);
     release.resolve([observation("one", 0)]);
     await tick;
-    expect(collect.mock.calls).toEqual([["one", 0], ["two", 1_000]]);
+    expect(collect.mock.calls.map(([networkId, at]) => [networkId, at])).toEqual([["one", 0], ["two", 1_000]]);
     await vi.advanceTimersByTimeAsync(100);
-    expect(collect.mock.calls.slice(2)).toEqual([["one", 1_100], ["two", 1_100]]);
+    expect(collect.mock.calls.slice(2).map(([networkId, at]) => [networkId, at])).toEqual([["one", 1_100], ["two", 1_100]]);
     expect(await gaps(store)).toEqual([{ from: 0, to: 1_100, reason: "collector-delay" }]);
     expect(await gaps(store, "two")).toEqual([]);
     await collector.stop();

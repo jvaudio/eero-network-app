@@ -1,6 +1,7 @@
 export const WAN_PROBE_ORIGINS = ["synthetic", "desktop-local"] as const;
 export type WanProbeOrigin = typeof WAN_PROBE_ORIGINS[number];
 export type WanProbeTarget = "gateway" | "external" | "dns" | "eero-cloud";
+export type WanTargetLimitation = "cloud-dns-unavailable";
 export const WAN_QUALITY_STATES = [
   "healthy", "degraded", "wan-unreachable", "gateway-only", "dns-only", "cloud-only", "target-only", "mixed", "insufficient-data",
 ] as const;
@@ -13,6 +14,7 @@ export interface WanTargetObservation {
   received: number;
   latencyMs: number | null;
   jitterMs: number | null;
+  limitation?: WanTargetLimitation;
 }
 
 export interface WanObservation {
@@ -44,6 +46,7 @@ function validDuration(value: number | null): boolean {
 }
 
 function targetState(observation: WanTargetObservation): TargetState {
+  if (observation.limitation) return "unknown";
   const { attempted, received, latencyMs, jitterMs } = observation;
   if (
     !Number.isSafeInteger(attempted) || attempted <= 0 ||
@@ -120,7 +123,7 @@ export interface WanProbeConfig {
 export type WanProbeResult =
   | { outcome: "reply"; latencyMs: number }
   | { outcome: "no-reply" }
-  | { outcome: "unavailable" };
+  | { outcome: "unavailable"; limitation?: WanTargetLimitation };
 
 /** Performs one attempt at this endpoint and stops when its signal aborts. */
 export type WanProbeTransport = (
@@ -162,9 +165,14 @@ async function observeTarget(
   let attempted = 0;
   let meanLatency = 0;
   let meanJitter = 0;
+  let limitation: WanTargetLimitation | undefined;
   const latencies: number[] = [];
   for (let index = 0; index < WAN_PROBE_LIMITS.attempts; index++) {
     const result = await probeAttempt(endpoint, transport, signal);
+    if (endpoint.target === "eero-cloud" && result.outcome === "unavailable" && result.limitation) {
+      limitation = result.limitation;
+      break;
+    }
     if (result.outcome === "unavailable" ||
         (result.outcome === "reply" && (!Number.isFinite(result.latencyMs) || result.latencyMs < 0))) {
       // A partial series cannot distinguish missing observations from loss.
@@ -185,6 +193,7 @@ async function observeTarget(
     received: latencies.length,
     latencyMs: latencies.length ? meanLatency : null,
     jitterMs: latencies.length > 1 ? meanJitter : null,
+    ...(limitation ? { limitation } : {}),
   };
 }
 
