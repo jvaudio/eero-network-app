@@ -26,9 +26,13 @@ import {
   type SettingsStore,
   type Surface,
 } from "./spec";
+import { timerAdapter, timerOverride, timerOwner } from "./commands/timer";
+import type { TimerService } from "./timers/service";
+import { withBoundEeroSession } from "./eero/client";
 import { withCommand } from "./eero/inspect";
 import { demoOperationsSource } from "./ops/demo";
-import { SiteOperations, type SiteInventoryReader } from "./ops/operations";
+import { SiteOperations, type OperationsOptions, type SiteInventoryReader } from "./ops/operations";
+import { siteWanEvidence } from "./ops/monitoring";
 import { providerOperationsSource, type SiteProviderSidecar } from "./ops/provider";
 import { fileMonitoringStore, memoryMonitoringStore } from "./monitoring/store";
 import type { MonitoringStore } from "./monitoring/types";
@@ -36,6 +40,7 @@ import type { MonitoringStore } from "./monitoring/types";
 export type EngineOptions = {
   backend: Backend;
   operations?: SiteOperations;
+  operationsOptions?: Omit<OperationsOptions, "source" | "now" | "evaluateOnRead" | "readInventory">;
   siteProviderSidecar?: SiteProviderSidecar;
   siteProviderInventory?: SiteInventoryReader;
   /** Defaults to every spec in src/core/commands. */
@@ -43,6 +48,8 @@ export type EngineOptions = {
   /** Defaults to an in-memory store. */
   settings?: SettingsStore;
   surface?: Surface;
+  /** The desktop host owns the persistent timer store and background lifecycle. */
+  timers?: TimerService;
   host?: Partial<HostInfo>;
   /** Epoch ms; injectable for tests. */
   clock?: () => number;
@@ -76,12 +83,14 @@ export type ExecuteOptions = {
 export interface Engine {
   readonly backend: Backend;
   readonly monitoring: MonitoringStore;
+  readonly operations?: SiteOperations;
   execute<R = unknown>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>>;
   /** The registry as JSON, for window.mesh.commands(), `mesh-ui commands` and MCP. */
   commands(): CommandInfo[];
   /** Host events (session.changed, network.selected). Returns an unsubscribe. */
   onEvent(listener: (event: HostEvent) => void): () => void;
   selectedNetworkId(): Id | null;
+  processTimers?(): Promise<void>;
   /** What this engine's surface may run now: the saved level and Reveal secrets for cli and mcp, everything for the window and unlimited runs. */
   access(): Promise<Grant>;
 }
@@ -268,18 +277,25 @@ export function matchRef(ref: string, candidates: RefCandidate[], kind = "item")
 export function createEngine(opts: EngineOptions): Engine {
   const { backend } = opts;
   const now = opts.clock ?? Date.now;
-  const source = backend.kind === "demo"
-    ? demoOperationsSource(backend, now, opts.siteProviderSidecar, !!opts.siteProviderInventory)
-    : backend.siteOperations && providerOperationsSource(backend.siteOperations, opts.siteProviderSidecar);
-  const operations = opts.operations ?? (source && new SiteOperations({
-    source, now, readInventory: opts.siteProviderInventory, evaluateOnRead: backend.kind === "demo",
-  }));
   const settings = opts.settings ?? memorySettings();
   const surface = opts.surface ?? "ui";
   const host: HostInfo = { version: "0.0.0", electron: null, configDir: null, keychainName: null, install: "dev", ...opts.host };
   const monitoring = opts.monitoring ?? (host.configDir && backend.kind === "eero"
     ? fileMonitoringStore(join(host.configDir, backend.fake ? "monitoring-fake" : "monitoring"), { now })
     : memoryMonitoringStore({ now }));
+  const source = backend.kind === "demo"
+    ? demoOperationsSource(backend, now, opts.siteProviderSidecar)
+    : backend.siteOperations && providerOperationsSource(
+      backend.siteOperations,
+      opts.siteProviderSidecar,
+      async siteId => siteWanEvidence(monitoring, backend.fake ? "fake" : "host", siteId, now()).then(evidence => evidence.incidents),
+    );
+  const operations = opts.operations ?? (source && new SiteOperations({
+    source, now, evaluateOnRead: backend.kind === "demo",
+    readInventory: opts.siteProviderInventory,
+    collectionEnabled: async siteId => (await monitoring.read(siteId)).preferences.enabled === true,
+    ...opts.operationsOptions,
+  }));
   const registry = createRegistry(opts.commands, { backend: backend.kind });
   const cache = createCache(now);
   // Demo and fake runs change nothing real, and may run with the real config dir, so only live ones are audited.
@@ -297,6 +313,35 @@ export function createEngine(opts: EngineOptions): Engine {
   };
   const listeners = new Set<(e: HostEvent) => void>();
   const writeQueues = new Map<string, Promise<unknown>>();
+  const timers = surface === "ui" ? opts.timers : undefined;
+  function writeInOrder<T>(networkId: Id | null, work: () => Promise<T>): Promise<T> {
+    // This desktop shares one session across sites. Account changes and background
+    // writes must be serialized together so the session cannot swap mid-mutation.
+    const key = timers ? "_" : (networkId ?? "_");
+    const previous = writeQueues.get(key) ?? Promise.resolve();
+    const result = previous.then(work);
+    writeQueues.set(key, result.catch(() => undefined));
+    return result;
+  }
+  let timerRun: Promise<void> | undefined;
+  function processTimers(): Promise<void> {
+    if (!timers) return Promise.resolve();
+    return timerRun ??= writeInOrder(null, () => withBoundEeroSession(async () => {
+      if (!await timers.hasPending() || !(await backend.auth.status()).signedIn) return;
+      const owner = await timerOwner(backend);
+      const scopes = await timers.pendingScopes(owner);
+      if (!scopes.length) return;
+      const networks = new Set((await backend.network.list()).map((network) => network.id));
+      for (const scope of scopes) {
+        if (!networks.has(scope.networkId)) continue;
+        const context = makeContext(scope.networkId);
+        await timers.process(scope, timerAdapter(context, owner));
+      }
+    })).catch(() => {
+      // The next tick will check reachability again. An unreadable or invalid
+      // store remains intact and never causes a background mutation.
+    }).finally(() => { timerRun = undefined; });
+  }
   let selected: Id | null | undefined; // undefined until read from settings
 
   const emit = (event: HostEvent) => {
@@ -361,27 +406,32 @@ export function createEngine(opts: EngineOptions): Engine {
     return net;
   }
 
-  const makeContext = (networkId: Id | null): CommandContext => ({
-    operations,
-    backend,
-    surface,
-    host,
-    settings,
-    monitoring,
-    networkId,
-    get net() {
-      return need(networkId);
-    },
-    get selectedNetworkId() {
-      return selected ?? null;
-    },
-    selectNetwork: (id) => setSelected(id, true),
-    resolve: async (kind, ref) => matchRef(ref, await refSources[kind](networkId), kind),
-    match: matchRef,
-    now,
-    invalidate: (topics, atMs) => cache.invalidate(topics, atMs ?? now()),
-    emit,
-  });
+  const makeContext = (networkId: Id | null): CommandContext => {
+    const context: CommandContext = {
+      operations,
+      backend,
+      surface,
+      host,
+      settings,
+      monitoring,
+      timers,
+      networkId,
+      get net() {
+        return need(networkId);
+      },
+      get selectedNetworkId() {
+        return selected ?? null;
+      },
+      selectNetwork: (id) => setSelected(id, true),
+      resolve: async (kind, ref) => matchRef(ref, await refSources[kind](networkId), kind),
+      match: matchRef,
+      now,
+      invalidate: (topics, atMs) => cache.invalidate(topics, atMs ?? now()),
+      emit,
+    };
+    if (timers) context.overrideTimer = (target, change) => timerOverride(context, target, change);
+    return context;
+  };
 
   const runCommand = async (cmd: RegisteredCommand, params: Record<string, unknown>, options?: ExecuteOptions): Promise<unknown> => {
     const { spec, scope } = cmd;
@@ -422,13 +472,7 @@ export function createEngine(opts: EngineOptions): Engine {
       return cache.get(key, spec.topic, networkId, ttl, () => spec.run(ctx, rest), options);
     }
 
-    const queueKey = networkId ?? "_";
-    const previous = writeQueues.get(queueKey) ?? Promise.resolve();
-    const result = previous.then(() => spec.run(ctx, rest));
-    writeQueues.set(
-      queueKey,
-      result.catch(() => undefined),
-    );
+    const result = writeInOrder(networkId, () => spec.run(ctx, rest));
     try {
       return await result;
     } finally {
@@ -445,12 +489,14 @@ export function createEngine(opts: EngineOptions): Engine {
   return {
     backend,
     monitoring,
+    operations,
     commands: () => registry.describe(),
     onEvent(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     selectedNetworkId: () => selected ?? null,
+    ...(timers ? { processTimers } : {}),
     access: accessGrant,
     async execute<R>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>> {
       const outcome = await executeOnce<R>(id, params, options);

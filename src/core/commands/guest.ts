@@ -12,7 +12,7 @@ import { z } from "zod";
 import { CommandError } from "../errors";
 import type * as M from "../model";
 import { POLL } from "../poll";
-import { type AnyCommand, type CommandContext, defineCommand } from "../spec";
+import { overrideTimer, type AnyCommand, type CommandContext, defineCommand } from "../spec";
 
 /** Escapes one `WIFI:` field: `\`, `;`, `,`, `:` and `"` take a backslash (the ZXing format every phone camera reads). */
 export function wifiEscape(s: string): string {
@@ -124,7 +124,7 @@ export const commands: AnyCommand[] = [
     effect: "write",
     gate: { area: "settings", bridgeOff: true },
     invalidates: ["guest", "devices"],
-    run: (ctx): Promise<M.GuestNetwork> => ctx.backend.guest.setEnabled(ctx.net, true),
+    run: (ctx): Promise<M.GuestNetwork> => overrideTimer(ctx, { kind: "guest" }, () => ctx.backend.guest.setEnabled(ctx.net, true)),
   }),
 
   defineCommand({
@@ -137,7 +137,7 @@ export const commands: AnyCommand[] = [
     gate: { area: "settings", bridgeOff: true },
     invalidates: ["guest", "devices"],
     confirmMessage: (ctx) => guestsDropped(ctx, "Guests cannot join until it is turned back on."),
-    run: (ctx): Promise<M.GuestNetwork> => ctx.backend.guest.setEnabled(ctx.net, false),
+    run: (ctx): Promise<M.GuestNetwork> => overrideTimer(ctx, { kind: "guest" }, () => ctx.backend.guest.setEnabled(ctx.net, false)),
   }),
 
   defineCommand({

@@ -69,7 +69,7 @@ export function auditEntry(e: {
     ok: e.outcome.ok,
     ...(e.outcome.ok ? {} : { code: e.outcome.error.code }),
     // Site operations can include private rule IDs, site IDs and delivery destinations.
-    params: e.id.startsWith("ops.") ? {} : redactParams(e.params ?? {}),
+    params: (e.id.startsWith("ops.") || e.id.startsWith("recovery.")) ? {} : redactParams(e.params ?? {}),
   };
 }
 

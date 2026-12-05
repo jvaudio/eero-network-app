@@ -111,6 +111,15 @@ and next device in the Devices table's order. Sidebar item Devices stays active.
      Left out for guests and in bridge mode; dimmed while the device is
      blocked ("Unblock Kitchen Echo to change its profile").
 
+## Roaming history
+
+Device details can show access-point and band changes from retained association
+snapshots for devices watched in local monitoring. Each inferred change shows
+the comparison window, the prior and new associations, and any signal or
+negotiated RX and TX rates recorded at either endpoint. Offline, reconnect
+and collection gap entries describe the recorded evidence. The exact time and
+cause of a transition are unknown between snapshots.
+
 ## Data
 
 | Element | Command | Refresh |
@@ -224,3 +233,6 @@ capability and permission checks of the write stories.
 - MANUAL: pause and resume one device | device detail, Pause device…, wait,
   Resume device | the device loses and regains internet within seconds and
   the eero app agrees | risk: brief outage for that device.
+
+
+A **Pause for** duration authorizes the desktop to resume the device at expiry. The timer shows when it is due and can cancel auto-resume. Use the existing Resume button to resume immediately. An eligible offline wired device offers **Wake device** from persistent details. A sent request and a device reporting online are separate states.

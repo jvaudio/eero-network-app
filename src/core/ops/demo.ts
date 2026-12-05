@@ -5,19 +5,16 @@ import type { OperationsSource } from "./operations";
 import { readProviderSidecar, type SiteProviderSidecar } from "./provider";
 import type { SiteHealthReading } from "./sites";
 
-export function demoOperationsSource(backend: Backend, now: () => number, sidecar?: SiteProviderSidecar, withInventory = false): OperationsSource {
+export function demoOperationsSource(backend: Backend, now: () => number, sidecar?: SiteProviderSidecar): OperationsSource {
   return {
     async membership() {
       if (!(await backend.auth.status()).signedIn) return [];
-      const [sites, account] = await Promise.all([
-        backend.network.list(),
-        sidecar || withInventory ? backend.account.get() : null,
-      ]);
+      const [account, sites] = await Promise.all([backend.account.get(), backend.network.list()]);
       return sites.map(site => ({
+        accountId: account.id,
         id: site.id,
         name: site.nickname || site.name || "Unnamed site",
         manageAlerts: site.role === "owner",
-        accountId: account?.id,
       }));
     },
     async read({ accountId, id: siteId }, signal) {

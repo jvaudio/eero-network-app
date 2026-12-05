@@ -344,6 +344,18 @@ ENABLE_POE | DISABLE_POE | RESTART_POWER`. Node-wide
 | `device.block` | Block device | `{ devices: Ref \| Ref[] }` | d | `POST {net}/blacklist` form `mac` (with colons) | Kicks it off every eero until unblocked. Returns `DeviceBulkResult`. Disruptive: needs `confirm`; the message names the devices and the network. |
 | `device.unblock` | Unblock device | `{ devices: Ref \| Ref[] }` | w | `DELETE {net}/blacklist/{mac}` (compact MAC, no body) | Returns `DeviceBulkResult`. |
 
+### Floor-plan surveys and device roaming (`commands/survey.ts`)
+
+| ID | Scope | Inputs | Result |
+| --- | --- | --- | --- |
+| `survey.plan.inspect` | App | Base64 PNG bytes | Image dimensions, MIME type, and SHA-256 after a bounded header check. The desktop renderer verifies successful decoding before showing the image. |
+| `survey.capture.import` | App | V1 phone JSON and the survey's configured points | Complete validated capture or an error. |
+| `survey.run.validate` | App | Annotated run with a plan digest, placements, points, and readings | Complete validated survey run. |
+| `survey.compare` | App | Before and after runs | Comparison or a reason the runs cannot be compared, plus a portable report for comparable runs. |
+| `device.roaming.history` | Network | Device ID | Inferred changes bounded by observation times, observed connectivity states, and gaps in retained association history. Demo mode includes a seeded history for Alex's MacBook Pro on Maple Street. |
+
+These queries apply no provider writes. Survey input and image bytes stay in the app's local processes. Roaming reads the selected network's local monitoring partition and does not perform an additional device inventory read.
+
 ### profile (`commands/profile.ts`)
 
 | id | label | params | effect | eero endpoint(s) | notes |
@@ -668,3 +680,54 @@ demo backend and covers:
 Commands with eero quirks (refresh, `/2.3/` writes, form bodies, 429) also
 have client tests against the fake eero server; see
 [backends.md](backends.md#fake-eero-server).
+
+
+### Desktop timers, Wake-on-LAN and recovery
+
+Network-scoped commands still take the standard `networkId` parameter. New
+desktop-owned actions use the engine's explicit confirmation parameter even
+when invoked by the window. Shells can inspect their schemas and keep all
+existing commands. A desktop background service owns timer mutations. Wake
+and restore apply require the desktop. Recovery export and preview are queries.
+
+| ID | Parameters | Effect | Result |
+| --- | --- | --- | --- |
+| `timer.list` | `target?`, `activeOnly?` | q | Local timer ID, target, expiry in epoch milliseconds, phase, and verification. |
+| `device.pause_for` | `device`, `minutes`, `confirm` | disruptive | Timer state. |
+| `profile.pause_for` | `profile`, `minutes`, `confirm` | disruptive | Timer state. |
+| `guest.shutoff.schedule` | `minutes`, `confirm` | confirmed write | Timer state. |
+| `timer.cancel` | `target`, `timer` | write | Cancels automatic action for that timer ID. The present device/profile or guest state stays in effect. |
+| `device.wake.status` | `device` | q | Availability and reason, where a local route can be assessed. |
+| `device.wake` | `device`, `confirm` | confirmed write | Selected network and device IDs, with `status: "sent"` and `onlineConfirmed: false`. |
+| `recovery.snapshot.export` | `includeHistory?` | q | Password-free versioned snapshot. |
+| `recovery.restore.preview` | `snapshot` | q | Per-setting status, prerequisites and destination-bound preview token. |
+| `recovery.restore.apply` | `snapshot`, `selected`, `previewToken`, `confirm` | confirmed write | Per-setting result with read-back status and reason. |
+
+A timer target is `{ kind: "guest" }` or `{ kind: "device" | "profile", id }`.
+Durations range from 1 minute to 7 days. A start takes ownership only when
+fresh state is eligible; an existing manual pause requires its own explicit
+resume. Choosing **Cancel auto-resume** leaves the pause in place. Choosing
+**Keep Wi-Fi on** cancels the guest shutoff. Open the app or use tray mode for
+expiry on time. After sleep, quit, or loss of eero connectivity, reconciliation
+runs on recovery with the same authenticated account and network. Once a
+different state is observed, the timer stops recognizing its prior state as its
+own. eero provides no revision for these booleans, so a same-state external
+write or a change reversed between observations cannot be identified.
+
+Wake accepts the inventory ID of an offline wired main-network device with a
+unique permanent address. The desktop checks the selected site's gateway
+subnet, its local adapter's address and inventory identity, and the exact
+on-link broadcast route. Windows, bridge mode, and missing/ambiguous route
+evidence fail closed. The inventory reports the later online state separately.
+The `wake_ready` demo scenario exercises the UI with a synthetic sender.
+
+Recovery imports only version 1 JSON. A snapshot can include reservations,
+IPv4 forwards, named profiles and their schedules. Device memberships,
+blocked-device addresses and optional recent activity timestamps are
+reference-only. Capable demo networks can also export and restore selected
+entries in a profile’s allow or block list. Provider writes require a verified
+write capability. If that evidence is unavailable, no domain lists are changed.
+Apply adds only selected rows against a current preview, leaves existing
+settings and conflicts in place, and stops when a write cannot be verified.
+Refresh the preview before resuming an interrupted run. Live restore writes
+remain unavailable pending shared capability and provider acceptance.

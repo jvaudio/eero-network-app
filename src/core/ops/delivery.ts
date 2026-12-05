@@ -36,7 +36,7 @@ export type DeliveryTransport = (
 ) => Promise<'delivered' | 'retryable' | 'rejected'>
 
 export interface DeliveryOptions {
-  getPolicy: (siteId: string) => DeliveryPolicy | undefined
+  getPolicy: (siteId: string) => DeliveryPolicy | undefined | Promise<DeliveryPolicy | undefined>
   signal?: AbortSignal
   allowLoopbackFixtures?: boolean
   transport?: DeliveryTransport
@@ -168,7 +168,8 @@ export async function deliverAlert(
   let originalTarget: DeliveryDestination | undefined
   while (attempts < maxAttempts) {
     if (options.signal?.aborted) return { status: 'denied', attempts }
-    const policy = options.getPolicy(event.siteId)
+    const policy = await options.getPolicy(event.siteId)
+    if (options.signal?.aborted) return { status: 'denied', attempts }
     if (!policy || policy.enabled !== true) return { status: 'disabled', attempts }
     if (policy.authorized !== true) return { status: 'denied', attempts }
 

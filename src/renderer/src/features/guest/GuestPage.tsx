@@ -53,7 +53,7 @@ export function GuestPage(_: PageProps) {
       ) : off ? (
         <div className="flex flex-col gap-14">
           <OffWatermark />
-          <GuestSettings guest={g} networkName={network.data?.name ?? null} onSaved={bumpShare} />
+          <GuestSettings guest={g} networkId={network.data?.id} networkName={network.data?.name ?? null} onSaved={bumpShare} />
         </div>
       ) : (
         <div className="flex flex-col gap-14">
@@ -61,7 +61,7 @@ export function GuestPage(_: PageProps) {
             <GuestUsage timezone={timezone} />
             <Isolation guest={g} networkName={network.data?.name ?? null} />
           </div>
-          <GuestSettings guest={g} networkName={network.data?.name ?? null} onSaved={bumpShare} />
+          <GuestSettings guest={g} networkId={network.data?.id} networkName={network.data?.name ?? null} onSaved={bumpShare} />
           <GuestDevices timezone={timezone} />
         </div>
       )}

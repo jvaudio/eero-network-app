@@ -16,14 +16,16 @@ import type { PageProps } from "~/app/routes";
 import { useQuery } from "~/app/useCommand";
 import { performWrite } from "~/app/useWrite";
 import { Button } from "~/components/ui/button";
-import { Card, Empty } from "~/components/ui/card";
+import { Card, Empty, Section } from "~/components/ui/card";
 import { SectionError } from "~/components/ui/page";
 import { TopBarTitleSwitcher } from "~/features/shell/TitleSwitcher";
 import { deviceItems } from "~/features/palette/search";
 import { blockRequest } from "~/features/devices/BulkBar";
 import { devicesOrder } from "~/features/devices/DeviceTable";
 import { readSort } from "~/features/devices/deviceSort";
+import { RoamingHistory } from "~/features/rf/RoamingHistory";
 import { SORT_DEFAULT_ORDER } from "../../../../core/commands/device";
+import type { DeviceRoamingResult } from "../../../../core/commands/survey";
 import type { Device, DeviceList, Eero, Network, ProfileList } from "../../../../core/model";
 
 import { DeviceHero } from "./DeviceHero";
@@ -140,10 +142,26 @@ export function DevicePage({ params }: PageProps) {
               </div>
             </div>
             <DeviceInfo view={view} />
+            {d && n && <DeviceRoaming deviceId={d.id} networkId={n.id} eeros={eeros.data} />}
             <DeviceSettings view={view} />
           </div>
         </>
       )}
     </>
+  );
+}
+
+function DeviceRoaming({ deviceId, networkId, eeros }: { deviceId: string; networkId: string; eeros?: Eero[] }) {
+  const history = useQuery<DeviceRoamingResult>("device.roaming.history", { device: deviceId, networkId }, { poll: true });
+  if (history.data?.status === "available") {
+    const names = Object.fromEntries((eeros ?? []).map((eero) => [eero.id, eero.location]));
+    return <RoamingHistory events={history.data.events} apNames={names} />;
+  }
+  return (
+    <Section title="Roaming history">
+      <Card>
+        <Empty>{history.error?.message ?? (history.data?.status === "no-observations" ? "No association observations yet. Watch this device in local monitoring to collect history." : "Loading observations…")}</Empty>
+      </Card>
+    </Section>
   );
 }
