@@ -30,6 +30,8 @@ import { timerAdapter, timerOverride, timerOwner } from "./commands/timer";
 import type { TimerService } from "./timers/service";
 import { withBoundEeroSession } from "./eero/client";
 import { withCommand } from "./eero/inspect";
+import { fileMonitoringStore, memoryMonitoringStore } from "./monitoring/store";
+import type { MonitoringStore } from "./monitoring/types";
 
 export type EngineOptions = {
   backend: Backend;
@@ -55,6 +57,7 @@ export type EngineOptions = {
    * real, so they are not limited.
    */
   enforceAccess?: boolean;
+  monitoring?: MonitoringStore;
 };
 
 /** How one `execute` call runs, beside its params. */
@@ -65,10 +68,13 @@ export type ExecuteOptions = {
    * readers share it. Ignored for writes.
    */
   fresh?: boolean;
+  /** In-process query observer. Cache hits retain the original fetch time. */
+  onObserved?: (fetchedAt: number) => void;
 };
 
 export interface Engine {
   readonly backend: Backend;
+  readonly monitoring: MonitoringStore;
   execute<R = unknown>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>>;
   /** The registry as JSON, for window.mesh.commands(), `mesh-ui commands` and MCP. */
   commands(): CommandInfo[];
@@ -166,7 +172,7 @@ export function fileSettings(path: string, initial: Partial<AppSettings> = {}): 
 // ---------------------------------------------------------------------------
 // Query cache
 
-type CacheEntry = { promise: Promise<unknown>; topic: Topic; net: Id | null; expires: number };
+type CacheEntry = { promise: Promise<unknown>; topic: Topic; net: Id | null; expires: number; fetchedAt: number };
 
 function createCache(now: () => number, keepNetworks = CACHE_NETWORKS) {
   const entries = new Map<string, CacheEntry>();
@@ -188,12 +194,16 @@ function createCache(now: () => number, keepNetworks = CACHE_NETWORKS) {
 
   return {
     /** The cached answer while it is fresh, else `load()`. `fresh` always loads and replaces the entry. */
-    get<T>(key: string, topic: Topic, net: Id | null, ttlSec: number, load: () => Promise<T>, fresh = false): Promise<T> {
+    get<T>(key: string, topic: Topic, net: Id | null, ttlSec: number, load: () => Promise<T>, options?: ExecuteOptions): Promise<T> {
       touch(net);
       const hit = entries.get(key);
-      if (hit && !fresh && now() < hit.expires) return hit.promise as Promise<T>;
+      if (hit && !options?.fresh && now() < hit.expires) {
+        options?.onObserved?.(hit.fetchedAt);
+        return hit.promise as Promise<T>;
+      }
       const fetchedAt = now();
-      const entry: CacheEntry = { promise: load(), topic, net, expires: Number.POSITIVE_INFINITY };
+      options?.onObserved?.(fetchedAt);
+      const entry: CacheEntry = { promise: load(), topic, net, expires: Number.POSITIVE_INFINITY, fetchedAt };
       entries.set(key, entry);
       entry.promise.then(
         () => {
@@ -261,6 +271,9 @@ export function createEngine(opts: EngineOptions): Engine {
   const settings = opts.settings ?? memorySettings();
   const surface = opts.surface ?? "ui";
   const host: HostInfo = { version: "0.0.0", electron: null, configDir: null, keychainName: null, install: "dev", ...opts.host };
+  const monitoring = opts.monitoring ?? (host.configDir && backend.kind === "eero"
+    ? fileMonitoringStore(join(host.configDir, backend.fake ? "monitoring-fake" : "monitoring"), { now })
+    : memoryMonitoringStore({ now }));
   const registry = createRegistry(opts.commands, { backend: backend.kind });
   const cache = createCache(now);
   // Demo and fake runs change nothing real, and may run with the real config dir, so only live ones are audited.
@@ -376,6 +389,7 @@ export function createEngine(opts: EngineOptions): Engine {
       surface,
       host,
       settings,
+      monitoring,
       timers,
       networkId,
       get net() {
@@ -395,7 +409,7 @@ export function createEngine(opts: EngineOptions): Engine {
     return context;
   };
 
-  const runCommand = async (cmd: RegisteredCommand, params: Record<string, unknown>, fresh: boolean): Promise<unknown> => {
+  const runCommand = async (cmd: RegisteredCommand, params: Record<string, unknown>, options?: ExecuteOptions): Promise<unknown> => {
     const { spec, scope } = cmd;
     const { networkId: netRef, confirm, ...rest } = params as { networkId?: string; confirm?: boolean };
 
@@ -423,9 +437,12 @@ export function createEngine(opts: EngineOptions): Engine {
 
     if (spec.effect === "query") {
       const ttl = typeof spec.ttl === "function" ? spec.ttl(rest) : (spec.ttl ?? (spec.topic ? TTL[spec.topic] : 0));
-      if (!spec.topic || spec.sensitive || ttl <= 0) return spec.run(ctx, rest);
+      if (!spec.topic || spec.sensitive || ttl <= 0) {
+        options?.onObserved?.(now());
+        return spec.run(ctx, rest);
+      }
       const key = `${spec.topic}|${networkId}|${spec.id}|${stableJson(rest)}`;
-      return cache.get(key, spec.topic, networkId, ttl, () => spec.run(ctx, rest), fresh);
+      return cache.get(key, spec.topic, networkId, ttl, () => spec.run(ctx, rest), options);
     }
 
     const result = writeInOrder(networkId, () => spec.run(ctx, rest));
@@ -444,6 +461,7 @@ export function createEngine(opts: EngineOptions): Engine {
 
   return {
     backend,
+    monitoring,
     commands: () => registry.describe(),
     onEvent(listener) {
       listeners.add(listener);
@@ -453,17 +471,18 @@ export function createEngine(opts: EngineOptions): Engine {
     ...(timers ? { processTimers } : {}),
     access: accessGrant,
     async execute<R>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>> {
-      const outcome = await executeOnce<R>(id, params, options?.fresh === true);
+      const outcome = await executeOnce<R>(id, params, options);
       if (audit) {
         const effect = registry.get(id)?.spec.effect ?? null;
         // Awaited so a CLI that exits right after still has its line; a failed write never fails the command.
-        await audit.append(auditEntry({ time: now(), surface, id, effect, params, outcome })).catch(() => undefined);
+        const auditParams = id === "monitoring.device.set" ? undefined : params;
+        await audit.append(auditEntry({ time: now(), surface, id, effect, params: auditParams, outcome })).catch(() => undefined);
       }
       return outcome;
     },
   };
 
-  async function executeOnce<R>(id: string, params: unknown, fresh: boolean): Promise<ExecuteResult<R>> {
+  async function executeOnce<R>(id: string, params: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>> {
     const cmd = registry.get(id);
     if (!cmd) return { ok: false, error: { code: "unknown_command", message: `Unknown command "${id}".` } };
 
@@ -482,7 +501,7 @@ export function createEngine(opts: EngineOptions): Engine {
 
     try {
       // While the dev tools panel inspects, its requests show this command id (a no-op otherwise).
-      const result = (await withCommand(id, () => runCommand(cmd, parsed.data as Record<string, unknown>, fresh))) as R;
+      const result = (await withCommand(id, () => runCommand(cmd, parsed.data as Record<string, unknown>, options))) as R;
       return { ok: true, result };
     } catch (err) {
       const error = toExecuteError(err);

@@ -108,7 +108,7 @@ export function applyScenario(fx: DemoFixtures, name: ScenarioName, now: number)
         maple.devices.push({
           ...structuredClone(source),
           id: "004d55e0ce01", mac: "00:4d:55:e0:ce:01", name: "Workshop PC", nickname: "Workshop PC",
-          hostname: "workshop-pc", ipv4: "192.168.4.249", ipv6: [], ipv6LinkLocal: null, connected: false,
+          hostname: "workshop-pc", manufacturer: "Lenovo", model: "ThinkCentre", ipv4: "192.168.4.249", ipv6: [], ipv6LinkLocal: null, connected: false,
           lastActive: at(15), band: null, lastKnownBand: "wired", wiredPort: null, profileId: null,
         });
       }

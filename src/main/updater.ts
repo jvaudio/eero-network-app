@@ -29,6 +29,7 @@ import path from "node:path";
 import { CommandError } from "../core/errors";
 import type { AppSettings, InstallKind, UpdateState, UpdateStatus } from "../core/model";
 import type { HostActions } from "../core/spec";
+import { RELEASE_OWNER, RELEASE_REPO } from "../shared/release";
 
 /** The slice of electron-updater's `AppUpdater` this module uses. */
 export interface UpdaterBackend {
@@ -51,6 +52,8 @@ export type Timers = {
 
 export type UpdaterDeps = {
   install: InstallKind;
+  /** True when this run is allowed to access the fork release feed. */
+  feedConfigured: boolean;
   /** App settings (`autoUpdate`, `updateChannel`), read before each check and for each status. */
   settings(): Promise<Pick<AppSettings, "autoUpdate" | "updateChannel">>;
   /** Called with the new status whenever it changes (the host sends `update.changed`). */
@@ -97,7 +100,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   const timers: Timers = deps.timers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
   const now = deps.now ?? Date.now;
   const random = deps.random ?? Math.random;
-  const supported = SELF_UPDATING.has(deps.install) && !deps.preview;
+  const supported = SELF_UPDATING.has(deps.install) && deps.feedConfigured && !deps.preview;
 
   let inner: Inner = { state: "idle", version: null, checkedAt: null, progress: null, error: null };
   let backend: Promise<UpdaterBackend | null> | null = null;
@@ -216,11 +219,16 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   };
 }
 
-/** electron-updater's shared updater (GitHub provider from resources/app-update.yml). */
+/** Pin the provider before any check. Packaged metadata still supplies download cache and signing details. */
+export function configureReleaseFeed(updater: Pick<import("electron-updater").AppUpdater, "setFeedURL">): void {
+  updater.setFeedURL({ provider: "github", owner: RELEASE_OWNER, repo: RELEASE_REPO, private: false });
+}
+
 export async function loadElectronUpdater(): Promise<UpdaterBackend> {
-  const mod = (await import("electron-updater")) as unknown as { autoUpdater?: UpdaterBackend; default?: { autoUpdater: UpdaterBackend } };
+  const mod = await import("electron-updater");
   const u = mod.autoUpdater ?? mod.default?.autoUpdater;
   if (!u) throw new Error("electron-updater did not load.");
+  configureReleaseFeed(u);
   return u;
 }
 

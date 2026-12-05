@@ -1,14 +1,12 @@
 # electron-builder config (docs/platform/build-and-release.md).
 # `pnpm dist` builds the installers for the current OS, `pnpm dist:dir` only
 # the unpacked app in dist/<os>-unpacked. Builds are unsigned (macOS gets an
-# ad-hoc signature when built on a Mac). Publishing is left to release.yml: every script
-# passes --publish never, and `publish` below only writes app-update.yml and
-# the latest*.yml update files.
+# ad-hoc signature when built on a Mac). Build scripts pass --publish never.
 
 # Never change after the first release: it keys the macOS keychain item, the
 # Windows AppUserModelID and the auto-update identity.
-appId: io.github.pkkid.meshui
-productName: Mesh UI
+appId: local.eeronetwork.app
+productName: Eero Network App
 
 directories:
   output: dist
@@ -26,16 +24,12 @@ asar: true
 # electron-builder derives the icns, ico and the Linux icon sizes from it.
 icon: build/icon.png
 
-# GitHub Releases of pkkid/mesh-ui (auto-update, docs/platform/build-and-release.md).
-# Writes resources/app-update.yml and the latest*.yml update files; a
-# -beta.N version writes beta*.yml instead. With the github provider
-# electron-builder ignores generateUpdatesFilesForAllChannels (the beta
-# channel goes through GitHub pre-releases); it is set so a generic host
-# would also get every channel's files.
+# Explicit public fork feed. The runtime also pins this provider.
 publish:
   provider: github
-  owner: pkkid
-  repo: mesh-ui
+  owner: jvaudio
+  repo: eero-network-app
+  private: false
 generateUpdatesFilesForAllChannels: true
 
 mac:
@@ -45,9 +39,9 @@ mac:
       arch: universal
     - target: zip
       arch: universal
-  # The zip (for electron-updater); the dmg sets its own name below.
-  artifactName: Mesh-UI-${version}-${arch}-mac.${ext}
-  # Unsigned for now (build-and-release.md#macos, decided 2026-11-14): an
+  # The dmg sets its own name below.
+  artifactName: Eero-Network-App-${version}-${arch}-mac.${ext}
+  # Local verification (build-and-release.md#macos) uses an
   # ad-hoc signature ("-") so the arm64 slice launches on Apple silicon, no
   # Developer ID and no notarization. Ad-hoc signing with the hardened
   # runtime needs disable-library-validation, so the runtime is off until
@@ -59,11 +53,11 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
   extraResources:
-    - from: build/mac/mesh-ui
-      to: bin/mesh-ui
+    - from: build/mac/eero-network-app
+      to: bin/eero-network-app
 
 dmg:
-  artifactName: Mesh-UI-${version}-${arch}.${ext}
+  artifactName: Eero-Network-App-${version}-${arch}.${ext}
 
 win:
   target:
@@ -72,25 +66,26 @@ win:
     - target: zip
       arch: [x64, arm64]
   # The portable zip (unzip and run, PATH untouched); nsis names its own.
-  artifactName: Mesh-UI-${version}-${arch}-portable.${ext}
-  # The CLI: bin\mesh-ui.cmd runs resources\cli-relay.js in the app's Node mode.
+  artifactName: Eero-Network-App-${version}-${arch}-portable.${ext}
+  # The CLI: bin\eero-network-app.cmd runs resources\cli-relay.js in the app's Node mode.
   extraFiles:
-    - from: build/win/mesh-ui.cmd
-      to: bin/mesh-ui.cmd
+    - from: build/win/eero-network-app.cmd
+      to: bin/eero-network-app.cmd
   extraResources:
     - from: build/win/cli-relay.js
       to: cli-relay.js
 
 nsis:
-  artifactName: Mesh-UI-Setup-${version}-${arch}.${ext}
+  artifactName: Eero-Network-App-Setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  shortcutName: Eero Network App
   # Adds $INSTDIR\bin to the user PATH and removes it on uninstall.
   include: build/win/installer.nsh
 
 linux:
-  executableName: mesh-ui
+  executableName: eero-network-app
   category: Network
   synopsis: Desktop client for eero mesh networks
   # Every hicolor size, scaled from build/icon.png (desktops skip a lone 1024 px icon).
@@ -100,21 +95,21 @@ linux:
     - AppImage
     - deb
     - rpm
-  artifactName: Mesh-UI-${version}-${arch}.${ext}
-  # The CLI launcher; the deb and rpm scripts copy it to /usr/bin/mesh-ui.
+  artifactName: Eero-Network-App-${version}-${arch}.${ext}
+  # The CLI launcher; the deb and rpm scripts copy it to /usr/bin/eero-network-app.
   extraResources:
-    - from: build/linux/mesh-ui
-      to: bin/mesh-ui
+    - from: build/linux/eero-network-app
+      to: bin/eero-network-app
 
 # electron-builder's default deb depends already include libsecret-1-0.
 deb:
-  artifactName: mesh-ui_${version}_${arch}.${ext}
+  artifactName: eero-network-app_${version}_${arch}.${ext}
   afterInstall: build/linux/after-install.sh
   afterRemove: build/linux/after-remove.sh
 
 # The default rpm depends plus libsecret, so a keychain is usable.
 rpm:
   depends: [gtk3, libnotify, nss, libXScrnSaver, "(libXtst or libXtst6)", xdg-utils, at-spi2-core, "(libuuid or libuuid1)", libsecret]
-  artifactName: mesh-ui-${version}.${arch}.${ext}
+  artifactName: eero-network-app-${version}.${arch}.${ext}
   afterInstall: build/linux/after-install.sh
   afterRemove: build/linux/after-remove.sh

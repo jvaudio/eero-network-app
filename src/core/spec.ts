@@ -10,6 +10,7 @@ import type { AppSettings, BackendKind, CliStatus, Effect, HostEvent, Id, Instal
 import type { Topic } from "./poll";
 import type { TimerService, TimerTarget } from "./timers/service";
 import type { WakeTransport } from "./wake";
+import type { MonitoringStore } from "./monitoring/types";
 
 export type { Effect } from "./model";
 export type { Topic } from "./poll";
@@ -38,6 +39,8 @@ export interface SettingsStore {
  */
 export type HostActions = {
   wake?: WakeTransport;
+  /** Wake the app's single collector after an opt-in. */
+  monitoringChanged?: () => void;
   update?: {
     /** The updater's state now. */
     status(): Promise<UpdateStatus>;
@@ -101,6 +104,7 @@ export interface CommandContext {
   readonly settings: SettingsStore;
   readonly timers?: TimerService;
   overrideTimer?<T>(target: TimerTarget, change: () => Promise<T>): Promise<T>;
+  readonly monitoring: MonitoringStore;
   /** The network this call acts on (from `networkId` or the selection); null outside network scope. */
   readonly networkId: Id | null;
   /** Same as networkId, but throws bad_params when there is none. */

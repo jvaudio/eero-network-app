@@ -72,7 +72,7 @@ let dir: string;
 let file: string;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "mesh-ui-host-test-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "eero-network-app-host-test-"));
   file = path.join(dir, "config", "session.json");
 });
 
@@ -277,15 +277,26 @@ describe("sign-out", () => {
 });
 
 describe("paths", () => {
-  it("uses a lowercase mesh-ui dir under appData unless overridden", () => {
+  it("uses a lowercase eero-network-app dir under appData unless overridden", () => {
     const appData = path.join(dir, "AppData");
-    expect(resolveConfigDir({ appData, userDataSwitch: "", env: {} })).toBe(path.join(appData, "mesh-ui"));
+    expect(resolveConfigDir({ appData, userDataSwitch: "", env: {} })).toBe(path.join(appData, "eero-network-app"));
     expect(resolveConfigDir({ appData, userDataSwitch: path.join(dir, "x"), env: {} })).toBe(path.join(dir, "x"));
     expect(resolveConfigDir({ appData, userDataSwitch: "", env: { MESH_UI_USER_DATA_DIR: path.join(dir, "y") } })).toBe(path.join(dir, "y"));
     const p = configPaths(path.join(dir, "c"));
     expect(p.session).toBe(path.join(dir, "c", "session.json"));
     expect(p.settings).toBe(path.join(dir, "c", "settings.json"));
     expect(p.cliSessionData).toBe(path.join(dir, "c", "cli"));
+  });
+
+  it("keeps the upstream default profile and its subdirectories isolated from legacy overrides", () => {
+    const appData = path.join(dir, "AppData");
+    const profile = path.join(appData, "eero-network-app");
+    const upstream = path.join(appData, "mesh-ui");
+    expect(resolveConfigDir({ appData, userDataSwitch: upstream, env: {} })).toBe(profile);
+    expect(resolveConfigDir({ appData, userDataSwitch: "", env: { MESH_UI_USER_DATA_DIR: path.join(upstream, "cli") } })).toBe(profile);
+    expect(resolveConfigDir({ appData, userDataSwitch: path.join(appData, "Mesh-UI"), env: {} })).toBe(profile);
+    const sibling = path.join(appData, "mesh-ui-test");
+    expect(resolveConfigDir({ appData, userDataSwitch: sibling, env: {} })).toBe(sibling);
   });
 });
 

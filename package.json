@@ -1,6 +1,6 @@
 {
-  "name": "mesh-ui",
-  "productName": "Mesh UI",
+  "name": "eero-network-app",
+  "productName": "Eero Network App",
   "version": "1.1.0-beta.3",
   "description": "A desktop client for eero mesh networks",
   "private": true,
@@ -10,7 +10,7 @@
     "name": "Michael Shepanski",
     "email": "435619+pkkid@users.noreply.github.com"
   },
-  "homepage": "https://github.com/pkkid/mesh-ui",
+  "homepage": "https://github.com/jvaudio/eero-network-app",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",
@@ -28,7 +28,8 @@
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "mesh-ui": "node scripts/mesh-ui-dev.mjs",
     "ui:shot": "node scripts/ui-shot.mjs",
-    "icons": "node scripts/render-icons.mjs"
+    "icons": "node scripts/render-icons.mjs",
+    "eero-network-app": "node scripts/mesh-ui-dev.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

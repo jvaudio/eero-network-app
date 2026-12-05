@@ -1,26 +1,17 @@
-# Release builds (docs/platform/build-and-release.md#ci).
-# A `v*` tag builds every OS and creates a DRAFT GitHub Release; the
-# maintainer reviews and publishes it. A manual run with dry_run builds the
-# same packages and uploads them as workflow artifacts, with no release.
-# Builds always pass --publish never (the pnpm dist scripts); only the
-# publish job uploads, with gh. No job uses a secret or an environment:
-# macOS and Windows ship unsigned for now (build-and-release.md#signing).
-# Update files are every channel's *.yml (latest, or beta for a -beta.N
-# version).
-name: Release
+# Validate packages with read-only repository access. The optional artifact
+# upload is restricted to the approved fork.
+name: Package verification
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: Build and upload workflow artifacts only, no release (a release also needs a v* tag ref)
+      upload_artifacts:
+        description: Upload packages and fork update metadata as workflow artifacts
         type: boolean
-        default: true
+        default: false
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: package-verification-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -30,13 +21,13 @@ defaults:
   run:
     shell: bash
 
+env:
+  MESH_UI_HEADLESS: "1"
+
 jobs:
   mac:
     name: mac (universal)
     runs-on: macos-latest
-    # Unsigned for now: no `environment: release` and no secrets. When
-    # Developer ID signing arrives (build-and-release.md#later-developer-id-and-notarization),
-    # add the environment here and the signing env on the pnpm dist step.
     timeout-minutes: 60
     # Never look for a signing identity in the keychain; electron-builder.yml
     # sets an ad-hoc identity ("-") and notarize: false.
@@ -57,22 +48,18 @@ jobs:
       - run: pnpm dist:dir
       - run: pnpm dist:smoke
       - run: pnpm ui:shot --route '#/overview' --out ui-shot-mac.png
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ui-shot-mac
-          path: ui-shot-mac.png
-          if-no-files-found: error
       # Universal dmg and zip, ad-hoc signed, not notarized.
       - run: pnpm dist
       - uses: actions/upload-artifact@v7
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-mac
           path: |
             dist/*.dmg
             dist/*.zip
             dist/*.blockmap
-            dist/*.yml
-            !dist/builder-debug.yml
+            dist/latest*.yml
+            dist/beta*.yml
           if-no-files-found: error
 
   win:
@@ -97,11 +84,6 @@ jobs:
       # No slash in the route: Git bash would rewrite '#/overview' as a Windows
       # path. ui-shot turns 'overview' into '#/overview'.
       - run: pnpm ui:shot --route overview --out ui-shot-win.png
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ui-shot-win
-          path: ui-shot-win.png
-          if-no-files-found: error
       # Unsigned for now (build-and-release.md#windows): NSIS x64 and arm64
       # plus the portable zips. makensis cannot open includes past MAX_PATH
       # (260), and electron-builder's templates under the default pnpm dlx
@@ -111,14 +93,15 @@ jobs:
         env:
           pnpm_config_cache_dir: ${{ runner.temp }}\pc
       - uses: actions/upload-artifact@v7
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-win
           path: |
             dist/*.exe
             dist/*.zip
             dist/*.blockmap
-            dist/*.yml
-            !dist/builder-debug.yml
+            dist/latest*.yml
+            dist/beta*.yml
           if-no-files-found: error
 
   linux:
@@ -144,7 +127,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      # rpmbuild for the rpm target, zsyncmake for the AppImage .zsync files.
+      # rpm builds and AppImage update metadata.
       # Ubuntu 24.04 blocks the unprivileged user
       # namespaces Chromium's sandbox needs, which the smoke and ui:shot use.
       - run: |
@@ -161,16 +144,14 @@ jobs:
       - run: pnpm dist:dir
       - run: pnpm dist:smoke
       - run: pnpm ui:shot --route '#/overview' --out "ui-shot-linux-${{ matrix.arch }}.png"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ui-shot-linux-${{ matrix.arch }}
-          path: ui-shot-linux-${{ matrix.arch }}.png
-          if-no-files-found: error
+      - run: pnpm test:keychainless
       - run: pnpm dist
-      # Update information for AppImage managers (Gear Lever); also fixes the
-      # AppImage's sha512 in the update files and writes its .zsync.
-      - run: node scripts/appimage-update-info.mjs dist
+      - name: Generate fork AppImage update metadata
+        env:
+          EERO_RELEASE_REPOSITORY: jvaudio/eero-network-app
+        run: node scripts/appimage-update-info.mjs dist
       - uses: actions/upload-artifact@v7
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-linux-${{ matrix.arch }}
           path: |
@@ -179,49 +160,6 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/*.blockmap
-            dist/*.yml
-            !dist/builder-debug.yml
+            dist/latest*.yml
+            dist/beta*.yml
           if-no-files-found: error
-
-  publish:
-    name: publish (draft)
-    needs: [mac, win, linux]
-    # Only from a v* tag: a tag push, or a manual run on a tag with dry_run off.
-    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.dry_run)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: dist-*
-          merge-multiple: true
-          path: release
-      - name: Check the tag matches package.json
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version=$(node -p "require('./package.json').version")
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::Tag $TAG does not match package.json version $version"
-            exit 1
-          fi
-      - run: node scripts/checksums.mjs release
-      - run: node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          prerelease=()
-          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$TAG" release/* --draft "${prerelease[@]}" --verify-tag \
-            --title "Mesh UI ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"

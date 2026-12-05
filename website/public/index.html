@@ -3,17 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mesh UI: unofficial desktop interface for your eero network</title>
-<meta name="description" content="Mesh UI is an unofficial desktop UI for your eero network. Free for Linux, Windows and macOS. Not affiliated with eero or Amazon.">
-<link rel="canonical" href="https://meshui.pkarma.com/">
+<title>Eero Network App: unofficial desktop interface for your eero network</title>
+<meta name="description" content="Eero Network App is an unofficial desktop UI for your eero network. For Linux, Windows and macOS. Not affiliated with eero or Amazon.">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#1d2021">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://meshui.pkarma.com/">
-<meta property="og:title" content="Mesh UI: unofficial desktop interface for your eero network">
-<meta property="og:description" content="An unofficial desktop UI for your eero network. Free for Linux, Windows and macOS.">
-<meta property="og:image" content="https://meshui.pkarma.com/img/overview-1.0.jpg">
+<meta property="og:title" content="Eero Network App: unofficial desktop interface for your eero network">
+<meta property="og:description" content="An unofficial desktop UI for your eero network. For Linux, Windows and macOS.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/SchibstedGrotesk-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -32,13 +29,13 @@
 
 <header class="top" id="top">
   <div class="top-in">
-    <a class="brand" href="./" aria-label="Mesh UI home">
+    <a class="brand" href="./" aria-label="Eero Network App home">
       <img src="img/icon.svg" alt="" width="30" height="30">
-      <span class="wordmark">Mesh UI</span>
+      <span class="wordmark">Eero Network App</span>
     </a>
     <nav aria-label="Site">
       <a class="navlink" href="changes.html">Changes</a>
-      <a class="gh" href="https://github.com/pkkid/mesh-ui"><svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
+      <a class="gh" href="https://github.com/jvaudio/eero-network-app"><svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
       <a class="button small" href="#download">Download</a>
     </nav>
   </div>
@@ -53,12 +50,12 @@
   </h1>
   <p class="lead rv d35">
     Set up and keep an eye on your network in a proper window, with room to see it all.
-    Everything is a command, so you can drive it from the window, the <code>mesh-ui</code> command line,
+    Everything is a command, so you can drive it from the window, the <code>eero-network-app</code> command line,
     or an AI agent through its MCP server. Not made by or affiliated with eero or Amazon.
   </p>
   <div class="actions rv d42">
     <a class="button big" id="dl-main" href="#download"><svg aria-hidden="true"><use href="#i-down"/></svg><span>Download</span></a>
-    <span class="dl-meta">Free and open source · Linux, Windows, macOS</span>
+    <span class="dl-meta">Linux, Windows, macOS</span>
   </div>
 
   <figure class="hero-shot rv d50">
@@ -96,7 +93,7 @@
             <button type="button" class="theme-toggle" id="app-theme" aria-label="Show the light theme"></button>
           </div>
           <div class="app-body" id="app-body" tabindex="0" aria-label="Page content, scrollable">
-            <img id="app-page" src="img/pages/overview-dark-body.webp" width="1740" height="2110" fetchpriority="high" alt="Mesh UI's Overview page: the network's status and speed test results, data used over the last 24 hours, the eeros in the mesh and the devices using the most data.">
+            <img id="app-page" src="img/pages/overview-dark-body.webp" width="1740" height="2110" fetchpriority="high" alt="Upstream Mesh UI demo Overview: the network's status and speed test results, data used over the last 24 hours, the eeros in the mesh and the devices using the most data.">
           </div>
         </div>
       </div>
@@ -106,24 +103,24 @@
 
 <section class="download" id="download" aria-labelledby="download-title">
   <p class="eyebrow">Download</p>
-  <h2 id="download-title">Get Mesh UI 1.0</h2>
-  <p class="section-lead">Free and open source under the MIT licence. Checksums and every other package are on the <a href="https://github.com/pkkid/mesh-ui/releases/tag/v1.0.0">release page</a>.</p>
-  <p class="phone-note" id="phone-note" hidden>Mesh UI is a desktop app. Open this page on your computer to download it.</p>
+  <h2 id="download-title">Get Eero Network App</h2>
+  <p class="section-lead">Releases and checksums will be available on the <a href="https://github.com/jvaudio/eero-network-app/releases">release page</a>.</p>
+  <p class="phone-note" id="phone-note" hidden>Eero Network App is a desktop app. Open this page on your computer to download it.</p>
   <div class="os-grid">
     <article class="os" data-os="linux">
       <div class="os-head"><svg aria-hidden="true"><use href="#i-linux"/></svg><div><h3>Linux</h3><p>x86_64 and ARM64</p></div><span class="mine">Your system</span></div>
-      <a class="button" href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/Mesh-UI-1.0.0-x86_64.AppImage"><svg aria-hidden="true"><use href="#i-down"/></svg>AppImage</a>
-      <p class="alts">Also <a href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/mesh-ui_1.0.0_amd64.deb">.deb</a>, <a href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/mesh-ui-1.0.0.x86_64.rpm">.rpm</a> and <a href="https://github.com/pkkid/mesh-ui/releases/tag/v1.0.0">ARM64</a></p>
+      <a class="button" href="https://github.com/jvaudio/eero-network-app/releases"><svg aria-hidden="true"><use href="#i-down"/></svg>View releases</a>
+      <p class="alts">AppImage, deb, and rpm</p>
     </article>
     <article class="os" data-os="win">
       <div class="os-head"><svg aria-hidden="true"><use href="#i-win"/></svg><div><h3>Windows</h3><p>x64 and ARM64</p></div><span class="mine">Your system</span></div>
-      <a class="button" href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/Mesh-UI-Setup-1.0.0-x64.exe"><svg aria-hidden="true"><use href="#i-down"/></svg>Installer</a>
-      <p class="alts">Also a <a href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/Mesh-UI-1.0.0-x64-portable.zip">portable .zip</a> and <a href="https://github.com/pkkid/mesh-ui/releases/tag/v1.0.0">ARM64</a></p>
+      <a class="button" href="https://github.com/jvaudio/eero-network-app/releases"><svg aria-hidden="true"><use href="#i-down"/></svg>View releases</a>
+      <p class="alts">Installer and portable ZIP</p>
     </article>
     <article class="os" data-os="mac">
       <div class="os-head"><svg aria-hidden="true"><use href="#i-mac"/></svg><div><h3>macOS</h3><p>Apple silicon and Intel</p></div><span class="mine">Your system</span></div>
-      <a class="button" href="https://github.com/pkkid/mesh-ui/releases/download/v1.0.0/Mesh-UI-1.0.0-universal.dmg"><svg aria-hidden="true"><use href="#i-down"/></svg>Disk image</a>
-      <p class="alts">Not notarized yet: the first time, right-click the app and choose Open</p>
+      <a class="button" href="https://github.com/jvaudio/eero-network-app/releases"><svg aria-hidden="true"><use href="#i-down"/></svg>View releases</a>
+      <p class="alts">Universal disk image and ZIP</p>
     </article>
   </div>
 </section>
@@ -132,13 +129,13 @@
 
 <footer class="foot">
   <div class="foot-in">
-    <div class="foot-brand"><img src="img/icon.svg" alt="" width="22" height="22"><span class="wordmark small">Mesh UI</span></div>
+    <div class="foot-brand"><img src="img/icon.svg" alt="" width="22" height="22"><span class="wordmark small">Eero Network App</span></div>
     <p class="foot-links">
-      <a href="https://github.com/pkkid/mesh-ui">Source code</a> ·
-      <a href="https://github.com/pkkid/mesh-ui/issues/new/choose">Report a problem</a> ·
+      <a href="https://github.com/jvaudio/eero-network-app">Source code</a> ·
+      <a href="https://github.com/jvaudio/eero-network-app/issues/new/choose">Report a problem</a> ·
       <a href="changes.html">Changes</a>
     </p>
-    <p class="muted">Mesh UI is free software under the MIT licence. It is not made by or affiliated with eero or Amazon. This site sets no cookies and loads nothing from other servers.</p>
+    <p class="muted">Eero Network App is an independent project based on Mesh UI. This site sets no cookies and loads nothing from other servers.</p>
   </div>
 </footer>
 

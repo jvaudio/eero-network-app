@@ -1,5 +1,5 @@
 /**
- * How this copy of Mesh UI was installed, which decides whether it updates
+ * How this copy of Eero Network App was installed, which decides whether it updates
  * itself and how the CLI reaches PATH (docs/platform/build-and-release.md,
  * Auto-update and CLI launcher). Pure, with the file system passed in, so
  * src/main/install-kind.test.ts covers every kind on any OS.
@@ -37,7 +37,7 @@ export function ownAppImage(env: Readonly<Record<string, string | undefined>>, e
   return rel !== "" && rel !== ".." && !rel.startsWith("../") && !path.posix.isAbsolute(rel) ? image : null;
 }
 
-/** electron-builder's NSIS uninstaller sits beside the exe: `Uninstall Mesh UI.exe`. */
+/** electron-builder's NSIS uninstaller sits beside the exe: `Uninstall Eero Network App.exe`. */
 const NSIS_UNINSTALLER = /^uninstall .+\.exe$/i;
 
 export function detectInstallKind(i: InstallKindInput): InstallKind {

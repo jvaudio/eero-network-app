@@ -41,7 +41,7 @@ export type MeshBridge = {
 
 const NOT_CONNECTED: ExecuteError = {
   code: "network_error",
-  message: "Mesh UI is not connected to its engine yet.",
+  message: "Eero Network App is not connected to its engine yet.",
 };
 
 /** Used until the preload exposes `execute`. Every call fails the same way. */

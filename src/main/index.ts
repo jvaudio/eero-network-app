@@ -54,6 +54,7 @@ import { type CliHost, cliMain, nodeHost } from "../cli";
 import { IPC } from "../shared/types";
 import { caughtKey, registerIpc, SAVE_EXTS, type SaveFileHost } from "./ipc";
 import { createOpenVsx } from "./open-vsx";
+import { startAppMonitoring } from "./monitoring";
 import type { NotifyHost } from "./notify";
 import { cliExitDelay, guardCliHost } from "./cli-host";
 import { isAmazonSignInContents } from "./amazon-native-signin";
@@ -117,15 +118,18 @@ const isFake = import.meta.env.DEV && !isCli && process.env.MESH_UI_FAKE === "1"
 const isHeadless = !isCli && process.env.MESH_UI_HEADLESS === "1";
 
 let mainWindow: BrowserWindow | null = null;
+let monitoring: ReturnType<typeof startAppMonitoring> | undefined;
+let closingMonitoring = false;
 
 // ---------------------------------------------------------------------------
 // Paths. Must run before the app is ready.
 
-app.setName("Mesh UI");
+app.setName("Eero Network App");
+if (process.platform === "win32") app.setAppUserModelId("local.eeronetwork.app");
 const userDataSwitch = app.commandLine.getSwitchValue("user-data-dir");
 const configDir =
   isFake && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR
-    ? mkdtempSync(path.join(os.tmpdir(), "mesh-ui-fake-"))
+    ? mkdtempSync(path.join(os.tmpdir(), "eero-network-app-fake-"))
     : resolveConfigDir({ appData: app.getPath("appData"), userDataSwitch, env: process.env });
 const paths = configPaths(configDir);
 app.setPath("userData", configDir);
@@ -206,6 +210,7 @@ function devHandOff(args: string[]): void {
 function windowActions(settings: SettingsStore, dir: string): HostActions {
   const actions = createHostActions({
     install: installKind,
+    allowUpdates: app.isPackaged && !isDemo && !isFake && !isHeadless && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR,
     exePath: process.execPath,
     env: process.env,
     settings: () => settings.get(),
@@ -223,8 +228,13 @@ function windowActions(settings: SettingsStore, dir: string): HostActions {
   });
   // An update restart closes every window before before-quit fires: tell tray mode first, or the close is turned into a hide.
   const update = actions.update;
-  if (update) actions.update = { ...update, install: () => (trayMode.quitting(), update.install()) };
-  return { ...actions, tray: trayAction, startup: startupAction };
+  if (update) actions.update = { ...update, install: async () => {
+    trayMode.quitting();
+    await monitoring?.stop();
+    monitoring = undefined;
+    return update.install();
+  } };
+  return { ...actions, tray: trayAction, startup: startupAction, monitoringChanged: () => monitoring?.wake() };
 }
 
 const syntheticWake: WakeTransport = {
@@ -381,12 +391,12 @@ const trayMode = createTrayMode({
   create(menu) {
     const tray = new Tray(trayImage());
     trayIcon = tray;
-    tray.setToolTip("Mesh UI");
+    tray.setToolTip("Eero Network App");
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: "Open Mesh UI", click: menu.open },
+        { label: "Open Eero Network App", click: menu.open },
         { type: "separator" },
-        { label: "Quit Mesh UI", click: menu.quit },
+        { label: "Quit Eero Network App", click: menu.quit },
       ]),
     );
     // macOS opens the menu on click; Windows and Linux open the window.
@@ -538,7 +548,7 @@ function createWindow({ hidden = false }: { hidden?: boolean } = {}): BrowserWin
     ...(bounds.x !== undefined && bounds.y !== undefined ? { x: bounds.x, y: bounds.y } : {}),
     minWidth: limits.minWidth,
     minHeight: limits.minHeight,
-    title: "Mesh UI",
+    title: "Eero Network App",
     show: false,
     backgroundColor: dark ? "#000000" : "#fcfcfc",
     ...(isMac
@@ -722,6 +732,9 @@ if (isCli) {
       themes: createOpenVsx((url, init) => fetch(url, init)),
       devtools: { available: !isDemo, openElectron: () => mainWindow?.webContents.openDevTools({ mode: "right" }) },
     });
+    monitoring = startAppMonitoring(engine, isHeadless ? undefined : notifyHost);
+    powerMonitor.on("suspend", () => monitoring?.power(true));
+    powerMonitor.on("resume", () => monitoring?.power(false));
     // The tray comes first, so a login launch knows whether it may stay hidden in it.
     // A login launch with tray mode on always starts hidden in the tray. At login a Linux panel's
     // tray host may come up after us, so wait for it a while before giving up and showing the window.
@@ -735,7 +748,10 @@ if (isCli) {
       if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
       else if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
-    powerMonitor.on("shutdown", () => trayMode.quitting());
+    powerMonitor.on("shutdown", () => {
+      trayMode.quitting();
+      void monitoring?.stop();
+    });
     // Light or dark taskbar: the tray glyph follows (macOS tints its template image itself).
     nativeTheme.on("updated", () => {
       if (trayIcon && !trayIcon.isDestroyed() && process.platform !== "darwin") trayIcon.setImage(trayImage());
@@ -743,7 +759,17 @@ if (isCli) {
   });
 
   // Every real quit (tray menu, Cmd+Q, app menu) lets the window close.
-  app.on("before-quit", () => trayMode.quitting());
+  app.on("before-quit", (event) => {
+    trayMode.quitting();
+    if (!monitoring) return;
+    event.preventDefault();
+    if (closingMonitoring) return;
+    closingMonitoring = true;
+    void monitoring.stop().finally(() => {
+      monitoring = undefined;
+      app.quit();
+    });
+  });
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin" && !handedOff) app.quit();
