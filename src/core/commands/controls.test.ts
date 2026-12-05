@@ -6,6 +6,7 @@ import { createFakeEero } from "../../../test/fake-eero/server";
 import type { SecretStore } from "../backend";
 import { createDemoBackend } from "../demo";
 import { createEeroBackend } from "../eero/backend";
+import { RateLimiter } from "../eero/ratelimit";
 import { createEngine } from "../engine";
 import type { ExecuteResult } from "../errors";
 import type { Device, GuestNetwork, Profile } from "../model";
@@ -114,6 +115,32 @@ describe("desktop timer commands", () => {
       await fake.close();
     }
   });
+
+  it("cancels guest shutoff after observing an external change and leaves later re-enabling alone", async () => {
+    let time = Date.parse("2026-11-12T22:41:00Z");
+    const now = () => time;
+    const networkId = "100001";
+    const fake = createFakeEero();
+    try {
+      const backend = createEeroBackend({ origin: fake.origin, fetch: fake.fetch, secrets: fakeSecrets(fake.signIn()) });
+      const engine = createEngine({ backend, clock: now, timers: new TimerService({ path: await settingsPath(), clock: { now } }) });
+      await ok(engine.execute("guest.shutoff.schedule", { networkId, minutes: 1, confirm: true }));
+
+      // A separate controller changes the provider state without using the desktop's timer-aware commands.
+      await backend.guest.setEnabled(networkId, false);
+      await engine.processTimers?.();
+      const [record] = await ok(engine.execute<TimerState[]>("timer.list", { networkId }));
+      expect(record).toMatchObject({ phase: "overridden", active: false });
+
+      await backend.guest.setEnabled(networkId, true);
+      time += 61_000;
+      await engine.processTimers?.();
+      expect(await ok(engine.execute<GuestNetwork>("guest.get", { networkId }, { fresh: true }))).toMatchObject({ enabled: true });
+      expect(fake.log.filter(({ method }) => method === "PUT")).toHaveLength(2);
+    } finally {
+      await fake.close();
+    }
+  });
 });
 
 describe("wake commands", () => {
@@ -178,6 +205,56 @@ describe("recovery commands", () => {
       expect(fake.log.slice(write + 1)).toContainEqual(expect.objectContaining({ method: "GET", path: "/2.2/networks/100001/profiles" }));
       await expect(engine.execute("recovery.restore.apply", params)).resolves.toMatchObject({ ok: false, error: { code: "bad_params" } });
       expect(fake.log.filter(({ method }) => method === "POST")).toHaveLength(1);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("refreshes an interrupted fake eero restore and retries only the remaining selected addition", async () => {
+    const fake = createFakeEero();
+    try {
+      const engine = createEngine({ backend: createEeroBackend({
+        origin: fake.origin, fetch: fake.fetch, secrets: fakeSecrets(fake.signIn()),
+        limiter: new RateLimiter({ perWindow: 300 }),
+      }) });
+      const networkId = "100001";
+      const profilesPath = `/2.2/networks/${networkId}/profiles`;
+      const snapshot: RecoverySnapshot = { version: 1, items: [
+        { kind: "profile", name: "Restored First" },
+        { kind: "profile", name: "Restored Before Interruption" },
+        { kind: "profile", name: "Restore After Refresh" },
+        { kind: "profile", name: "Unselected Profile" },
+        { kind: "history", at: "2026-01-02T10:00:00Z" },
+      ] };
+      const preview = () => ok(engine.execute<RestorePreview>("recovery.restore.preview", { networkId, snapshot }));
+      const writes = () => fake.writes.filter(({ method, path }) => method === "POST" && path === profilesPath);
+      const apply = (previewToken: string, selected: string[]) => ok(engine.execute<RestoreResult>(
+        "recovery.restore.apply", { networkId, snapshot, selected, previewToken, confirm: true },
+      ));
+      const first = await preview();
+      expect(first.rows.map(({ status }) => status)).toEqual(["add", "add", "add", "add", "reference_only"]);
+      fake.scenarios.fail(403, "error.forbidden", {
+        method: "GET", path: profilesPath, when: () => writes().length === 2,
+      }, Infinity);
+
+      const [verified, interrupted, pending, , reference] = first.rows;
+      const selected = [verified!.key, interrupted!.key, pending!.key, reference!.key];
+      expect((await apply(first.previewToken, selected)).rows.map(({ status }) => status)).toEqual([
+        "applied", "unverified", "pending", "skipped",
+      ]);
+      expect(writes().map(({ body, status }) => [body.name, status])).toEqual([
+        ["Restored First", 200], ["Restored Before Interruption", 200],
+      ]);
+      expect(fake.log.some(({ method, path, status }) => method === "GET" && path === profilesPath && status === 403)).toBe(true);
+
+      fake.scenarios.clear();
+      const refreshed = await preview();
+      expect(refreshed.rows.map(({ status }) => status)).toEqual(["present", "present", "add", "add", "reference_only"]);
+      expect((await apply(refreshed.previewToken, [refreshed.rows[2]!.key])).rows[0]?.status).toBe("applied");
+      expect(writes().map(({ body }) => body.name)).toEqual([
+        "Restored First", "Restored Before Interruption", "Restore After Refresh",
+      ]);
+      expect((await preview()).rows.map(({ status }) => status)).toEqual(["present", "present", "present", "add", "reference_only"]);
     } finally {
       await fake.close();
     }
