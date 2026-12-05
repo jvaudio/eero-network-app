@@ -1,15 +1,10 @@
-export type WanProbeOrigin = "synthetic" | "desktop-local";
+export const WAN_PROBE_ORIGINS = ["synthetic", "desktop-local"] as const;
+export type WanProbeOrigin = typeof WAN_PROBE_ORIGINS[number];
 export type WanProbeTarget = "gateway" | "external" | "dns" | "eero-cloud";
-export type WanQualityState =
-  | "healthy"
-  | "degraded"
-  | "wan-unreachable"
-  | "gateway-only"
-  | "dns-only"
-  | "cloud-only"
-  | "target-only"
-  | "mixed"
-  | "insufficient-data";
+export const WAN_QUALITY_STATES = [
+  "healthy", "degraded", "wan-unreachable", "gateway-only", "dns-only", "cloud-only", "target-only", "mixed", "insufficient-data",
+] as const;
+export type WanQualityState = typeof WAN_QUALITY_STATES[number];
 
 export interface WanTargetObservation {
   target: WanProbeTarget;
@@ -199,7 +194,9 @@ async function observeTarget(
  */
 export function createWanProbeSampler(config: WanProbeConfig, transport: WanProbeTransport) {
   const { networkId, origin, cadenceMs = WAN_PROBE_LIMITS.cadenceMs } = config;
-  if (!networkId.trim()) throw new RangeError("WAN probes require an explicit network");
+  if (!networkId.trim() || !WAN_PROBE_ORIGINS.includes(origin)) {
+    throw new RangeError("WAN probes require an explicit network and supported viewpoint");
+  }
   if (!Number.isSafeInteger(cadenceMs) || cadenceMs < WAN_PROBE_LIMITS.cadenceMs) {
     throw new RangeError("WAN probe cadence is below the allowed minimum or invalid");
   }

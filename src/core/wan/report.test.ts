@@ -24,6 +24,15 @@ const input: WanTimelineInput = {
 }
 
 describe("WAN evidence export", () => {
+  it("keeps unrecognized persisted labels out of the redacted projection", () => {
+    const report = buildWanEvidenceReport({
+      ...input,
+      samples: [{ ...local, state: "private-label" as WanQualitySample["state"] }],
+    });
+    expect(report.incidents).toEqual([]);
+    expect(report.gaps[0]?.reason).toBe("insufficient-data");
+    expect(JSON.stringify(report)).not.toContain("private-label");
+  });
   it("exports UTC, probe-scoped summaries and omits private identifiers and event content", () => {
     const report = buildWanEvidenceReport({
       ...input,

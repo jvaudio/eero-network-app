@@ -1,4 +1,4 @@
-import type { WanProbeOrigin, WanQualitySample, WanQualityState } from "./quality";
+import { WAN_PROBE_ORIGINS, WAN_QUALITY_STATES, type WanProbeOrigin, type WanQualitySample, type WanQualityState } from "./quality";
 
 export type WanTimelineEvent = {
   networkId: string;
@@ -42,7 +42,8 @@ export type WanIncident = {
 
 export function buildWanTimeline(input: WanTimelineInput) {
   const { networkId, origin, from, to, maxSampleGapMs, correlationWindowMs } = input;
-  if (![from, to, maxSampleGapMs, correlationWindowMs].every(Number.isSafeInteger) ||
+  if (!WAN_PROBE_ORIGINS.includes(origin) ||
+      ![from, to, maxSampleGapMs, correlationWindowMs].every(Number.isSafeInteger) ||
       from > to || maxSampleGapMs <= 0 || correlationWindowMs < 0 ||
       Math.abs(from) > 8.64e15 || Math.abs(to) > 8.64e15) {
     throw new RangeError("Invalid WAN timeline window or sampling policy");
@@ -72,10 +73,11 @@ export function buildWanTimeline(input: WanTimelineInput) {
     ])).sort();
     const signature = JSON.stringify([sample.state, readings]);
     const slot = slots.get(at);
+    const insufficient: WanQualitySample = { networkId, origin, observedAt: at, state: "insufficient-data", targets: [] };
     if (!slot) {
-      slots.set(at, { sample, signature });
+      slots.set(at, { sample: WAN_QUALITY_STATES.includes(sample.state) ? sample : insufficient, signature });
     } else if (slot.signature !== signature) {
-      slot.sample = { networkId, origin, observedAt: at, state: "insufficient-data", targets: [] };
+      slot.sample = insufficient;
     }
   }
   const samples = [...slots.values()].map((slot) => slot.sample)
