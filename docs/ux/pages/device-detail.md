@@ -233,3 +233,6 @@ capability and permission checks of the write stories.
 - MANUAL: pause and resume one device | device detail, Pause device…, wait,
   Resume device | the device loses and regains internet within seconds and
   the eero app agrees | risk: brief outage for that device.
+
+
+A **Pause for** duration authorizes the desktop to resume the device at expiry. The timer shows when it is due and can cancel auto-resume. Use the existing Resume button to resume immediately. An eligible offline wired device offers **Wake device** from persistent details. A sent request and a device reporting online are separate states.

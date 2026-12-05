@@ -41,3 +41,9 @@ Previews and pinned details read the loaded snapshot. Usage shows the last
 24 hours in separate download and upload values. A reported zero is distinct
 from an absent measurement. Failed feeds show their availability independently
 and can retain their last successful data.
+
+
+A pinned device with an eligible offline wired connection can show
+**Wake device**. Clicking the action verifies the selected local network and
+opens confirmation. A sent request has its own status until inventory reports
+the device online. Hover, focus and opening details use the loaded snapshot.

@@ -14,7 +14,7 @@ import { nameList, toCsv } from "../format";
 import type * as M from "../model";
 import { BURST_COOLDOWN_SEC, burstReadTimes, POLL, RATES_STALE_SEC } from "../poll";
 import { recordSignals } from "../signalHistory";
-import { type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
+import { overrideTimer, type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
 import { offlineIn, unassignedIds, UNASSIGNED } from "./profile";
 import { usageWindow } from "./usage";
 
@@ -560,7 +560,7 @@ export const commands: AnyCommand[] = [
       const names = await deviceNames(ctx, p.devices);
       return `${nameList(names)} ${names.length === 1 ? "loses" : "lose"} internet until resumed. ${names.length === 1 ? "It stays" : "They stay"} connected to Wi-Fi.`;
     },
-    run: (ctx, p) => eachDevice(ctx, p.devices, (id) => ctx.backend.device.setPaused(ctx.net, id, true)),
+    run: (ctx, p) => eachDevice(ctx, p.devices, (id) => overrideTimer(ctx, { kind: "device", id }, () => ctx.backend.device.setPaused(ctx.net, id, true))),
   }),
 
   defineCommand({
@@ -572,7 +572,7 @@ export const commands: AnyCommand[] = [
     gate: { area: "devices", bridgeOff: true },
     invalidates: [...DEVICE_WRITE_TOPICS],
     params: z.object({ devices: devicesParam }),
-    run: (ctx, p) => eachDevice(ctx, p.devices, (id) => ctx.backend.device.setPaused(ctx.net, id, false)),
+    run: (ctx, p) => eachDevice(ctx, p.devices, (id) => overrideTimer(ctx, { kind: "device", id }, () => ctx.backend.device.setPaused(ctx.net, id, false))),
   }),
 
   defineCommand({

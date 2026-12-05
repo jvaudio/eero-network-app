@@ -106,6 +106,7 @@ export function followHostEvents(): () => void {
   const mesh = bridge();
   if (typeof mesh.on !== "function") return () => {};
   return mesh.on((event) => {
+    if (event.type === "timers.changed") invalidate(["timer.list", "device.", "profile.", "guest.", "events."]);
     if (event.type === "session.changed" && event.state === "signed_in") signedOutByUser = false;
     if (event.type === "session.changed" && event.state === "signed_out") {
       selectNetworkForView(null);
@@ -385,6 +386,7 @@ const RELATED: Record<string, ReadonlyArray<string>> = {
   profile: ["device."],
   eero: ["device.", "network."],
   guest: ["device."],
+  recovery: ["reservation.", "forward.", "profile.", "device.", "events."],
   // The routing lists share one routing read in core, and device detail shows a device's reservation.
   reservation: ["forward.", "pinhole.", "device."],
   forward: ["reservation.", "pinhole.", "device."],

@@ -225,6 +225,7 @@ export function mapDevice(raw: RawDeviceFull, opts: { blocked?: boolean; ratesAt
     ssid: blocked && raw.is_guest === undefined && !kind ? null : raw.is_guest === true || kind === "guest" ? "guest" : "main",
     eeroId: sourceUrl ? idFromUrl(sourceUrl) : null,
     band: connected ? b : null,
+    lastKnownBand: b,
     channel: connected ? num(raw.channel) : null,
     signal: connected && b !== "wired" && (signalDbm !== null || barsRaw !== null) ? { dbm: signalDbm, bars: barsRaw === null ? null : Math.max(0, Math.min(5, barsRaw)) } : null,
     link: connected ? link(raw) : null,

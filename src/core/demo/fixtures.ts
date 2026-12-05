@@ -320,6 +320,7 @@ function buildDevice(row: DeviceRow, n: number, now: number, lan: Lan): [M.Devic
     ssid: row.guest ? "guest" : row.blocked ? null : "main",
     eeroId,
     band: connected ? row.band : null,
+    lastKnownBand: row.blocked ? null : row.band,
     channel: live ? (radio?.channel ?? null) : null,
     signal: live ? { dbm, bars } : null,
     link: live

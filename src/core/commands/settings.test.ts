@@ -292,7 +292,7 @@ describe("settings.impact (demo)", () => {
     const registered = allCommands().filter((c) => c.effect === "disruptive").map((c) => c.id);
     const planned = ["settings.dns.set", "settings.dhcp.set", "settings.ipv6.set", "settings.wan.set", "settings.connection_mode.set", "settings.nat_randomization.set", "settings.mlo.set", "settings.legacy_mode.set", "updates.install", "eero.port.action"];
     // eero.restart, guest writes, pauses and blocks have their own impact copy (gateway-aware, guests only, the devices named).
-    const own = new Set(["eero.restart", "guest.disable", "guest.rename", "guest.password.set", "wifi.hide5g.set", "device.pause", "device.block", "profile.pause", "profile.unassigned.pause", "integrations.builtin.set"]);
+    const own = new Set(["eero.restart", "guest.disable", "guest.rename", "guest.password.set", "wifi.hide5g.set", "device.pause", "device.pause_for", "device.block", "profile.pause", "profile.pause_for", "profile.unassigned.pause", "integrations.builtin.set"]);
     for (const id of [...registered, ...planned].filter((id) => !own.has(id))) expect(IMPACT[id], id).toBeDefined();
   });
 

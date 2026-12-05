@@ -68,7 +68,7 @@ export function auditEntry(e: {
     effect: e.effect,
     ok: e.outcome.ok,
     ...(e.outcome.ok ? {} : { code: e.outcome.error.code }),
-    params: redactParams(e.params ?? {}),
+    params: e.id.startsWith("recovery.") ? {} : redactParams(e.params ?? {}),
   };
 }
 
