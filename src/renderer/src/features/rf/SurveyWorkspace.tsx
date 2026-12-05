@@ -1,10 +1,11 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
-import { bridge, useCommand, useQuery } from "~/app/useCommand";
+import { useId, useState, type FormEvent } from "react";
+import { useCommand, useQuery, useSelectedNetworkId } from "~/app/useCommand";
 import { Button } from "~/components/ui/button";
 import { Card, Section } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { datedName, saveTextFile } from "~/lib/saveFile";
 import type { Eero, Network } from "../../../../core/model";
+import { topologyNodeId } from "../../../../core/networkTopology";
 import type { FloorPlanImage } from "../../../../core/rf/floorPlan";
 import {
   surveyUnits, type compareSurveys, type exportSurveyComparison, type SurveyCapture, type SurveyMetric, type SurveyRun,
@@ -34,10 +35,6 @@ function floorPlanData(file: File): Promise<string> {
   });
 }
 
-export function surveyNodeKey(networkId: string, eeroId: string): string {
-  return `${encodeURIComponent(networkId)}/eero/${encodeURIComponent(eeroId)}`;
-}
-
 export function SurveyWorkspace() {
   const [open, setOpen] = useState(false);
   const [started, setStarted] = useState(false);
@@ -50,12 +47,9 @@ export function SurveyWorkspace() {
 
 function NetworkSurvey() {
   const network = useQuery<Network>("network.get");
-  const [selected, setSelected] = useState<string | undefined>();
-  useEffect(() => bridge().on?.((event) => {
-    if (event.type === "network.selected") setSelected(event.networkId);
-  }), []);
-  const id = network.data?.id;
-  if (!id || (selected && selected !== id)) return <p className="text-sm text-muted-foreground">{network.error?.message ?? "Loading the selected network…"}</p>;
+  const selected = useSelectedNetworkId();
+  const id = selected ?? network.data?.id;
+  if (!id) return <p className="text-sm text-muted-foreground">{network.error?.message ?? "Loading the selected network…"}</p>;
   return <SurveyEditor key={id} networkId={id} />;
 }
 
@@ -79,7 +73,7 @@ function SurveyEditor({ networkId }: { networkId: string }) {
   const [markMode, setMarkMode] = useState<"point" | "node">("point");
   const [pointName, setPointName] = useState("");
   const [nodeId, setNodeId] = useState("");
-  const nodeNames = Object.fromEntries((nodes.data ?? []).map((eero) => [surveyNodeKey(networkId, eero.id), eero.location]));
+  const nodeNames = Object.fromEntries((nodes.data ?? []).map((eero) => [topologyNodeId(networkId, "eero", eero.id), eero.location]));
   const ids = useId();
   const locked = busy || Boolean(result);
   const pass = before ? "After" : "Before";
