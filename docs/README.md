@@ -45,6 +45,7 @@ Open questions from every doc are gathered in [open-questions.md](open-questions
 | [ux/overview.md](ux/overview.md) | App shell, navigation, shortcuts and shared patterns |
 | [ux/sign-in.md](ux/sign-in.md) | Sign in, verify code, choose network, sign out |
 | [pages/overview.md](ux/pages/overview.md) | Overview |
+| [pages/network.md](ux/pages/network.md) | Network topology |
 | [pages/internet.md](ux/pages/internet.md) | Internet |
 | [pages/eeros.md](ux/pages/eeros.md) | eeros |
 | [pages/eero-detail.md](ux/pages/eero-detail.md) | eero detail |

@@ -76,7 +76,7 @@ describe("window-state.json", () => {
   });
 
   it("round-trips, and reads a missing file as nothing saved", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "mesh-ui-window-state-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "eero-network-app-window-state-"));
     dirs.push(dir);
     const file = path.join(dir, "window-state.json");
     expect(readWindowState(file)).toBeNull();

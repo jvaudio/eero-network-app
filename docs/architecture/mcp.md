@@ -1,36 +1,36 @@
 # MCP server
 
-`mesh-ui mcp` runs a Model Context Protocol server on stdio so AI agents can
+`eero-network-app mcp` runs a Model Context Protocol server on stdio so AI agents can
 manage the network with the same commands as the UI and CLI. It is part of the
 CLI (see [cli.md](cli.md)) and runs on the engine the CLI host builds, so it
-uses the same backend and session as `mesh-ui run`.
+uses the same backend and session as `eero-network-app run`.
 
 ## Setup
 
 ```sh
 # Claude Code
-claude mcp add mesh-ui -- mesh-ui mcp
+claude mcp add eero-network-app -- eero-network-app mcp
 
 # Codex
-codex mcp add mesh-ui -- mesh-ui mcp
+codex mcp add eero-network-app -- eero-network-app mcp
 
 # Antigravity
-agy mcp add mesh-ui mesh-ui mcp
+agy mcp add eero-network-app eero-network-app mcp
 
 # Demo network, for trying it out
-claude mcp add mesh-ui-demo -- mesh-ui mcp --demo
+claude mcp add eero-network-app-demo -- eero-network-app mcp --demo
 
 # Read-only: only query tools are listed
-claude mcp add mesh-ui -- mesh-ui mcp --read-only
+claude mcp add eero-network-app -- eero-network-app mcp --read-only
 ```
 
 Other clients use the same command in their config:
 
 ```json
-{ "mcpServers": { "mesh-ui": { "command": "mesh-ui", "args": ["mcp"] } } }
+{ "mcpServers": { "eero-network-app": { "command": "eero-network-app", "args": ["mcp"] } } }
 ```
 
-The user must be signed in (in the app or with `mesh-ui login`) on a machine
+The user must be signed in (in the app or with `eero-network-app login`) on a machine
 with a keychain. Without a saved session every tool returns `not_signed_in`
 with a message telling the user to sign in in the app.
 

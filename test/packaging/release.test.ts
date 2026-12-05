@@ -3,8 +3,7 @@
  * scripts/checksums.mjs and scripts/release-notes.mjs run for real on temp
  * files and the M5 review, and .github/workflows/release.yml gets a text
  * check of its triggers, publish flags, secrets and permissions. The
- * workflow itself only runs in GitHub Actions, from a tag or a manual
- * dry run by the maintainer.
+ * workflow itself runs on request and defaults to keeping packages on the runners.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -74,7 +73,7 @@ describe("scripts/release-notes.mjs", () => {
     for (const heading of ["## 1.", "## 2.", "## 3.", "## 5.", "## 6.", "## Manual checks"]) expect(r.stdout).not.toContain(heading);
     expect(fixed).toContain("macOS** builds are not signed or notarized yet");
     expect(fixed).toContain("System\n  Settings > Privacy & Security** and click **Open Anyway**");
-    expect(fixed).toContain('`xattr -d com.apple.quarantine "/Applications/Mesh UI.app"`');
+    expect(fixed).toContain('`xattr -d com.apple.quarantine "/Applications/Eero Network App.app"`');
     expect(fixed).toContain("Windows** builds are not signed yet");
     expect(fixed).toContain("More info");
     expect(fixed).toContain("SHA256SUMS.txt");
@@ -125,25 +124,26 @@ describe(".github/workflows/release.yml", () => {
     return out;
   }
 
-  it("triggers only on v* tags and a manual run with a dry_run input", () => {
+  it("requires a manual run and uses read-only repository access", () => {
     const on = topBlock("on");
-    const events = on.filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim().replace(/:.*/, ""));
-    expect(events).toEqual(["push", "workflow_dispatch"]);
-    const push = on.join("\n").split("workflow_dispatch:")[0];
-    expect(push).toMatch(/tags: \["v\*"\]/);
-    expect(push).not.toMatch(/branches|paths/);
-    const dispatch = on.join("\n").split("workflow_dispatch:")[1];
-    expect(dispatch).toMatch(/dry_run:[\s\S]*type: boolean[\s\S]*default: true/);
+    expect(on.filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:"]);
+    expect(on.join("\n")).toMatch(/upload_artifacts:[\s\S]*type: boolean[\s\S]*default: false/);
+    expect(topBlock("permissions").map((line) => line.trim())).toEqual(["contents: read"]);
+    expect(topBlock("env").map((line) => line.trim())).toContain('MESH_UI_HEADLESS: "1"');
+    const code = lines.join("\n");
+    expect(code).not.toMatch(/contents: write|gh release|actions\/download-artifact|pkkid\/mesh-ui/);
+    expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: inputs\.upload_artifacts && github\.repository == 'jvaudio\/eero-network-app'/g)).toHaveLength(3);
+    expect(jobs().linux).toMatch(/EERO_RELEASE_REPOSITORY: jvaudio\/eero-network-app\n\s+run: node scripts\/appimage-update-info.mjs dist/);
+    expect(code.match(/persist-credentials: false/g)).toHaveLength(3);
   });
 
-  it("has the four jobs (linux a two-arch matrix) and publishes only from a tag, never on a dry run", () => {
+  it("covers the release package platform and architecture matrix", () => {
     const j = jobs();
-    expect(Object.keys(j)).toEqual(["mac", "win", "linux", "publish"]);
-    expect(j.linux).toMatch(/runner: ubuntu-latest/);
-    expect(j.linux).toMatch(/runner: ubuntu-24\.04-arm/);
-    expect(j.linux).toMatch(/name: linux-\$\{\{ matrix\.arch \}\}/);
-    expect(j.publish).toMatch(/needs: \[mac, win, linux\]/);
-    expect(j.publish).toContain("if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.dry_run)");
+    expect(Object.keys(j)).toEqual(["mac", "win", "linux"]);
+    expect(j.mac).toMatch(/name: mac \(universal\)/);
+    expect(j.win).toMatch(/name: win \(x64, arm64\)/);
+    expect(j.linux).toMatch(/arch: x64\n\s+runner: ubuntu-latest/);
+    expect(j.linux).toMatch(/arch: arm64\n\s+runner: ubuntu-24\.04-arm/);
   });
 
   it("builds with --publish never everywhere", () => {
@@ -160,7 +160,7 @@ describe(".github/workflows/release.yml", () => {
 
   it("uses no secrets or environments: macOS and Windows ship unsigned for now", () => {
     const j = jobs();
-    for (const id of ["mac", "win", "linux", "publish"]) {
+    for (const id of ["mac", "win", "linux"]) {
       expect(j[id], id).not.toMatch(/environment:/);
       expect(j[id], id).not.toMatch(/secrets\./);
     }
@@ -189,38 +189,28 @@ describe(".github/workflows/release.yml", () => {
     expect(builder).not.toMatch(/^\s*notarize: true/m);
   });
 
-  it("grants contents: write only to publish", () => {
-    expect(topBlock("permissions").map((l) => l.trim())).toEqual(["contents: read"]);
-    const j = jobs();
-    expect(j.publish).toMatch(/permissions:\n\s+contents: write/);
-    expect(yml.match(/contents: write/g)).toHaveLength(1);
-    for (const id of ["mac", "win", "linux"]) expect(j[id]).not.toMatch(/permissions:/);
-  });
-
-  it("creates a draft release with gh, a pre-release for a -suffix tag", () => {
-    const j = jobs();
-    expect(j.publish).toMatch(/gh release create "\$TAG" release\/\* --draft/);
-    expect(j.publish).toContain('if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi');
-    expect(j.publish).toContain("node scripts/checksums.mjs release");
-    expect(j.publish).toContain("node scripts/release-notes.mjs");
-    expect(j.publish).toContain('if [ "$TAG" != "v$version" ]');
-  });
-
-  it("runs dist:smoke and one ui:shot of the overview per OS and uploads it", () => {
+  it("runs packaged and synthetic desktop smoke checks per OS", () => {
     const j = jobs();
     for (const id of ["mac", "win", "linux"]) {
       const steps = j[id] ?? "";
       const dir = steps.search(/run: pnpm dist:dir/);
       const smoke = steps.indexOf("run: pnpm dist:smoke");
-      // Windows passes 'overview' (Git bash rewrites '#/overview'); ui-shot adds the '#/'.
       const shot = steps.search(/run: pnpm ui:shot --route ('#\/overview'|overview) /);
       expect(dir, id).toBeGreaterThan(-1);
       expect(smoke, id).toBeGreaterThan(dir);
       expect(shot, id).toBeGreaterThan(smoke);
-      expect(steps, id).toMatch(/name: ui-shot-/);
-      // Every channel's update files (latest*.yml, or beta*.yml for a beta).
-      expect(steps, id).toMatch(/^ {12}dist\/\*\.yml$/m);
+      expect(steps, id).toMatch(/^ {6}- run: pnpm dist$/m);
     }
+    expect(j.linux).toContain("run: pnpm test:keychainless");
+  });
+
+  it("checks integration changes on all three desktop platforms", () => {
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).toMatch(/pull_request:\n\s+branches: \[eero\/integration\]/);
+    expect(ci).toMatch(/push:\n\s+branches: \[eero\/integration\]/);
+    expect(ci).toContain("os: [ubuntu-latest, macos-latest, windows-latest]");
+    expect(ci).toContain("persist-credentials: false");
+    for (const step of ["typecheck", "test", "build"]) expect(ci).toContain(`run: pnpm ${step}`);
   });
 
   it("builds the Windows installers with a short pnpm cache path (makensis MAX_PATH)", () => {

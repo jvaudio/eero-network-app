@@ -1,6 +1,6 @@
 # CLI
 
-`mesh-ui` is the command line surface. Anything a person can do in the window,
+`eero-network-app` is the command line surface. Anything a person can do in the window,
 the CLI can do headless, because both call the same `engine.execute` on the
 same command registry. The MCP server is a subcommand of the CLI (see
 [mcp.md](mcp.md)).
@@ -8,7 +8,7 @@ same command registry. The MCP server is a subcommand of the CLI (see
 ## How the CLI runs
 
 **Decision: the CLI runs through the Electron binary in headless mode.** The
-`mesh-ui` launcher starts the installed app binary with a `--cli` flag. Main
+`eero-network-app` launcher starts the installed app binary with a `--cli` flag. Main
 sees the flag before `app.whenReady()` and:
 
 - creates no window, hides the dock icon on macOS (`app.dock.hide()`) and
@@ -27,7 +27,7 @@ sees the flag before `app.whenReady()` and:
 
 **The CLI is always headless.** The CLI and MCP surfaces never show UI. On
 Linux the dev launcher (`scripts/mesh-ui-dev.mjs`) and the packaged
-`/usr/bin/mesh-ui` launcher (`build/linux/mesh-ui`) also remove `DISPLAY`
+`/usr/bin/eero-network-app` launcher (`build/linux/eero-network-app`) also remove `DISPLAY`
 and `WAYLAND_DISPLAY` from the child and add `--ozone-platform=headless
 --disable-gpu`, so it cannot reach the display server at all, even for an
 error during module load (before the handlers above exist), which Electron
@@ -41,8 +41,8 @@ out in either signs both out (the app hears about it on its next request and
 returns to sign-in).
 
 On Windows a GUI-subsystem `.exe` does not get a console, so the launcher
-there runs a small relay: `ELECTRON_RUN_AS_NODE=1 "Mesh UI.exe" cli-relay.js`,
-which spawns `"Mesh UI.exe" --cli ...` with piped stdio and forwards stdin,
+there runs a small relay: `ELECTRON_RUN_AS_NODE=1 "Eero Network App.exe" cli-relay.js`,
+which spawns `"Eero Network App.exe" --cli ...` with piped stdio and forwards stdin,
 stdout, stderr and the exit code. The relay has no access to the session; it
 only moves bytes. macOS and Linux run `--cli` directly.
 
@@ -57,22 +57,22 @@ Limits that follow from this:
 
 - On Linux with no keychain (no Secret Service or KWallet on the session bus,
   for example over plain SSH), the session cannot be saved, so every CLI run
-  starts signed out. `mesh-ui login` still works for one process, which makes
-  `mesh-ui mcp` usable but `mesh-ui run` one-shot. `--demo` always works.
+  starts signed out. `eero-network-app login` still works for one process, which makes
+  `eero-network-app mcp` usable but `eero-network-app run` one-shot. `--demo` always works.
 - Linux CLI runs always use `--ozone-platform=headless`, with or without a
   display server (both the packaged and the dev launcher set it, #115).
 
 ## Install
 
-The installer puts a `mesh-ui` launcher on `PATH`. Details per OS are in
+The installer puts a `eero-network-app` launcher on `PATH`. Details per OS are in
 [build-and-release.md](../platform/build-and-release.md#cli-launcher).
 
 | OS | Launcher |
 | --- | --- |
-| macOS | Symlink `/usr/local/bin/mesh-ui` to a script inside the app bundle, offered from Settings ("Install command line tool", needs an admin prompt) |
-| Windows | NSIS installer adds `<install dir>\bin` (holding `mesh-ui.cmd`) to the user `PATH` |
-| Linux deb / rpm | The package's after-install script writes the `/usr/bin/mesh-ui` launcher; after-remove deletes it |
-| Linux AppImage | "Install CLI" button on the Application page writes `~/.local/bin/mesh-ui` pointing at the AppImage path |
+| macOS | Symlink `/usr/local/bin/eero-network-app` to a script inside the app bundle, offered from Settings ("Install command line tool", needs an admin prompt) |
+| Windows | NSIS installer adds `<install dir>\bin` (holding `eero-network-app.cmd`) to the user `PATH` |
+| Linux deb / rpm | The package's after-install script writes the `/usr/bin/eero-network-app` launcher; after-remove deletes it |
+| Linux AppImage | "Install CLI" button on the Application page writes `~/.local/bin/eero-network-app` pointing at the AppImage path |
 
 The Settings button runs `app.cli.install` (`src/main/cli-install.ts`),
 which reports where the launcher is and whether it is on `PATH`
@@ -85,7 +85,7 @@ which reports where the launcher is and whether it is on `PATH`
   `export PATH=...` line for the bundle's `Contents/Resources/bin`, which
   needs no admin. `onPath` also counts `/etc/paths`, since an app opened
   from Finder gets a short `PATH`.
-- **AppImage** writes `~/.local/bin/mesh-ui` itself (no prompt). It is
+- **AppImage** writes `~/.local/bin/eero-network-app` itself (no prompt). It is
   offered only when the AppImage holds the running app (`APPDIR`), not when
   `APPIMAGE` leaked in from a parent process.
 - **deb, rpm, NSIS** only report the launcher their installer wrote;
@@ -100,7 +100,7 @@ which reports where the launcher is and whether it is on `PATH`
 ## Usage
 
 ```text
-mesh-ui <command> [options]
+eero-network-app <command> [options]
 
 Commands
   commands                 List every command (id, label, effect, params schema)
@@ -136,7 +136,7 @@ network in `settings.json` (use `run network.select` for that).
 
 ## Commands listing
 
-`mesh-ui commands` prints the registry. Table format:
+`eero-network-app commands` prints the registry. Table format:
 
 ```text
 ID                  EFFECT       LABEL
@@ -153,7 +153,7 @@ JSON format is an array of
 JSON Schema generated from the command's zod schema. This is the params
 documentation; there is no separate list to keep in sync.
 
-`mesh-ui help <id>` prints one command with its schema and an example.
+`eero-network-app help <id>` prints one command with its schema and an example.
 
 ## Output formats
 
@@ -210,7 +210,7 @@ Errors in table format go to stderr as one line: `error needs_confirm: ...`.
 
 ## Scripts
 
-`mesh-ui run file.jsonl` runs one command per line, in order, through the same
+`eero-network-app run file.jsonl` runs one command per line, in order, through the same
 `execute`:
 
 ```jsonl
@@ -238,32 +238,32 @@ format.
 
 ```sh
 # Who is online right now
-mesh-ui run device.list --params '{"connected": true}'
+eero-network-app run device.list --params '{"connected": true}'
 
 # Same, as JSON for jq
-mesh-ui run device.list --params '{"connected": true}' --format json | jq '.result[].name'
+eero-network-app run device.list --params '{"connected": true}' --format json | jq '.result[].name'
 
 # Pause a profile until it is resumed (disruptive: its devices go offline, needs --confirm)
-mesh-ui run profile.pause --params '{"profile": "Leo"}' --confirm
+eero-network-app run profile.pause --params '{"profile": "Leo"}' --confirm
 
 # Restart one eero (disruptive, needs --confirm)
-mesh-ui run eero.restart --params '{"eero": "Garage"}' --confirm
+eero-network-app run eero.restart --params '{"eero": "Garage"}' --confirm
 
 # Data used this week, per device
-mesh-ui run usage.breakdown --params '{"range": "week", "by": "device"}'
+eero-network-app run usage.breakdown --params '{"range": "week", "by": "device"}'
 
 # Params from a file
-mesh-ui run reservation.add --params @reservation.json
+eero-network-app run reservation.add --params @reservation.json
 
 # Try anything without an eero account
-mesh-ui --demo run eero.list
-MESH_UI_DEMO=1 mesh-ui run network.get
+eero-network-app --demo run eero.list
+MESH_UI_DEMO=1 eero-network-app run network.get
 
 # Run a script against the demo network
-mesh-ui --demo run evening.jsonl --keep-going
+eero-network-app --demo run evening.jsonl --keep-going
 
 # Sign in from the terminal
-mesh-ui login
+eero-network-app login
 ```
 
 ## Implementation

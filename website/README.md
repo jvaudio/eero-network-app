@@ -1,8 +1,7 @@
-# meshui.pkarma.com
+# Local website preview
 
 The project's website: one page with the headline, the app (click its sidebar to see each page) and the downloads.
-Plain HTML, CSS and JavaScript with no build step and no third-party requests; Cloudflare serves
-the files in `public/` as they are. Its look follows dalica.pkarma.com.
+Plain HTML, CSS, and JavaScript under `public/`. The interactive preview uses inherited Mesh UI demo screenshots.
 
 | Path | What |
 |---|---|
@@ -22,12 +21,9 @@ the files in `public/` as they are. Its look follows dalica.pkarma.com.
 python3 -m http.server 8000 --directory website/public
 ```
 
-## Deploy to Cloudflare
+## Hosting
 
-A Worker with static assets on the Free plan. Installers are not hosted here: the download links
-point at GitHub Releases. `wrangler.jsonc` attaches `meshui.pkarma.com` as the Worker's custom
-domain, so a deploy creates its DNS record and certificate. Deploy by hand from this folder once
-the change is on `main`: `npx wrangler deploy`. Then check `curl -sI https://meshui.pkarma.com/`.
+The local preview has no configured domain or deploy workflow. Feed and download links use [the approved fork's releases page](https://github.com/jvaudio/eero-network-app/releases).
 
 ## Editing the page
 
@@ -36,17 +32,7 @@ the change is on `main`: `npx wrangler deploy`. Then check `curl -sI https://mes
 - No `style="..."` attributes and no inline scripts: the Content-Security-Policy refuses them.
 - Every page fits a 320 px phone with no sideways scroll.
 - Keep it simple: no feature tour. The app's screens are documented in `docs/`.
-- Mesh UI is not affiliated with eero or Amazon; keep the footer line saying so.
-
-## Releasing a new version
-
-Add the release's changes as a new section at the top of `public/changes.html`. In `public/index.html` the version appears in the download heading and the links
-(`releases/download/v0.6.0/...`). Replace `0.6.0` and `0.6` with the new version, then check
-every link answers 200:
-
-```sh
-for u in $(grep -o 'https://github.com/pkkid/mesh-ui/releases/download/[^"]*' website/public/index.html); do curl -sIL -o /dev/null -w "%{http_code} $u\n" "$u"; done
-```
+- Keep Mesh UI attribution on the inherited preview and Eero Network App identity on the download links.
 
 ## The app in the hero
 

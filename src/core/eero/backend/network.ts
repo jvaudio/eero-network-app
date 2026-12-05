@@ -14,6 +14,7 @@ import type * as M from "../../model";
 import type { SiteHealthDetail } from "../../ops/sites";
 import { mapHealth, mapNetwork, mapNetworkSummary, mapPermissions, roleFor, toIso, unknownNetworkSummary } from "../map/network";
 import { asList, type RawAccount, type RawAccountNetworkRef, type RawNetwork, type RawPermissions } from "../raw";
+import { mapPlusNetworkStatus } from "../map/plus";
 import { idFromUrl, Links, networkPath, resolveUrl } from "../urls";
 import type { EeroArea, EeroContext } from "./index";
 
@@ -197,6 +198,18 @@ export const network: EeroArea<"network"> = (ctx) => {
     async get(id) {
       const [raw, perms] = await Promise.all([fetchNetwork(ctx, id), fetchPermissions(ctx, id)]);
       return mapNetwork(raw, { id, role: roleFor(perms, null) });
+    },
+
+    async capabilities(id) {
+      try {
+        const [raw, permissions] = await Promise.all([fetchNetwork(ctx, id), fetchPermissions(ctx, id)]);
+        return mapPlusNetworkStatus(id, raw, permissions);
+      } catch (err) {
+        if (err instanceof BackendError && (err.code === "network_error" || (err.detail?.status ?? 0) >= 500)) {
+          return mapPlusNetworkStatus(id, null, null);
+        }
+        throw err;
+      }
     },
 
     async health(id) {

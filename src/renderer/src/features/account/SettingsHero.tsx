@@ -1,16 +1,7 @@
 /**
- * Settings hero (docs/ux/pages/settings.md, Layout 1): the flat page header
- * with this copy of Mesh UI front and centre. The app icon, "Mesh UI 0.6.0",
- * the update status, then Electron, Platform, Release notes and Source and
- * issues stacked in one format (icon, then "Label value" or the link),
- * then Check for updates or Restart to update (the Automatic updates and Beta
- * updates switches live in Application settings). On the right, "eero details" in the same format: the
- * Support ID (with a copy icon), eero support articles and Show eero request
- * log.
- * It was the About side panel until 2026-11-21. The updater lives in main (src/main/updater.ts);
- * install kinds that cannot update themselves (deb, rpm, portable, dev) hide
- * the update controls and point at the release page. An unsigned macOS
- * build only checks: a newer version is `available` with a download link.
+ * The app identity, version and update status, followed by platform details.
+ * Only builds with a release feed expose update controls. The sidebar holds
+ * eero support details and access to the request log.
  */
 import { Atom, Check, CodeXml, Copy, Download, FileText, IdCard, LifeBuoy, Monitor, RefreshCw, RotateCw, ScrollText } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -26,8 +17,8 @@ import { cn } from "~/lib/utils";
 import { formatPercent, formatRelative } from "../../../../core/format";
 import type { Account, AppInfo, InstallKind, UpdateStatus } from "../../../../core/model";
 
-export const RELEASES_URL = "https://github.com/pkkid/mesh-ui/releases";
-const SOURCE_URL = "https://github.com/pkkid/mesh-ui";
+import { FORK_URL, RELEASES_URL, releaseUrl } from "../../../../shared/release";
+
 const EERO_SUPPORT_URL = "https://support.eero.com/hc/en-us";
 
 const OS_NAME: Record<AppInfo["os"], string> = { darwin: "macOS", win32: "Windows", linux: "Linux" };
@@ -36,7 +27,7 @@ const OS_NAME: Record<AppInfo["os"], string> = { darwin: "macOS", win32: "Window
 function unsupportedLine(install: InstallKind): string {
   if (install === "deb" || install === "rpm") return "Installed with a package manager. Update with apt or dnf.";
   if (install === "portable") return "Portable copy. Download new versions from the release page.";
-  return "Development build. Updates are off.";
+  return install === "dev" ? "Development build. Updates are off." : "Updates are unavailable in this build.";
 }
 
 /** The status dot and words for an update state. */
@@ -63,12 +54,6 @@ export function updateStatusLine(u: UpdateStatus, install: InstallKind, now: num
   }
 }
 
-/** The GitHub release page for a version (tags are `v<version>`), else the releases list. */
-export function releaseUrl(version: string | null): string {
-  return version ? `${RELEASES_URL}/tag/v${version}` : RELEASES_URL;
-}
-
-
 export function SettingsHero({ id }: { id?: string }) {
   const info = useQuery<AppInfo>("app.info", undefined, { poll: true });
   const account = useQuery<Account>("account.get", undefined, { poll: true });
@@ -90,7 +75,7 @@ export function SettingsHero({ id }: { id?: string }) {
       data-slot="settings-hero"
       className={cn("transition-opacity", info.fading && !app && "opacity-40")}
       icon={<AppIcon className="size-16" />}
-      title={<span className="tabular-nums">Mesh UI {app?.version ?? ""}</span>}
+      title={<span className="tabular-nums">Eero Network App {app?.version ?? ""}</span>}
       status={
         line ? (
           <>
@@ -98,7 +83,7 @@ export function SettingsHero({ id }: { id?: string }) {
             {error && <span className="text-destructive-foreground">{error.message}</span>}
             {/* Its own line under the update status, in that line's colour but not bold. */}
             <span className={cn("basis-full", line.tone === "muted" ? "text-muted-foreground" : "text-foreground/80")}>
-              Mesh UI is an independent app and is not made by eero or Amazon.
+              Eero Network App is an independent app and is not made by eero or Amazon.
             </span>
           </>
         ) : null
@@ -108,12 +93,8 @@ export function SettingsHero({ id }: { id?: string }) {
         <div className="flex flex-col gap-1.5">
           <InfoLine icon={<Atom />} label="Electron" value={app ? (app.electron ?? "-") : null} />
           <InfoLine icon={<Monitor />} label="Platform" value={app ? `${OS_NAME[app.os]} ${app.arch}` : null} />
-          <ExternalLink href={RELEASES_URL} icon={<ScrollText />}>
-            Release notes
-          </ExternalLink>
-          <ExternalLink href={SOURCE_URL} icon={<CodeXml />}>
-            Source and issues
-          </ExternalLink>
+          <ExternalLink href={RELEASES_URL} icon={<ScrollText />}>Release notes</ExternalLink>
+          <ExternalLink href={FORK_URL} icon={<CodeXml />}>Source and issues</ExternalLink>
         </div>
       }
       actions={
@@ -122,7 +103,7 @@ export function SettingsHero({ id }: { id?: string }) {
           <div className="flex flex-col gap-4">
             {update?.state === "downloading" && <Meter value={(update.progress ?? 0) * 100} label="Update download" className="w-64" />}
             {update?.state === "available" && (
-              <p className="max-w-md text-muted-foreground text-xs">This copy is not signed, so Mesh UI cannot install updates itself. Download the new version and replace the app.</p>
+              <p className="max-w-md text-muted-foreground text-xs">This copy is not signed, so Eero Network App cannot install updates itself. Download the new version and replace the app.</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
               {update?.state === "ready" && (
@@ -148,7 +129,7 @@ export function SettingsHero({ id }: { id?: string }) {
         )
       }
       aside={
-        // eero details: what belongs to the eero side, not this copy of Mesh UI, under a title like Signal's Signal spread.
+        // eero details: what belongs to the eero side, not this copy of Eero Network App, under a title like Signal's Signal spread.
         <div data-slot="eero-details" className="flex w-64 flex-col gap-2">
           <h2 className="font-semibold text-base text-foreground leading-7">eero details</h2>
           <div className="flex flex-col gap-1.5">

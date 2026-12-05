@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   type LucideIcon,
   MonitorSmartphone,
+  Network,
   Router,
   Settings,
   Signal,
@@ -28,6 +29,7 @@ import { type ComponentType, type LazyExoticComponent, lazy } from "react";
 
 export type RouteId =
   | "overview"
+  | "network"
   | "internet"
   | "eeros"
   | "eero"
@@ -74,6 +76,7 @@ export type PageProps = { params: Readonly<Record<string, string>> };
 // One route per line, in sidebar order.
 export const ROUTES: ReadonlyArray<RouteDef> = [
   { id: "overview", path: "/overview", title: "Overview", icon: LayoutDashboard, nav: "network", doc: "overview.md" },
+  { id: "network", path: "/network", title: "Network", icon: Network, nav: "network", doc: "network.md", keywords: "Topology Tree Map" },
   { id: "internet", path: "/internet", title: "Internet", icon: Globe, nav: "network", doc: "internet.md" },
   // Deep links to an Internet section (#/internet/history): the same page, no sidebar entry.
   { id: "internet", path: "/internet/:section", title: "Internet", icon: Globe, doc: "internet.md" },
@@ -114,6 +117,7 @@ export const page = (load: () => Promise<Record<string, unknown>>, name: string)
 //   overview: page(() => import("~/features/overview/OverviewView"), "OverviewView"),
 export const PAGES: Partial<Record<RouteId, Page>> = {
   overview: page(() => import("~/features/overview/OverviewView"), "OverviewView"),
+  network: page(() => import("~/features/network/NetworkPage"), "NetworkPage"),
   account: page(() => import("~/features/account/AccountPage"), "AccountPage"),
   settings: page(() => import("~/features/account/SettingsPage"), "SettingsPage"),
   devices: page(() => import("~/features/devices/DevicesPage"), "DevicesPage"),
