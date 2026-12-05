@@ -186,4 +186,17 @@ describe("mixed provider pilot", () => {
       upstream: { state: "unknown" },
     });
   });
+
+  it("drops a cancelled site read before calling any UniFi inventory endpoint", async () => {
+    const { fetch, read } = fixture();
+    const abort = new AbortController();
+    fetch.mockImplementationOnce(async (_request, options) => {
+      abort.abort();
+      expect(options?.signal?.aborted).toBe(true);
+      return page([{ id: site }]);
+    });
+
+    await expect(read(bridge, abort.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch.mock.calls).toHaveLength(1);
+  });
 });

@@ -9,6 +9,7 @@ type Unavailable = {
     | 'unsupported'
     | 'rate_limited'
     | 'unreachable'
+    | 'cancelled'
     | 'invalid_response'
 }
 
@@ -108,7 +109,7 @@ export function createUniFiReader(options: {
   origin: string
   readKey: () => Promise<string | null>
   fetch?: typeof fetch
-}): { readSite(siteId: string): Promise<UniFiSiteRead> } {
+}): { readSite(siteId: string, signal?: AbortSignal): Promise<UniFiSiteRead> } {
   const origin = canonicalOrigin(options.origin)
   const request = options.fetch ?? globalThis.fetch
 
@@ -122,6 +123,7 @@ export function createUniFiReader(options: {
     const seen = new Set<string>()
     let total: number | undefined
     for (let page = 0; page < maxPages; page += 1) {
+      if (siteReadSignal.aborted) return unavailable('unreachable')
       const offset = items.length
       const signal = AbortSignal.any([siteReadSignal, AbortSignal.timeout(timeoutMs)])
       let response: Response
@@ -172,7 +174,9 @@ export function createUniFiReader(options: {
   }
 
   return {
-    async readSite(siteId) {
+    async readSite(siteId, signal) {
+      const cancelled = () => bothUnavailable(unavailable('cancelled'))
+      if (signal?.aborted) return cancelled()
       if (!origin) return bothUnavailable(unavailable('unreachable'))
       if (!id.safeParse(siteId).success) return bothUnavailable(unavailable('site_unavailable'))
 
@@ -182,12 +186,15 @@ export function createUniFiReader(options: {
       } catch {
         return bothUnavailable(unavailable('missing_credentials'))
       }
+      if (signal?.aborted) return cancelled()
       if (!key || !key.trim() || /[^\x21-\x7e]/.test(key)) {
         return bothUnavailable(unavailable('missing_credentials'))
       }
 
-      const siteReadSignal = AbortSignal.timeout(siteReadTimeoutMs)
+      const timeout = AbortSignal.timeout(siteReadTimeoutMs)
+      const siteReadSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
       const sites = await list(prefix, key, siteSchema, siteReadSignal)
+      if (signal?.aborted) return cancelled()
       if (sites.state === 'unavailable') return bothUnavailable(sites)
       const normalizedId = siteId.toLowerCase()
       if (!sites.value.some((site) => site.id === normalizedId)) {
@@ -199,7 +206,7 @@ export function createUniFiReader(options: {
         list(`${path}/devices`, key, deviceSchema, siteReadSignal),
         list(`${path}/clients`, key, clientSchema, siteReadSignal),
       ])
-      return { devices, clients }
+      return signal?.aborted ? cancelled() : { devices, clients }
     },
   }
 }

@@ -57,7 +57,7 @@ export type UniFiBinding = {
   connectionId: string;
   siteId: string;
   upstreamDeviceId?: string;
-  readSite(siteId: string): Promise<UniFiSiteRead>;
+  readSite(siteId: string, signal?: AbortSignal): Promise<UniFiSiteRead>;
 };
 
 type MixedProviderOptions = {
@@ -115,8 +115,10 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
     }
   }
 
-  return async function readMixedProviderSite(networkId: string): Promise<MixedProviderSnapshot> {
+  return async function readMixedProviderSite(networkId: string, signal?: AbortSignal): Promise<MixedProviderSnapshot> {
+    signal?.throwIfAborted();
     const membership = await backend.network.list();
+    signal?.throwIfAborted();
     if (!membership.some((entry) => entry.id === networkId)) {
       throw new CommandError("access_denied", "This eero network is outside the account's membership.");
     }
@@ -124,6 +126,7 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
       backend.account.get(),
       backend.network.permissions(networkId),
     ]);
+    signal?.throwIfAborted();
     if (!account.id || permissionFor(permissions, "network")?.read !== true) {
       throw new CommandError("access_denied", "This eero network is unavailable to the signed-in account.");
     }
@@ -143,6 +146,7 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
         }));
       }),
     ]);
+    signal?.throwIfAborted();
 
     const mode = network.state === "available" ? network.value.mode : null;
     const nodeFeed: Feed<EeroScope, EeroNode[]> = nodes.state === "available" ? {
@@ -163,13 +167,15 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
       return { eero, unifi: { state: "not_read", reason: mode === null ? "mode_unknown" : "not_bridged" }, upstream: unknown };
     }
     const binding = await findBinding(account.id, networkId).catch(() => undefined);
+    signal?.throwIfAborted();
     if (!binding) {
       return { eero, unifi: { state: "not_read", reason: binding === null ? "not_paired" : "binding_unavailable" }, upstream: unknown };
     }
 
     const unifiScope: UniFiScope = { provider: "unifi", connectionId: binding.connectionId, siteId: binding.siteId };
     const requestedAt = stamp();
-    const remote = await binding.readSite(binding.siteId).catch(() => null);
+    const remote = await binding.readSite(binding.siteId, signal).catch(() => null);
+    signal?.throwIfAborted();
     // The two UniFi feeds share one read window. A device's observation time
     // can be earlier than this read, including when the controller caches data.
     const readCompletedAt = stamp();
