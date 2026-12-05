@@ -11,6 +11,8 @@ export interface SiteHealthDetail {
 
 export interface SiteHealthReading {
   health: "healthy" | "degraded" | "offline" | "unknown";
+  /** Source poll time for a cached collector reading. Omit for a just-completed direct read. */
+  observedAt?: number;
   firmware: string | null;
   recentIncidents: readonly SiteHealthDetail[] | null;
   problems: readonly SiteHealthDetail[] | null;
@@ -177,8 +179,15 @@ export class SiteHealthScheduler {
         site.lastPollFailed = true;
         return;
       }
+      const now = this.now();
+      const observedAt = reading.observedAt ?? now;
+      if (!Number.isSafeInteger(observedAt) || observedAt < 0 || observedAt > now) {
+        site.lastPollFailed = true;
+        return;
+      }
+      if (site.lastSuccessfulPoll !== null && observedAt < site.lastSuccessfulPoll) return;
       site.reading = copyReading(reading);
-      site.lastSuccessfulPoll = this.now();
+      site.lastSuccessfulPoll = observedAt;
       site.lastPollFailed = false;
     } catch {
       if (this.sites.get(id) === site) site.lastPollFailed = true;

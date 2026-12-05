@@ -31,7 +31,7 @@ export type OperationsOptions = {
   delivery?: Omit<DeliveryOptions, "getPolicy" | "signal">;
 };
 
-type RuleEntry = { rule: AlertRule; state?: AlertState };
+type RuleEntry = { rule: AlertRule; activatedAt: number; state?: AlertState };
 type SiteState = {
   descriptor: AuthorizedSite;
   rules: Map<string, RuleEntry>;
@@ -84,9 +84,9 @@ export class SiteOperations {
   private replaceMembership(authorized: readonly AuthorizedSite[]): void {
     const ids = new Set(authorized.map(site => site.id));
     let changed = false;
-    for (const id of this.sites.keys()) {
+    for (const [id, site] of this.sites) {
       if (!ids.has(id)) {
-        this.stopDelivery(this.sites.get(id)!);
+        this.stopDelivery(site);
         this.sites.delete(id);
         changed = true;
       }
@@ -168,12 +168,16 @@ export class SiteOperations {
   }
 
   async overview() {
+    const generation = this.generation;
     await this.readHealth();
+    this.requireCurrentSession(generation);
     return this.scheduler.list();
   }
 
   async detail(siteId: string) {
+    const generation = this.generation;
     await this.readHealth();
+    this.requireCurrentSession(generation);
     const site = this.requireSite(siteId);
     return {
       site: this.scheduler.get(siteId),
@@ -189,26 +193,34 @@ export class SiteOperations {
   }
 
   async saveRule(rule: AlertRule): Promise<void> {
+    const generation = this.generation;
     await this.checkMembership();
+    this.requireCurrentSession(generation);
     const site = this.requireSite(rule.siteId, true);
     try {
       validateAlertRule(rule);
     } catch (error) {
       throw new CommandError("bad_params", error instanceof RangeError ? error.message : "Invalid alert rule.");
     }
-    if (!site.rules.has(rule.id) && site.rules.size >= MAX_RULES_PER_SITE) {
+    const existing = site.rules.get(rule.id);
+    if (existing && JSON.stringify(existing.rule) === JSON.stringify(rule)) return;
+    if (!existing && site.rules.size >= MAX_RULES_PER_SITE) {
       throw new CommandError("bad_params", "This site already has the maximum number of rules.");
     }
-    site.rules.set(rule.id, { rule: structuredClone(rule) });
+    site.rules.set(rule.id, { rule: structuredClone(rule), activatedAt: this.now() });
   }
 
   async removeRule(siteId: string, ruleId: string): Promise<void> {
+    const generation = this.generation;
     await this.checkMembership();
+    this.requireCurrentSession(generation);
     this.requireSite(siteId, true).rules.delete(ruleId);
   }
 
   async acknowledge(siteId: string, ruleId: string, incidentId: string): Promise<void> {
+    const generation = this.generation;
     await this.checkMembership();
+    this.requireCurrentSession(generation);
     const entry = this.requireSite(siteId, true).rules.get(ruleId);
     if (!entry?.state || entry.state.incident?.id !== incidentId) {
       throw new CommandError("bad_params", "The incident is no longer active.");
@@ -217,7 +229,9 @@ export class SiteOperations {
   }
 
   async configureDelivery(siteId: string, kind: DeliveryKind, endpoint: string | null): Promise<void> {
+    const generation = this.generation;
     await this.checkMembership();
+    this.requireCurrentSession(generation);
     const site = this.requireSite(siteId, true);
     const existing = site.delivery.get(kind);
     if (endpoint === null) {
@@ -234,6 +248,10 @@ export class SiteOperations {
     if (existing?.destination.endpoint === candidate.endpoint) return;
     existing?.active?.abort();
     site.delivery.set(kind, { destination: candidate, result: null, pending: [] });
+  }
+
+  private requireCurrentSession(generation: number): void {
+    if (this.generation !== generation) throw new CommandError("access_denied", "The site session changed.");
   }
 
   private requireSite(siteId: string, manageAlerts = false): SiteState {
@@ -256,7 +274,9 @@ export class SiteOperations {
     for (const entry of site.rules.values()) {
       const { metric } = entry.rule;
       const failedRead = { siteId: site.descriptor.id, metric, at: now, value: null };
-      const { state, events } = evaluateAlert(entry.rule, entry.state, measurements ? latest.get(metric) : failedRead, now);
+      const sample = measurements ? latest.get(metric) : failedRead;
+      const { state, events } = evaluateAlert(entry.rule, entry.state,
+        sample && sample.at >= entry.activatedAt ? sample : undefined, now);
       entry.state = state;
       for (const event of events) {
         site.history.unshift(event);

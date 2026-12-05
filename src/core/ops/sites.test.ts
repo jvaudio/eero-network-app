@@ -126,3 +126,24 @@ describe("SiteHealthScheduler", () => {
     expect(sites.get("bravo")?.problems?.[0]?.label).toBe(sharedName);
   });
 });
+
+it("preserves the source poll time for cached readings", async () => {
+  let now = 1_000;
+  let observedAt = 700;
+  const scheduler = new SiteHealthScheduler({
+    concurrency: 2, deadlineMs: 10, staleAfterMs: 250, now: () => now,
+    read: async () => ({
+      health: "healthy", observedAt, firmware: "fixture", recentIncidents: [], problems: [],
+    }),
+  });
+  scheduler.setAuthorizedSites([{ id: "site", name: "Synthetic site" }]);
+  await scheduler.poll();
+  expect(scheduler.get("site")).toMatchObject({ lastSuccessfulPoll: 700, freshness: "stale" });
+  now = 1_050;
+  observedAt = 1_040;
+  await scheduler.poll();
+  expect(scheduler.get("site")).toMatchObject({ lastSuccessfulPoll: 1_040, freshness: "current" });
+  observedAt = 699;
+  await scheduler.poll();
+  expect(scheduler.get("site")).toMatchObject({ lastSuccessfulPoll: 1_040, freshness: "current" });
+});
