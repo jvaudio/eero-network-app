@@ -60,11 +60,20 @@ export type UniFiBinding = {
   readSite(siteId: string, signal?: AbortSignal): Promise<UniFiSiteRead>;
 };
 
-type MixedProviderOptions = {
-  backend: Pick<Backend, "account" | "network" | "eero" | "device">;
+type ScopedProviderOptions = {
+  backend: Pick<Backend, "network" | "eero" | "device">;
   /** Host-owned binding lookup. The eero account ID and UniFi credential stay in the host. */
   findBinding(accountId: string, networkId: string): Promise<UniFiBinding | null>;
   now?: () => number;
+};
+
+type MixedProviderOptions = ScopedProviderOptions & { backend: Pick<Backend, "account" | "network" | "eero" | "device"> };
+
+export type AuthorizedMixedSite = {
+  accountId: string;
+  networkId: string;
+  /** Aborted by the owner of the membership grant on revocation or session change. */
+  signal: AbortSignal;
 };
 
 function eeroUnavailable(err: unknown): UnavailableReason {
@@ -94,7 +103,34 @@ function unifiStatus(value: string): Status {
 }
 
 /** Read a single eero deployment and its explicitly bound UniFi site. */
-export function createMixedProviderReader({ backend, findBinding, now = Date.now }: MixedProviderOptions) {
+export function createMixedProviderReader(options: MixedProviderOptions) {
+  const { backend } = options;
+  const read = createScopedReader(options);
+  return async (networkId: string, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const membership = await backend.network.list();
+    signal?.throwIfAborted();
+    if (!membership.some((entry) => entry.id === networkId)) {
+      throw new CommandError("access_denied", "This eero network is outside the account's membership.");
+    }
+    const account = await backend.account.get();
+    return read(account.id, networkId, signal);
+  };
+}
+
+type ScopedCapabilityRead = (networkId: string) => Promise<{ networkId: string; mode: ConnectionMode | null }>;
+
+/** Read inside the host's existing site authorization. */
+export function createAuthorizedMixedProviderReader(options: ScopedProviderOptions & {
+  readCapabilities: ScopedCapabilityRead;
+}) {
+  const read = createScopedReader(options);
+  return ({ accountId, networkId, signal }: AuthorizedMixedSite) => read(accountId, networkId, signal);
+}
+
+function createScopedReader({
+  backend, findBinding, readCapabilities, now = Date.now,
+}: ScopedProviderOptions & { readCapabilities?: ScopedCapabilityRead }) {
   const stamp = () => new Date(now()).toISOString();
 
   async function observe<T>(
@@ -115,32 +151,39 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
     }
   }
 
-  return async function readMixedProviderSite(networkId: string, signal?: AbortSignal): Promise<MixedProviderSnapshot> {
-    signal?.throwIfAborted();
-    const membership = await backend.network.list();
-    signal?.throwIfAborted();
-    if (!membership.some((entry) => entry.id === networkId)) {
-      throw new CommandError("access_denied", "This eero network is outside the account's membership.");
+  async function modeFor(networkId: string, reportedMode: ConnectionMode | null): Promise<ConnectionMode | null> {
+    if (!readCapabilities) return reportedMode;
+    try {
+      const evidence = await readCapabilities(networkId);
+      return evidence.networkId === networkId ? evidence.mode : null;
+    } catch {
+      return null;
     }
-    const [account, permissions] = await Promise.all([
-      backend.account.get(),
-      backend.network.permissions(networkId),
-    ]);
+  }
+
+  return async function readMixedProviderSite(
+    accountId: string, networkId: string, signal?: AbortSignal,
+  ): Promise<MixedProviderSnapshot> {
     signal?.throwIfAborted();
-    if (!account.id || permissionFor(permissions, "network")?.read !== true) {
+    if (!accountId) throw new CommandError("access_denied", "The current eero account is unavailable.");
+    const permissions = await backend.network.permissions(networkId);
+    signal?.throwIfAborted();
+    if (permissionFor(permissions, "network")?.read !== true) {
       throw new CommandError("access_denied", "This eero network is unavailable to the signed-in account.");
     }
 
-    const scope: EeroScope = { provider: "eero", accountScope: hashIdentity(account.id), networkId };
+    const scope: EeroScope = { provider: "eero", accountScope: hashIdentity(accountId), networkId };
     const [network, nodes, clients] = await Promise.all([
       observe(scope, permissions, "network", async () => {
         const network = await backend.network.get(networkId);
-        return { name: network.name, status: network.status, mode: network.connectionMode };
+        if (network.id !== networkId) throw new Error("Mismatched eero network.");
+        signal?.throwIfAborted();
+        return { name: network.name, status: network.status, mode: await modeFor(networkId, network.connectionMode) };
       }),
       observe(scope, permissions, "eeros", () => backend.eero.list(networkId)),
       observe(scope, permissions, "devices", async () => {
         return (await backend.device.list(networkId)).map((client) => ({
-          id: hashIdentity(account.id, networkId, client.id),
+          id: hashIdentity(accountId, networkId, client.id),
           name: client.nickname ?? client.name,
           connected: client.connected,
         }));
@@ -166,7 +209,7 @@ export function createMixedProviderReader({ backend, findBinding, now = Date.now
     if (mode !== "bridged") {
       return { eero, unifi: { state: "not_read", reason: mode === null ? "mode_unknown" : "not_bridged" }, upstream: unknown };
     }
-    const binding = await findBinding(account.id, networkId).catch(() => undefined);
+    const binding = await findBinding(accountId, networkId).catch(() => undefined);
     signal?.throwIfAborted();
     if (!binding) {
       return { eero, unifi: { state: "not_read", reason: binding === null ? "not_paired" : "binding_unavailable" }, upstream: unknown };
