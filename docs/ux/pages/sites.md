@@ -14,6 +14,14 @@ The account supplies current membership. Site reads share the app's eero request
 budget. One failed site read leaves the other sites visible. The incident list
 uses the site's retained WAN history and displays the first observed time.
 
+## Read-only mixed-provider inventory
+
+On a host with provider pairing enabled, open a site and select **Read inventory**.
+The panel shows eero and UniFi feeds separately, including empty lists, unavailable
+data, and the last read time. UniFi device health comes from the configured
+gateway's adopted-device entry. It describes the device as reported by the
+controller. [Host setup and the demo](../../architecture/mixed-provider-pilot.md)
+
 ## Alert operations
 
 Site owners can set numeric or binary conditions, minimum breach and recovery

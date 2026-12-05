@@ -31,7 +31,7 @@ import type { TimerService } from "./timers/service";
 import { withBoundEeroSession } from "./eero/client";
 import { withCommand } from "./eero/inspect";
 import { demoOperationsSource } from "./ops/demo";
-import { SiteOperations, type OperationsOptions } from "./ops/operations";
+import { SiteOperations, type OperationsOptions, type SiteInventoryReader } from "./ops/operations";
 import { siteWanEvidence } from "./ops/monitoring";
 import { providerOperationsSource, type SiteProviderSidecar } from "./ops/provider";
 import { fileMonitoringStore, memoryMonitoringStore } from "./monitoring/store";
@@ -40,8 +40,9 @@ import type { MonitoringStore } from "./monitoring/types";
 export type EngineOptions = {
   backend: Backend;
   operations?: SiteOperations;
-  operationsOptions?: Omit<OperationsOptions, "source" | "now" | "evaluateOnRead">;
+  operationsOptions?: Omit<OperationsOptions, "source" | "now" | "evaluateOnRead" | "readInventory">;
   siteProviderSidecar?: SiteProviderSidecar;
+  siteProviderInventory?: SiteInventoryReader;
   /** Defaults to every spec in src/core/commands. */
   commands?: AnyCommand[];
   /** Defaults to an in-memory store. */
@@ -283,7 +284,7 @@ export function createEngine(opts: EngineOptions): Engine {
     ? fileMonitoringStore(join(host.configDir, backend.fake ? "monitoring-fake" : "monitoring"), { now })
     : memoryMonitoringStore({ now }));
   const source = backend.kind === "demo"
-    ? demoOperationsSource(backend, now)
+    ? demoOperationsSource(backend, now, opts.siteProviderSidecar)
     : backend.siteOperations && providerOperationsSource(
       backend.siteOperations,
       opts.siteProviderSidecar,
@@ -291,6 +292,7 @@ export function createEngine(opts: EngineOptions): Engine {
     );
   const operations = opts.operations ?? (source && new SiteOperations({
     source, now, evaluateOnRead: backend.kind === "demo",
+    readInventory: opts.siteProviderInventory,
     collectionEnabled: async siteId => (await monitoring.read(siteId)).preferences.enabled === true,
     ...opts.operationsOptions,
   }));

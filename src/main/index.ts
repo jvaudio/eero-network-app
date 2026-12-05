@@ -64,6 +64,7 @@ import { isAmazonSignInContents } from "./amazon-native-signin";
 import { createHostActions } from "./host-actions";
 import { detectInstallKind } from "./install-kind";
 import { configPaths, resolveConfigDir } from "./paths";
+import { configureProviderHost } from "./provider-host";
 import { createDesktopWakeTransport } from "./wake";
 import { createSecretStore, keychainName } from "./secret-store";
 import { previewUpdate } from "./updater";
@@ -277,6 +278,7 @@ async function buildEngine(m: EngineMode, surface: Surface, dir: string, setting
   const allowedDestinations = await loadOperationsDestinations(path.join(opsDir, "destinations.json"), options);
   return createEngine({
     backend,
+    ...await configureProviderHost({ backend, mode: m.mode, env: process.env }),
     settings,
     surface,
     operationsOptions: {

@@ -2,9 +2,10 @@ import type { Backend } from "../backend";
 import { healthIssues } from "../commands/network";
 import type { AlertMeasurement } from "./alerts";
 import type { OperationsSource } from "./operations";
+import { readProviderSidecar, type SiteProviderSidecar } from "./provider";
 import type { SiteHealthReading } from "./sites";
 
-export function demoOperationsSource(backend: Backend, now: () => number): OperationsSource {
+export function demoOperationsSource(backend: Backend, now: () => number, sidecar?: SiteProviderSidecar): OperationsSource {
   return {
     async membership() {
       if (!(await backend.auth.status()).signedIn) return [];
@@ -16,7 +17,7 @@ export function demoOperationsSource(backend: Backend, now: () => number): Opera
         manageAlerts: site.role === "owner",
       }));
     },
-    async read({ id: siteId }) {
+    async read({ accountId, id: siteId }, signal) {
       const [network, eeros, devices] = await Promise.all([
         backend.network.health(siteId),
         backend.eero.list(siteId),
@@ -38,6 +39,12 @@ export function demoOperationsSource(backend: Backend, now: () => number): Opera
         { siteId, at, metric: "jitterMs", value: loss === 0 ? 4 : loss === 10 ? 24 : null },
         { siteId, at, metric: "gatewayUnreachable", value: health === "unknown" ? null : Number(health === "offline") },
       ];
+      const mode = sidecar && accountId
+        ? await backend.network.capabilities(siteId).then(result => result.mode, () => null)
+        : null;
+      const upstream = sidecar && accountId && mode === "bridged"
+        ? await readProviderSidecar(sidecar, accountId, siteId, signal)
+        : null;
       return {
         health,
         problems,
@@ -45,6 +52,7 @@ export function demoOperationsSource(backend: Backend, now: () => number): Opera
         recentIncidents: null,
         firmware: eeros.find(eero => eero.isGateway)?.firmware ?? null,
         measurements,
+        upstream,
       };
     },
   };
