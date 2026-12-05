@@ -15,6 +15,7 @@ export const SCENARIOS = {
   eero_offline: "The Garage eero on Maple Street is offline and its devices have dropped.",
   empty_network: "Maple Street has its eeros but no devices and no profiles yet.",
   many_devices: "Maple Street with 120 more devices, to check long lists (Devices, the detail page switcher).",
+  large_network: "Maple Street with 500 devices, to check the Network topology at scale.",
   slow: "The default fixtures, but every read takes a moment (about 1.5 s), to show loading states.",
   errors: "The default fixtures, but every read fails with eero_error, to show error states. Sign-in still works.",
   admin: "Every network is shared with you as an admin and none is owned, so the account can be deleted.",
@@ -104,6 +105,10 @@ export function applyScenario(fx: DemoFixtures, name: ScenarioName, now: number)
       if (maple) addDevices(maple, 120);
       return { signedIn: true, reads: "normal" };
 
+    case "large_network":
+      if (maple) addDevices(maple, Math.max(0, 500 - maple.devices.length));
+      return { signedIn: true, reads: "normal" };
+
     case "empty_network":
       if (maple) {
         maple.devices = [];
@@ -118,7 +123,7 @@ export function applyScenario(fx: DemoFixtures, name: ScenarioName, now: number)
   }
 }
 
-/** Invented names for `many_devices`: a room and a thing, numbered past the first round. */
+/** Invented names for the large demo inventories: a room and a thing, numbered past the first round. */
 const ROOMS = ["Attic", "Back Porch", "Basement", "Den", "Garage", "Guest Room", "Hallway", "Kitchen", "Laundry", "Office", "Patio", "Studio"];
 const THINGS = ["Camera", "Lamp", "Plug", "Sensor", "Speaker", "Switch", "Tablet", "Thermostat", "TV"];
 
