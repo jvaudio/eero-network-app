@@ -47,5 +47,10 @@ movement.
 Demo and local fake modes use a deterministic probe fixture. The provider
 adapter records network status reports independently. It does not infer local
 gateway, WAN or cloud reachability without a probe bound to that network.
+The monitoring page and CSV use the selected desktop WAN probe's stored
+samples and preserve the observation time and viewpoint. Both external
+targets must fail to infer a WAN outage. An unavailable cloud check, including
+one blocked by DNS, leaves cloud reachability unknown. Disabling the probe
+retains this history and removes its current status.
 Usage is collected when `network.capabilities` explicitly allows its read.
 Billing and quiet hours follow the network time zone, falling back to UTC.

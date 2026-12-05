@@ -7,6 +7,8 @@ import { watchedDeviceIds } from "../monitoring/source";
 import { speedSettings } from "../monitoring/speed";
 import type { MonitoringData, MonitoringObservation, MonitoringPartition } from "../monitoring/types";
 import { type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
+import { desktopWanBinding } from "../wan/desktopBinding";
+import { desktopReachabilityObservations } from "../wan/monitoring";
 
 const HOUR = 3_600_000;
 const WEEK = 7 * 24 * HOUR;
@@ -33,9 +35,12 @@ function devicesOf(preferences: MonitoringData) {
   }));
 }
 
-function history(partition: MonitoringPartition, now: number) {
+function history(partition: MonitoringPartition, now: number, desktopSite: string | undefined) {
   const settings = prefsOf(partition.preferences);
-  const outage = outageHistory(partition.observations, now);
+  const observations = desktopSite === undefined ? partition.observations :
+    [...partition.observations, ...desktopReachabilityObservations(partition, desktopSite)];
+  const outage = outageHistory(observations, now);
+  const hostActive = settings.enabled && desktopWanBinding(partition.preferences) !== null;
   const speeds = partition.observations.filter((row) => row.kind === "speed" && row.observedAt <= now).map((row) => ({
     at: row.observedAt,
     downMbps: typeof row.data.downMbps === "number" ? row.data.downMbps : null,
@@ -51,7 +56,7 @@ function history(partition: MonitoringPartition, now: number) {
     settings,
     outages: outage.intervals.filter((row) => row.state !== "healthy").reverse(),
     reachabilityCoverage: outage.intervals.filter((row) => row.attribution === "inferred"),
-    current: outage.current,
+    current: outage.current.filter((interval) => interval.source?.kind !== "host" || hostActive),
     speeds,
     schedule: {
       nextAt: speedSettings(partition.preferences).nextAt,
@@ -60,9 +65,9 @@ function history(partition: MonitoringPartition, now: number) {
   };
 }
 
-function dashboard(partition: MonitoringPartition, now: number) {
+function dashboard(partition: MonitoringPartition, now: number, desktopSite: string | undefined) {
   const { observations, preferences } = partition;
-  const { reachabilityCoverage, ...events } = history(partition, now);
+  const { reachabilityCoverage, ...events } = history(partition, now, desktopSite);
   const devices = devicesOf(preferences);
   const from = now - WEEK;
   const to = now;
@@ -122,6 +127,10 @@ type EvidenceRow = {
   rating?: string | null;
 };
 
+function desktopSite(ctx: CommandContext): string | undefined {
+  return ctx.backend.kind === "eero" && !ctx.backend.fake ? ctx.net : undefined;
+}
+
 export const commands: AnyCommand[] = [
   defineCommand({
     id: "monitoring.zone.get",
@@ -143,7 +152,7 @@ export const commands: AnyCommand[] = [
     params: z.object({}),
     effect: "query",
     async run(ctx): Promise<MonitoringDashboard> {
-      return { networkId: ctx.net, ...dashboard(await ctx.monitoring.read(ctx.net), ctx.now()) };
+      return { networkId: ctx.net, ...dashboard(await ctx.monitoring.read(ctx.net), ctx.now(), desktopSite(ctx)) };
     },
   }),
   defineCommand({
@@ -259,7 +268,7 @@ export const commands: AnyCommand[] = [
     params: z.object({}),
     effect: "query",
     async run(ctx) {
-      const events = history(await ctx.monitoring.read(ctx.net), ctx.now());
+      const events = history(await ctx.monitoring.read(ctx.net), ctx.now(), desktopSite(ctx));
       const probes = new Map<string, string>();
       function exportViewpoint(source: (typeof events.outages)[number]["source"]) {
         if (!source?.viewpoint) return null;

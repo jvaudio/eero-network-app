@@ -102,6 +102,9 @@ function usagePoints(observations: MonitoringObservation[], now: number, tz: str
       if (typeof at !== "number" || !Number.isFinite(at) || at < from || at >= to || at > snapshot.observedAt || dayStart(at, tz) !== at) continue;
       if (typeof down !== "number" || typeof up !== "number" || !Number.isSafeInteger(down) || !Number.isSafeInteger(up) ||
         !Number.isSafeInteger(down + up) || down < 0 || up < 0) continue;
+      // The usage command keeps its numeric JSON contract when a direction is
+      // absent. Billing needs measured totals and retains legacy unmarked days.
+      if (!preferVerified && reported === false) continue;
       const stamped = typeof sampledAt === "number" && Number.isFinite(sampledAt) && sampledAt >= at && sampledAt <= snapshot.observedAt;
       const asOf = stamped ? sampledAt : snapshot.observedAt;
       const verified = stamped && reported === true && complete === true && at < dayStart(asOf, tz);

@@ -99,7 +99,11 @@ async function fetchSeries(ctx: CommandContext, q: UsageQuery): Promise<M.UsageS
   });
   if (todaysHours.length === 0) return s;
   const part = todaysHours.reduce((t, p) => ({ down: t.down + p.down, up: t.up + p.up }), { down: 0, up: 0 });
-  return { ...s, points: [...s.points, { at: new Date(today).toISOString(), ...part }] };
+  const point = withReportedUsageDirections(
+    { at: new Date(today).toISOString(), ...part },
+    todaysHours.every(usageDirectionsReported),
+  );
+  return { ...s, points: [...s.points, point] };
 }
 
 /** The network's IANA zone, which every bucket is aligned to. */

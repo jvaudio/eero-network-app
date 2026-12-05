@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POLL } from "../poll";
 import {
   DEVICE_ASSOCIATION_FEED,
   type DeviceAssociation,
@@ -149,6 +150,45 @@ function associationEvents(rows: MonitoringObservation[], window: Window, source
     previous = snapshot;
   }
   return events;
+}
+
+/** Project verified, selected desktop WAN observations into the baseline outage feed. */
+export function desktopReachabilityObservations(partition: MonitoringPartition, networkId: string): MonitoringObservation[] {
+  const viewpoint = identifier.safeParse(partition.preferences[WAN_PROBE_VIEWPOINT_PREFERENCE]);
+  if (!viewpoint.success) return [];
+
+  function signal(reading: WanQualitySample["targets"][number] | undefined) {
+    if (!reading || reading.limitation || reading.attempted === 0) return "unknown";
+    return reading.received > 0 ? "up" : "down";
+  }
+
+  return partition.observations.flatMap((row): MonitoringObservation[] => {
+    if (row.source.kind !== "host" || row.source.viewpoint !== viewpoint.data ||
+        row.data.networkId !== networkId || row.collectedAt < row.observedAt) return [];
+    const id = `reachability:${row.id}`;
+    if (row.kind === "gap" && row.data.feed === WAN_QUALITY_FEED) {
+      return [{ ...row, id, data: { ...row.data, feed: "reachability" } }];
+    }
+    if (row.kind !== WAN_QUALITY_FEED || row.freshness.state === "unavailable") return [];
+    const parsed = targets.safeParse(row.data.targets);
+    if (!parsed.success) return [];
+    const external = parsed.data.filter(({ target }) => target === "external").map(signal);
+    // A response from either independent external target establishes WAN
+    // reachability. Both need to fail before inferring loss of WAN.
+    const wan = external.includes("up") ? "up" :
+      external.length === 2 && external.every((state) => state === "down") ? "down" : "unknown";
+    return [{
+      ...row,
+      id,
+      kind: "reachability",
+      freshness: { state: "current", expiresAt: row.observedAt + 2 * POLL.network * 1_000 },
+      data: {
+        gateway: signal(parsed.data.find(({ target }) => target === "gateway")),
+        wan,
+        cloud: signal(parsed.data.find(({ target }) => target === "eero-cloud")),
+      },
+    }];
+  });
 }
 
 /** Read within the partition that the command engine already authorized for this network. */

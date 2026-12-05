@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createFakeEero } from "../../../test/fake-eero/server";
-import type { SecretStore } from "../backend";
+import { composeBackend, type SecretStore } from "../backend";
 import { createDemoBackend } from "../demo";
 import { createEeroBackend } from "../eero/backend";
 import { createEngine } from "../engine";
@@ -14,6 +14,9 @@ import { fileMonitoringStore, memoryMonitoringStore } from "../monitoring/store"
 import { DEVICE_ASSOCIATION_FEED, type DeviceAssociationObservation, type MonitoringData, type MonitoringObservation } from "../monitoring/types";
 import { allCommands } from "../registry";
 import { defineCommand } from "../spec";
+import { DESKTOP_WAN_BINDING_PREFERENCE } from "../wan/desktopBinding";
+import { encodeWanMonitoringObservation, WAN_PROBE_VIEWPOINT_PREFERENCE, WAN_QUALITY_FEED } from "../wan/monitoring";
+import { assessWanQuality, type WanTargetObservation } from "../wan/quality";
 import type { MonitoringDashboard } from "./monitoring";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -178,7 +181,7 @@ describe("monitoring command surfaces and collection", () => {
       source: { kind: "fake" },
     });
     expect(dataAllowance(rows, NOW, billingPreferences({ billingDay: 19 }))).toMatchObject({
-      state: "partial", usedBytes: 0, projectedBytes: 0,
+      state: withUpload ? "partial" : "unavailable", usedBytes: withUpload ? 0 : null, projectedBytes: withUpload ? 0 : null,
     });
   });
 
@@ -238,6 +241,63 @@ describe("monitoring command surfaces and collection", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("shows bound desktop gateway, WAN, and cloud failures with time, gaps, stale coverage and redacted export", async () => {
+    let now = NOW;
+    const backend = composeBackend("eero", createDemoBackend({ clock: () => now }));
+    const engine = createEngine({ backend, clock: () => now });
+    const source = { kind: "host", viewpoint: "desktop:00000000-0000-0000-0000-000000000001" } as const;
+    const targets = ["gateway", "external", "external", "dns", "eero-cloud"] as const;
+    const reading = (observedAt: number, failure: string, cloudDnsUnavailable = false) =>
+      encodeWanMonitoringObservation(assessWanQuality({
+        networkId: net, origin: "desktop-local", observedAt,
+        targets: targets.map((target, index): WanTargetObservation => {
+          const unavailable = target === "eero-cloud" && cloudDnsUnavailable;
+          const up = target !== failure && !unavailable;
+          return { target, targetId: String(index), attempted: unavailable ? 0 : 3, received: up ? 3 : 0,
+            latencyMs: up ? 1 : null, jitterMs: up ? 0 : null,
+            ...(unavailable ? { limitation: "cloud-dns-unavailable" } : {}) };
+        }),
+      }), source, observedAt + 5);
+
+    const start = now - 6 * PERIOD;
+    const unknownCloud = start + 4 * PERIOD;
+    const gapAt = start + 3 * PERIOD;
+    const gap = { ...row("gap", "binding-gap", gapAt, {
+      networkId: net, feed: WAN_QUALITY_FEED, from: gapAt, to: gapAt + 1, lostBinding: true,
+    }), source };
+    await engine.monitoring.update(net, ({ preferences, observations }) => {
+      preferences.enabled = true;
+      preferences[WAN_PROBE_VIEWPOINT_PREFERENCE] = source.viewpoint;
+      preferences[DESKTOP_WAN_BINDING_PREFERENCE] = { version: 1, viewpoint: source.viewpoint, lanFingerprint: "a".repeat(64) };
+      observations.push(reading(start, "gateway"), reading(start + PERIOD, "external"), reading(start + 2 * PERIOD, "eero-cloud"),
+        gap, reading(unknownCloud, "dns", true), {
+          ...reading(unknownCloud - 5, "gateway"), id: "other-binding", source: { ...source, viewpoint: "foreign-viewpoint" },
+        }, {
+          ...reading(unknownCloud - 5, "gateway"), id: "other-site", data: { ...reading(unknownCloud - 5, "gateway").data, networkId: "other" },
+        });
+    });
+    const dashboard = await engine.execute<MonitoringDashboard>("monitoring.get", prefs);
+    if (!dashboard.ok) throw new Error(dashboard.error.message);
+    expect(dashboard.result.outages.filter(({ state }) => state !== "unobserved").toReversed()).toEqual(
+      ["gateway", "wan", "cloud"].map((state, index) => ({
+        state, from: start + index * PERIOD, to: start + (index + 1) * PERIOD, durationMs: PERIOD,
+        source, attribution: "inferred", reason: null,
+      })),
+    );
+    expect(dashboard.result.outages).toContainEqual(expect.objectContaining({ state: "unobserved", from: gapAt, to: unknownCloud, source }));
+    expect(dashboard.result.current).toContainEqual(expect.objectContaining({ state: "unobserved", from: now, reason: "stale", source }));
+    const exportResult = await engine.execute<string>("monitoring.export", prefs);
+    if (!exportResult.ok) throw new Error(exportResult.error.message);
+    for (const state of ["gateway", "wan", "cloud"]) expect(exportResult.result).toContain(`${state},inferred,host`);
+    expect(exportResult.result).toContain("Probe 1");
+    expect(exportResult.result).not.toContain(source.viewpoint);
+
+    await engine.monitoring.update(net, ({ preferences }) => { delete preferences[DESKTOP_WAN_BINDING_PREFERENCE]; });
+    now += 1;
+    const disabled = await engine.execute<MonitoringDashboard>("monitoring.get", prefs);
+    expect(disabled).toMatchObject({ ok: true, result: { current: [], outages: expect.arrayContaining([expect.objectContaining({ state: "cloud" })]) } });
   });
 
   it("leases collection to one app process and releases on explicit quit", async () => {

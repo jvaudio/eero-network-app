@@ -233,13 +233,15 @@ export function outageHistory(
   if (!hasReachability) {
     const firstGap = gapsFor(timeline, "reachability")[0];
     if (firstGap && firstGap.from <= now) {
+      const source = timeline.find((row) => row.kind === "gap" && row.data.feed === "reachability" &&
+        row.data.from === firstGap.from && row.source.kind === "host")?.source ?? null;
       const missing = {
         from: firstGap.from,
         to: now,
         durationMs: now - firstGap.from,
         state: "unobserved",
         attribution: "unobserved",
-        source: null,
+        source,
         reason: "coverage-gap",
       } as const;
       if (missing.durationMs > 0) intervals.push(missing);
