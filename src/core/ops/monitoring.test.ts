@@ -10,15 +10,71 @@ import type { SecretStore } from "../backend";
 import { createEeroBackend } from "../eero/backend";
 import { createEngine } from "../engine";
 import { createMonitoringCollector } from "../monitoring/collector";
-import { fileMonitoringStore } from "../monitoring/store";
+import { fileMonitoringStore, memoryMonitoringStore } from "../monitoring/store";
 import { encodeWanMonitoringObservation, FIXTURE_WAN_VIEWPOINT } from "../wan/monitoring";
-import { assessWanQuality } from "../wan/quality";
+import { assessWanQuality, type WanTargetObservation } from "../wan/quality";
+import type { WanHistoryResult } from "../commands/wan";
 import { createOperationsConfigStore } from "./config-store";
 import { loadOperationsDestinations } from "./destination-config";
 import { siteWanEvidence } from "./monitoring";
 
 const first = "100001";
 const second = "100002";
+
+it("projects the same conflicts, gaps and measured zero into site alerts and ISP evidence", async () => {
+  const now = Date.UTC(2026, 10, 20, 12);
+  const measuredAt = now - 360_000;
+  const conflictAt = measuredAt + 120_000;
+  const gapFrom = conflictAt + 30_000;
+  const gapTo = now - 1;
+  const fake = createFakeEero({ now: () => now });
+  const token = fake.signIn();
+  const secrets: SecretStore = { load: async () => token, save: async () => "memory", clear: async () => {}, storage: async () => "memory" };
+  const backend = createEeroBackend({ origin: fake.origin, fetch: fake.fetch, secrets });
+  const monitoring = memoryMonitoringStore({ now: () => now });
+  const engine = createEngine({ backend, monitoring, clock: () => now });
+  const source = { kind: "fake", viewpoint: FIXTURE_WAN_VIEWPOINT } as const;
+  const targets = (["gateway", "external", "external", "dns", "eero-cloud"] as const).map((target, index) => ({
+    target, targetId: String(index + 1), attempted: 3, received: 3, latencyMs: 0, jitterMs: 0,
+  }));
+  const rowAt = (observedAt: number, readings: WanTargetObservation[] = targets) => encodeWanMonitoringObservation(
+    assessWanQuality({ networkId: first, observedAt, origin: "synthetic", targets: readings }), source, observedAt,
+  );
+  const changed = targets.map((target) => target.target === "gateway" ? { ...target, latencyMs: 5 } : target);
+  const limited = targets.map((target) => target.target === "eero-cloud"
+    ? { ...target, attempted: 1, received: 1, latencyMs: 12, jitterMs: null, limitation: "cloud-dns-unavailable" as const } : target);
+  const conflict = rowAt(conflictAt, changed);
+  await monitoring.update(first, ({ observations }) => observations.push(
+    rowAt(measuredAt, limited),
+    rowAt(conflictAt),
+    { ...conflict, id: conflict.id + ":alternate" },
+    rowAt(gapFrom + 1),
+    { id: "evidence-gap", kind: "gap", observedAt: gapTo, collectedAt: gapTo, source,
+      freshness: { state: "unavailable", reason: "synthetic-gap" },
+      data: { networkId: first, feed: "wan-quality", from: gapFrom, to: gapTo, lostBinding: true } },
+  ));
+
+  const { measurements } = await siteWanEvidence(monitoring, "fake", first, now);
+  const valueAt = (at: number, metric: string) => measurements.find((row) => row.at === at && row.metric === metric)?.value;
+  expect(valueAt(measuredAt, "lossPercent")).toBe(0);
+  expect(valueAt(measuredAt + 1, "lossPercent")).toBeNull();
+  expect(valueAt(measuredAt, "eeroUnreachable")).toBeNull();
+  expect(valueAt(conflictAt, "lossPercent")).toBeNull();
+  expect(valueAt(gapFrom, "lossPercent")).toBeNull();
+  expect(valueAt(gapFrom + 1, "lossPercent")).toBeUndefined();
+
+  const result = await engine.execute<WanHistoryResult["evidence"]>("wan.evidence.export", { networkId: first });
+  if (!result.ok) throw new Error(result.error.message);
+  expect(result.result.targetSummaries).toEqual(expect.arrayContaining([
+    expect.objectContaining({ target: "external", attempted: 6, received: 6, lossPercent: 0 }),
+    expect.objectContaining({ target: "eero-cloud", attempted: 1, received: 1, lossPercent: null, latency: { count: 1, min: 12, max: 12, mean: 12 } }),
+  ]));
+  expect(result.result.gaps).toEqual(expect.arrayContaining([
+    expect.objectContaining({ from: new Date(measuredAt).toISOString(), reason: "missing-samples" }),
+    expect.objectContaining({ from: new Date(conflictAt).toISOString(), reason: "insufficient-data" }),
+    expect.objectContaining({ from: new Date(gapFrom).toISOString(), reason: "binding-unavailable" }),
+  ]));
+});
 
 it("collects site alerts through MON, restores rules and checkpoints, and sends only explicit loopback opt-in", async ({ skip }) => {
   const root = await mkdtemp(join(tmpdir(), "eero-ops-restart-"));

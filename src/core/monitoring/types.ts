@@ -49,6 +49,8 @@ export type MonitoringPartition = {
 export type MonitoringStore = {
   read(networkId: string): Promise<MonitoringPartition>;
   readPreferences?(networkId: string): Promise<MonitoringData>;
+  /** Read policy inside a synchronous final commit guard. */
+  readPreferencesNow?(networkId: string): MonitoringData;
   enabledNetworkIds?(): Promise<string[]>;
   tryCollectorLease?(owner: string, durationMs: number): Promise<boolean>;
   releaseCollectorLease?(owner: string): Promise<void>;

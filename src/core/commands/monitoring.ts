@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { CommandError } from "../errors";
 import { toCsv } from "../format";
-import { outageHistory, presenceHistory } from "../monitoring/events";
+import { desktopProbeLabels, outageHistory, presenceHistory } from "../monitoring/events";
 import { billingPreferences, dailyUsage, dataAllowance, weeklyEvents } from "../monitoring/report";
 import { watchedDeviceIds } from "../monitoring/source";
 import { speedSettings } from "../monitoring/speed";
 import type { MonitoringData, MonitoringObservation, MonitoringPartition } from "../monitoring/types";
 import { type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
+import { desktopProbeGap } from "../monitoring/desktopGap";
 import { desktopWanBinding } from "../wan/desktopBinding";
-import { desktopReachabilityObservations } from "../wan/monitoring";
+import { desktopReachabilityObservations, WAN_PROBE_VIEWPOINT_PREFERENCE, WAN_QUALITY_FEED } from "../wan/monitoring";
 
 const HOUR = 3_600_000;
 const WEEK = 7 * 24 * HOUR;
@@ -37,10 +38,37 @@ function devicesOf(preferences: MonitoringData) {
 
 function history(partition: MonitoringPartition, now: number, desktopSite: string | undefined) {
   const settings = prefsOf(partition.preferences);
-  const observations = desktopSite === undefined ? partition.observations :
-    [...partition.observations, ...desktopReachabilityObservations(partition, desktopSite)];
+  const selected = desktopSite === undefined ? undefined : partition.preferences[WAN_PROBE_VIEWPOINT_PREFERENCE];
+  const closedViews = new Map<string, number>();
+  if (desktopSite !== undefined) {
+    for (const row of partition.observations) {
+      if (row.kind === "gap" && row.source.kind === "host" && row.source.viewpoint &&
+          row.data.feed === WAN_QUALITY_FEED && row.data.networkId === desktopSite &&
+          row.data.bindingEnded === true && row.collectedAt <= now) {
+        const latest = closedViews.get(row.source.viewpoint) ?? -Infinity;
+        closedViews.set(row.source.viewpoint, Math.max(latest, row.observedAt));
+      }
+    }
+  }
+  const observations = partition.observations.filter((row) => row.source.kind !== "host" &&
+    (desktopSite === undefined || (row.source.kind !== "demo" && row.source.kind !== "fake")));
   const outage = outageHistory(observations, now);
-  const hostActive = settings.enabled && desktopWanBinding(partition.preferences) !== null;
+  if (desktopSite !== undefined) {
+    for (const [view, closedAt] of closedViews) {
+      if (view === selected) continue;
+      const history = desktopReachabilityObservations(partition, desktopSite, closedAt, view);
+      outage.intervals.push(...outageHistory(history, closedAt).intervals);
+    }
+    if (typeof selected === "string") {
+      const history = desktopReachabilityObservations(partition, desktopSite, now, selected);
+      const desktop = outageHistory(history, now);
+      const hostActive = settings.enabled && desktopWanBinding(partition.preferences)?.viewpoint === selected;
+      outage.intervals.push(...desktop.intervals);
+      outage.current.push(...desktop.current.map((interval) => hostActive ? interval :
+        { ...interval, state: "unobserved" as const, attribution: "unobserved" as const }));
+    }
+  }
+  const intervals = outage.intervals.sort((a, b) => a.from - b.from);
   const speeds = partition.observations.filter((row) => row.kind === "speed" && row.observedAt <= now).map((row) => ({
     at: row.observedAt,
     downMbps: typeof row.data.downMbps === "number" ? row.data.downMbps : null,
@@ -54,9 +82,9 @@ function history(partition: MonitoringPartition, now: number, desktopSite: strin
     ? lastRun.data.outcome : speeds.length ? "completed" : null;
   return {
     settings,
-    outages: outage.intervals.filter((row) => row.state !== "healthy").reverse(),
-    reachabilityCoverage: outage.intervals.filter((row) => row.attribution === "inferred"),
-    current: outage.current.filter((interval) => interval.source?.kind !== "host" || hostActive),
+    outages: intervals.filter((row) => row.state !== "healthy").reverse(),
+    reachabilityCoverage: intervals.filter((row) => row.attribution === "inferred"),
+    current: outage.current,
     speeds,
     schedule: {
       nextAt: speedSettings(partition.preferences).nextAt,
@@ -176,7 +204,7 @@ export const commands: AnyCommand[] = [
     async run(ctx, changes) {
       let start = false;
       let toggled = false;
-      const { preferences } = await ctx.monitoring.update(ctx.net, ({ preferences: prefs }) => {
+      const { preferences } = await ctx.monitoring.update(ctx.net, ({ preferences: prefs, observations }) => {
         const current = prefsOf(prefs);
         const next = { ...current, ...changes };
         if ((next.quietStart === null) !== (next.quietEnd === null)) {
@@ -186,6 +214,10 @@ export const commands: AnyCommand[] = [
           prefs.enablementRevision = (typeof prefs.enablementRevision === "number" ? prefs.enablementRevision : 0) + 1;
           start = next.enabled;
           toggled = true;
+          const binding = desktopSite(ctx) && desktopWanBinding(prefs);
+          if (binding && !next.enabled) {
+            observations.push(desktopProbeGap(ctx.net, binding.viewpoint, ctx.now(), "Local monitoring paused"));
+          }
         }
         if (next.speedIntervalHours !== current.speedIntervalHours) {
           prefs.speedRevision = (typeof prefs.speedRevision === "number" ? prefs.speedRevision : 0) + 1;
@@ -269,15 +301,17 @@ export const commands: AnyCommand[] = [
     effect: "query",
     async run(ctx) {
       const events = history(await ctx.monitoring.read(ctx.net), ctx.now(), desktopSite(ctx));
-      const probes = new Map<string, string>();
+      const desktopProbes = desktopProbeLabels([...events.outages, ...events.current]);
+      const fixtures = new Map<string, string>();
       function exportViewpoint(source: (typeof events.outages)[number]["source"]) {
         if (!source?.viewpoint) return null;
-        if (source.viewpoint === "eero-cloud" && source.kind !== "host") return "eero cloud";
+        if (source.kind === "host") return desktopProbes.get(source.viewpoint);
+        if (source.viewpoint === "eero-cloud") return "eero cloud";
         const key = JSON.stringify(source);
-        const known = probes.get(key);
+        const known = fixtures.get(key);
         if (known) return known;
-        const label = `Probe ${probes.size + 1}`;
-        probes.set(key, label);
+        const label = `Probe ${fixtures.size + 1}`;
+        fixtures.set(key, label);
         return label;
       }
       const rows: EvidenceRow[] = [

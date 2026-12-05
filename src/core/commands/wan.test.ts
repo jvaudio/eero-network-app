@@ -78,7 +78,7 @@ describe("WAN commands", () => {
     expect(read.mock.calls).toEqual([[LAKE]]);
     expect(resultForLake).toMatchObject({
       availability: kind === "host" ? "recorded" : "synthetic",
-      latestSample: { observedAt: NOW - 33_000, state: "dns-only" },
+      latestSample: kind === "host" ? null : { observedAt: NOW - 33_000, state: "dns-only" },
       evidence: {
         qualitySampleCount: 1,
         probeViewpoint: kind === "host" ? "desktop-local" : "synthetic",
@@ -113,6 +113,21 @@ describe("WAN commands", () => {
     expect(history.timeline.gaps).toContainEqual(expect.objectContaining({ reason: "lifecycle-gap" }));
     expect(history.evidence.targetSummaries).toContainEqual(expect.objectContaining({ target: "external", lossPercent: expect.any(Number) }));
     expect(history.evidence.targetSummaries.find(({ target }) => target === "external")?.lossPercent).toBeGreaterThan(0);
+  });
+
+  it("keeps a recorded zero speed in Demo evidence when example probes are shown", async () => {
+    const { engine } = fixtures();
+    const at = NOW - 5_000;
+    await engine.monitoring.update(MAPLE, ({ observations }) => {
+      observations.push({
+        id: "demo-speed", kind: "speed", observedAt: at, collectedAt: at,
+        source: { kind: "demo" }, freshness: { state: "historical" },
+        data: { downMbps: 0, upMbps: null, scheduled: true },
+      });
+    });
+    const report = await result(engine.execute<WanHistoryResult["evidence"]>("wan.evidence.export", { networkId: MAPLE }));
+    expect(report.qualitySampleCount).toBeGreaterThan(0);
+    expect(report.speed).toMatchObject({ download: { measurements: { count: 1, mean: 0 } }, upload: { measurements: null } });
   });
 
   it("exports only the redacted evidence and includes older observations in the 24-hour range", async () => {

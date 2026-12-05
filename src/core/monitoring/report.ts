@@ -102,14 +102,14 @@ function usagePoints(observations: MonitoringObservation[], now: number, tz: str
       if (typeof at !== "number" || !Number.isFinite(at) || at < from || at >= to || at > snapshot.observedAt || dayStart(at, tz) !== at) continue;
       if (typeof down !== "number" || typeof up !== "number" || !Number.isSafeInteger(down) || !Number.isSafeInteger(up) ||
         !Number.isSafeInteger(down + up) || down < 0 || up < 0) continue;
-      // The usage command keeps its numeric JSON contract when a direction is
-      // absent. Billing needs measured totals and retains legacy unmarked days.
-      if (!preferVerified && reported === false) continue;
       const stamped = typeof sampledAt === "number" && Number.isFinite(sampledAt) && sampledAt >= at && sampledAt <= snapshot.observedAt;
       const asOf = stamped ? sampledAt : snapshot.observedAt;
       const verified = stamped && reported === true && complete === true && at < dayStart(asOf, tz);
       const previous = days.get(at);
       if (preferVerified && previous && (previous.verified === verified ? asOf < previous.asOf : previous.verified)) continue;
+      // A later incomplete read invalidates a legacy estimate. It cannot erase
+      // a completed day already verified with both directions.
+      if (!preferVerified && previous?.verified && reported === false) continue;
       days.set(at, {
         bytes: down + up,
         complete: at < capturedDay,
@@ -127,7 +127,8 @@ export function dataAllowance(observations: MonitoringObservation[], now: number
   const timezone = monitoringTimezone(observations);
   const { from, to } = billingWindow(now, timezone, preferences.billingDay);
   const today = dayStart(now, timezone);
-  const days = usagePoints(observations, now, timezone, from, to);
+  const points = usagePoints(observations, now, timezone, from, to);
+  const days = new Map([...points].filter(([, day]) => day.reported !== false));
   const elapsedDays = dayCount(from, today, timezone);
   const complete = [...days.values()].filter((day) => day.complete);
   const usedBytes = days.size > 0 ? [...days.values()].reduce((sum, day) => sum + day.bytes, 0) : null;

@@ -24,6 +24,16 @@ export type OutageInterval = Period & {
   reason: string | null;
 };
 
+export function desktopProbeLabels(rows: Array<{ from: number; source: { kind: string; viewpoint?: string | null } | null }>) {
+  const labels = new Map<string, string>();
+  for (const { source } of rows.toSorted((a, b) => a.from - b.from)) {
+    if (source?.kind === "host" && source.viewpoint && !labels.has(source.viewpoint)) {
+      labels.set(source.viewpoint, `Probe ${labels.size + 1}`);
+    }
+  }
+  return labels;
+}
+
 function sourceKey(source: MonitoringSource | null): string {
   return JSON.stringify([source?.kind, source?.viewpoint]);
 }

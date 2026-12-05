@@ -287,17 +287,24 @@ describe("monitoring command surfaces and collection", () => {
       })),
     );
     expect(dashboard.result.outages).toContainEqual(expect.objectContaining({ state: "unobserved", from: gapAt, to: unknownCloud, source }));
-    expect(dashboard.result.current).toContainEqual(expect.objectContaining({ state: "unobserved", from: now, reason: "stale", source }));
+    expect(dashboard.result.current).toContainEqual(expect.objectContaining({
+      state: "unobserved", from: unknownCloud + 1.5 * PERIOD, to: now, reason: "stale", source,
+    }));
     const exportResult = await engine.execute<string>("monitoring.export", prefs);
     if (!exportResult.ok) throw new Error(exportResult.error.message);
     for (const state of ["gateway", "wan", "cloud"]) expect(exportResult.result).toContain(`${state},inferred,host`);
     expect(exportResult.result).toContain("Probe 1");
     expect(exportResult.result).not.toContain(source.viewpoint);
 
-    await engine.monitoring.update(net, ({ preferences }) => { delete preferences[DESKTOP_WAN_BINDING_PREFERENCE]; });
+    expect(await engine.execute("monitoring.settings.set", { ...prefs, enabled: false })).toMatchObject({ ok: true });
+    const disabledAt = now;
     now += 1;
     const disabled = await engine.execute<MonitoringDashboard>("monitoring.get", prefs);
-    expect(disabled).toMatchObject({ ok: true, result: { current: [], outages: expect.arrayContaining([expect.objectContaining({ state: "cloud" })]) } });
+    expect((await engine.monitoring.read(net)).observations).toContainEqual(expect.objectContaining({
+      kind: "gap", source, data: expect.objectContaining({ feed: WAN_QUALITY_FEED, from: disabledAt }),
+    }));
+    expect(disabled).toMatchObject({ ok: true, result: { current: expect.arrayContaining([expect.objectContaining({ state: "unobserved", source })]),
+      outages: expect.arrayContaining([expect.objectContaining({ state: "cloud" })]) } });
   });
 
   it("leases collection to one app process and releases on explicit quit", async () => {

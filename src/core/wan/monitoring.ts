@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { POLL } from "../poll";
+import { MONITORING_INTERVAL_MS } from "../monitoring/source";
 import {
   DEVICE_ASSOCIATION_FEED,
   type DeviceAssociation,
@@ -11,7 +11,7 @@ import {
 import { assessWanQuality, WAN_PROBE_LIMITS, type WanQualitySample } from "./quality";
 import { nodeTimelineEvents } from "./nodeEvents";
 import type { WanSpeedSample } from "./report";
-import type { WanTimelineEvent, WanTimelineInput } from "./timeline";
+import { buildWanTimeline, type WanTimelineEvent, type WanTimelineInput } from "./timeline";
 
 export const WAN_QUALITY_FEED = "wan-quality";
 export const FIXTURE_WAN_VIEWPOINT = "fixture-wan";
@@ -20,7 +20,7 @@ export const WAN_PROBE_VIEWPOINT_PREFERENCE = "wanProbeViewpoint";
 type ProbeKind = Extract<MonitoringSource["kind"], "host" | "demo" | "fake">;
 type ProbeSource = { kind: ProbeKind; viewpoint: string };
 type Window = Pick<WanTimelineInput, "networkId" | "from" | "to" | "maxSampleGapMs" | "correlationWindowMs">;
-type Period = { from: number; to: number; bindingUnavailable: boolean };
+type Period = { from: number; to: number; bindingUnavailable: boolean; untilNextSample?: boolean };
 
 const probeOrigin = (kind: ProbeKind): WanQualitySample["origin"] => kind === "host" ? "desktop-local" : "synthetic";
 const timestamp = (value: unknown): value is number =>
@@ -102,7 +102,10 @@ function scopedGaps(rows: MonitoringObservation[], feed: string, source: Monitor
     const fromSource = row.source.kind === source.kind &&
       (row.source.viewpoint === undefined || row.source.viewpoint === source.viewpoint);
     return (fromLifecycle && scope == null) || (scope === feed && (fromLifecycle || fromSource))
-      ? [{ from, to, bindingUnavailable: scope === WAN_QUALITY_FEED && row.data.lostBinding === true }] : [];
+      ? [{
+        from, to, bindingUnavailable: scope === WAN_QUALITY_FEED && row.data.lostBinding === true,
+        untilNextSample: scope === WAN_QUALITY_FEED && fromSource && source.kind === "host" && to === from + 1,
+      }] : [];
   });
 }
 
@@ -152,43 +155,58 @@ function associationEvents(rows: MonitoringObservation[], window: Window, source
   return events;
 }
 
-/** Project verified, selected desktop WAN observations into the baseline outage feed. */
-export function desktopReachabilityObservations(partition: MonitoringPartition, networkId: string): MonitoringObservation[] {
-  const viewpoint = identifier.safeParse(partition.preferences[WAN_PROBE_VIEWPOINT_PREFERENCE]);
+/** Project the selected desktop viewpoint through the same sample and gap reader as ISP evidence. */
+export function desktopReachabilityObservations(partition: MonitoringPartition, networkId: string, now: number, selected: string): MonitoringObservation[] {
+  const viewpoint = identifier.safeParse(selected);
   if (!viewpoint.success) return [];
+  const source = { kind: "host", viewpoint: viewpoint.data } as const;
+  const observations = partition.observations.filter((row) => row.collectedAt <= now &&
+    (row.kind === WAN_QUALITY_FEED || row.kind === "gap"));
+  const earliest = observations.find((row) => row.source.kind === source.kind &&
+    row.source.viewpoint === source.viewpoint && row.data.networkId === networkId &&
+    (row.kind === WAN_QUALITY_FEED || row.data.feed === WAN_QUALITY_FEED));
+  if (!earliest) return [];
+  const from = Math.min(now, earliest.observedAt);
+  const cadence = MONITORING_INTERVAL_MS * 1.5;
+  const history = readWanMonitoringHistory({
+    observations, preferences: { ...partition.preferences, [WAN_PROBE_VIEWPOINT_PREFERENCE]: selected },
+  }, {
+    networkId, from, to: now + 1, maxSampleGapMs: cadence, correlationWindowMs: 0,
+  }, "host");
 
   function signal(reading: WanQualitySample["targets"][number] | undefined) {
     if (!reading || reading.limitation || reading.attempted === 0) return "unknown";
     return reading.received > 0 ? "up" : "down";
   }
 
-  return partition.observations.flatMap((row): MonitoringObservation[] => {
-    if (row.source.kind !== "host" || row.source.viewpoint !== viewpoint.data ||
-        row.data.networkId !== networkId || row.collectedAt < row.observedAt) return [];
-    const id = `reachability:${row.id}`;
-    if (row.kind === "gap" && row.data.feed === WAN_QUALITY_FEED) {
-      return [{ ...row, id, data: { ...row.data, feed: "reachability" } }];
-    }
-    if (row.kind !== WAN_QUALITY_FEED || row.freshness.state === "unavailable") return [];
-    const parsed = targets.safeParse(row.data.targets);
-    if (!parsed.success) return [];
-    const external = parsed.data.filter(({ target }) => target === "external").map(signal);
-    // A response from either independent external target establishes WAN
-    // reachability. Both need to fail before inferring loss of WAN.
+  const reachability = buildWanTimeline(history).samples.map((sample): MonitoringObservation => {
+    const { observedAt, targets } = sample;
+    const external = targets.filter(({ target }) => target === "external").map(signal);
     const wan = external.includes("up") ? "up" :
       external.length === 2 && external.every((state) => state === "down") ? "down" : "unknown";
-    return [{
-      ...row,
-      id,
-      kind: "reachability",
-      freshness: { state: "current", expiresAt: row.observedAt + 2 * POLL.network * 1_000 },
+    return {
+      id: `reachability:${viewpoint.data}:${observedAt}`,
+      source, observedAt, kind: "reachability", collectedAt: observedAt,
+      freshness: { state: "current", expiresAt: observedAt + cadence },
       data: {
-        gateway: signal(parsed.data.find(({ target }) => target === "gateway")),
+        gateway: signal(targets.find(({ target }) => target === "gateway")),
         wan,
-        cloud: signal(parsed.data.find(({ target }) => target === "eero-cloud")),
+        cloud: signal(targets.find(({ target }) => target === "eero-cloud")),
       },
-    }];
+    };
   });
+  const gaps = history.samplingGaps?.flatMap((gap): MonitoringObservation[] => {
+    const start = Math.max(from, gap.from);
+    const end = Math.min(now + 1, gap.to);
+    return start < end ? [{
+      id: `reachability-gap:${viewpoint.data}:${start}:${end}`,
+      kind: "gap", source,
+      observedAt: start, collectedAt: start,
+      freshness: { state: "unavailable", reason: gap.reason ?? "coverage-gap" },
+      data: { feed: "reachability", from: start, to: end },
+    }] : [];
+  }) ?? [];
+  return [...reachability, ...gaps];
 }
 
 /** Read within the partition that the command engine already authorized for this network. */
@@ -219,15 +237,23 @@ export function readWanMonitoringHistory(
   const provider = { kind: speedKind, viewpoint: "eero-cloud" } as const;
   const events = [...associationEvents(rows, window, provider), ...nodeTimelineEvents(rows, window, provider)];
   const probeSource = viewpoint.success ? { kind, viewpoint: viewpoint.data } : undefined;
-  const samplingGaps = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).map(({ from, to, bindingUnavailable }) => ({
-    from, to, networkId, origin, ...(bindingUnavailable ? { reason: "binding-unavailable" as const } : {}),
-  }));
   const samples = probeSource ? rows.flatMap((row) => {
     if (row.kind !== WAN_QUALITY_FEED || row.source.kind !== kind || row.source.viewpoint !== probeSource.viewpoint ||
-        row.data.networkId !== networkId || row.observedAt < from || row.collectedAt < row.observedAt ||
+        row.data.networkId !== networkId || row.collectedAt < row.observedAt ||
         row.freshness.state === "unavailable") return [];
     const parsed = targets.safeParse(row.data.targets);
     return parsed.success ? [assessWanQuality({ networkId, origin, observedAt: row.observedAt, targets: parsed.data })] : [];
   }) : [];
-  return { ...window, origin, samples, samplingGaps, events, speedSamples };
+  const periods = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).sort((a, b) => a.from - b.from);
+  const sampleTimes = samples.map(({ observedAt }) => observedAt).sort((a, b) => a - b);
+  let next = 0;
+  const samplingGaps = periods.map((gap, index) => {
+    while ((sampleTimes[next] ?? Infinity) <= gap.from) next++;
+    return {
+      from: gap.from,
+      to: gap.untilNextSample ? Math.max(gap.to, Math.min(sampleTimes[next] ?? to, periods[index + 1]?.from ?? to)) : gap.to,
+      networkId, origin, ...(gap.bindingUnavailable ? { reason: "binding-unavailable" as const } : {}),
+    };
+  });
+  return { ...window, origin, samples: samples.filter(({ observedAt }) => observedAt >= from), samplingGaps, events, speedSamples };
 }

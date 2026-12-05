@@ -1,4 +1,5 @@
 import { alertMetrics, type AlertMeasurement, type AlertMetric } from "./alerts";
+import type { WanTargetLimitation } from "../wan/quality";
 
 interface WanAlertTarget {
   target: "gateway" | "external" | "dns" | "eero-cloud";
@@ -7,6 +8,7 @@ interface WanAlertTarget {
   received: number;
   latencyMs: number | null;
   jitterMs: number | null;
+  limitation?: WanTargetLimitation;
 }
 
 interface WanAlertSample {
@@ -31,7 +33,7 @@ const maxDuration = (left: number | null, right: number | null): number | null =
   duration(left) && duration(right) ? Math.max(left, right) : null;
 
 function hasCounts(target: WanAlertTarget): boolean {
-  return Number.isSafeInteger(target.attempted) && target.attempted > 0 &&
+  return !target.limitation && Number.isSafeInteger(target.attempted) && target.attempted > 0 &&
     Number.isSafeInteger(target.received) && target.received >= 0 && target.received <= target.attempted;
 }
 

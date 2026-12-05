@@ -98,12 +98,17 @@ export function buildWanEvidenceReport(input: WanTimelineInput & {
       );
       const attempted = targets.reduce((total, target) => total + target.attempted, 0);
       const received = targets.reduce((total, target) => total + target.received, 0);
+      // A limited batch still provides observed counts and timings, but
+      // cannot support a full-batch loss estimate.
+      const complete = targets.filter((target) => !target.limitation);
+      const completeAttempts = complete.reduce((total, target) => total + target.attempted, 0);
+      const completeLosses = complete.reduce((total, target) => total + target.attempted - target.received, 0);
       const successful = targets.filter((target) => target.received > 0);
       return {
         target: kind,
         attempted,
         received,
-        lossPercent: attempted > 0 ? ((attempted - received) / attempted) * 100 : null,
+        lossPercent: completeAttempts > 0 ? (completeLosses / completeAttempts) * 100 : null,
         latency: summarize(successful.map((target) => target.latencyMs).filter(isMeasurement)),
         jitter: summarize(successful.map((target) => target.jitterMs).filter(isMeasurement)),
       }

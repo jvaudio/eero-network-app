@@ -124,12 +124,17 @@ function createStore(
     });
   }
 
+  function readPreferences(networkId: string) {
+    if (!networkId.trim()) throw new Error("Monitoring requires a network ID");
+    return storage.readPreferences(networkId);
+  }
+
   return {
     read: (networkId) => access(networkId),
     async readPreferences(networkId) {
-      if (!networkId.trim()) throw new Error("Monitoring requires a network ID");
-      return storage.readPreferences(networkId);
+      return readPreferences(networkId);
     },
+    readPreferencesNow: readPreferences,
     update: access,
     async enabledNetworkIds() {
       return storage.enabledNetworkIds();

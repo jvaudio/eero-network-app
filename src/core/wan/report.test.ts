@@ -24,6 +24,27 @@ const input: WanTimelineInput = {
 }
 
 describe("WAN evidence export", () => {
+  it("retains measured cloud replies from DNS-limited batches and estimates loss only from complete batches", () => {
+    const limited: WanQualitySample = {
+      ...local,
+      state: "insufficient-data",
+      targets: [{ target: "eero-cloud", targetId: "cloud", attempted: 1, received: 1, latencyMs: 12, jitterMs: null, limitation: "cloud-dns-unavailable" }],
+    };
+    const complete: WanQualitySample = {
+      ...local,
+      observedAt: start + 30_000,
+      targets: [{ target: "eero-cloud", targetId: "cloud", attempted: 3, received: 0, latencyMs: null, jitterMs: null }],
+    };
+    const cloud = (samples: WanQualitySample[]) =>
+      buildWanEvidenceReport({ ...input, samples }).targetSummaries.find(({ target }) => target === "eero-cloud");
+    expect(cloud([limited])).toMatchObject({
+      attempted: 1, received: 1, lossPercent: null, latency: { count: 1, min: 12, max: 12, mean: 12 },
+    });
+    expect(cloud([limited, complete])).toMatchObject({
+      attempted: 4, received: 1, lossPercent: 100, latency: { count: 1, min: 12, max: 12, mean: 12 },
+    });
+  });
+
   it("keeps unrecognized persisted labels out of the redacted projection", () => {
     const report = buildWanEvidenceReport({
       ...input,
