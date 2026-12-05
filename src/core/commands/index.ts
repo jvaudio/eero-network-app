@@ -20,6 +20,7 @@ export { commands as integrations } from "./integrations";
 export { commands as internet } from "./internet";
 export { commands as network } from "./network";
 export { commands as notifications } from "./notifications";
+export { commands as plus } from "./plus";
 export { commands as profile } from "./profile";
 export { commands as routing } from "./routing";
 export { commands as settings } from "./settings";

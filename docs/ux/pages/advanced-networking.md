@@ -80,6 +80,15 @@ The flat page header (`AdvancedHero.tsx`). Title: `Advanced networking`. Status 
 - **Apple HomeKit**: dimmed, `Unavailable` status, explains which models support it.
 - **Amazon Connected Home** (`Linked` status, owner only): **Unlink Amazon** (danger). Sub panel: **eero Built-in** switch (one, network-wide); **Smart Home Hub** with **Discover Zigbee devices**; **Frustration-Free Setup** switch.
 
+### eero Plus and usage
+
+Open this panel to check the selected network's eligibility, including
+Advanced Security and Ad Blocking, DDNS, Hotspot Backup configuration,
+historical radio analytics, and extended usage. The panel identifies
+demo data and displays the source and range for current WAN usage.
+Network settings are read-only on the provider backend. Eligible demo
+networks can exercise the two security controls independently.
+
 ### Danger zone (subtitle `Restart or delete Maple Street`)
 
 No badges: the ellipsis on each button and its confirm say it asks first.

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Local smoke tests for built apps (docs/testing.md, docs/platform/build-and-release.md).
- * Not run in CI.
+ * The manual package workflow runs the unpacked app smoke on each OS.
  *
  *   pnpm dist:dir && pnpm dist:smoke     # the packaged app in dist/<os>-unpacked
  *   pnpm test:keychainless               # Linux: out/ build with --password-store=basic
  *
  * Packaged smoke: runs the packaged CLI (`--cli --version`, `--cli --demo
- * commands`), then opens the window with `--demo` and checks over the
+ * commands`), runs a demo MCP query over stdio, then opens the window with
+ * `--demo` and checks over the
  * DevTools protocol that the renderer loaded, `window.mesh` is there and no
  * errors were logged. `--screenshot <file.png>` saves the window.
  *
@@ -27,6 +28,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -35,7 +38,7 @@ const shotIndex = argv.indexOf("--screenshot");
 const screenshot = shotIndex === -1 ? null : resolve(argv[shotIndex + 1] ?? "dist-smoke.png");
 const keep = argv.includes("--keep");
 
-const scratch = mkdtempSync(join(tmpdir(), "mesh-ui-smoke-"));
+const scratch = mkdtempSync(join(tmpdir(), "eero-network-app-smoke-"));
 const userData = join(scratch, "user-data");
 const xdg = join(scratch, "xdg-config");
 mkdirSync(userData, { recursive: true });
@@ -48,8 +51,9 @@ delete env.MESH_UI_FAKE_ORIGIN;
 
 // With no display (Linux CI, SSH, an agent), every step runs on headless ozone
 // and the window step renders offscreen with MESH_UI_HEADLESS=1, as ui-shot does.
-const headless = process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
-const hostSwitches = [`--user-data-dir=${userData}`, ...(headless ? ["--ozone-platform=headless", "--disable-gpu"] : [])];
+const linux = process.platform === "linux";
+const headless = process.env.MESH_UI_HEADLESS === "1" || (linux && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY);
+const hostSwitches = [`--user-data-dir=${userData}`, ...(linux && headless ? ["--ozone-platform=headless", "--disable-gpu"] : [])];
 const windowEnv = { MESH_UI_DEMO: "1", ...(headless ? { MESH_UI_HEADLESS: "1" } : {}) };
 
 function log(msg) {
@@ -87,9 +91,9 @@ function packagedBinary() {
   const dirs = readdirSync(dist).filter((d) => /-unpacked$|^mac(-arm64|-universal)?$/.test(d));
   for (const d of dirs) {
     const candidates = {
-      linux: join(dist, d, "mesh-ui"),
-      win32: join(dist, d, "Mesh UI.exe"),
-      darwin: join(dist, d, "Mesh UI.app", "Contents", "MacOS", "Mesh UI"),
+      linux: join(dist, d, "eero-network-app"),
+      win32: join(dist, d, "Eero Network App.exe"),
+      darwin: join(dist, d, "Eero Network App.app", "Contents", "MacOS", "Eero Network App"),
     };
     const bin = candidates[process.platform];
     if (bin && existsSync(bin)) return bin;
@@ -189,6 +193,32 @@ function stop(child) {
 // ---------------------------------------------------------------------------
 // Packaged smoke
 
+async function mcpSmoke(bin) {
+  const client = new Client({ name: "package-smoke", version: "1.0.0" });
+  const transport = new StdioClientTransport({
+    command: bin,
+    args: ["--cli", ...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"],
+    env,
+    stderr: "inherit",
+  });
+  const request = { timeout: 10_000 };
+  try {
+    await client.connect(transport, request);
+    const { tools } = await client.listTools({}, request);
+    if (tools.length !== 1 || tools[0].name !== "network_list") {
+      fail("The read-only MCP server did not expose the expected query tool");
+    }
+    const query = await client.callTool({ name: "network_list", arguments: {} }, undefined, request);
+    const networks = query.structuredContent?.result;
+    if (query.isError || !Array.isArray(networks) || !networks.length) {
+      fail("MCP network_list did not return demo networks");
+    }
+    log(`mcp --read-only: network_list returned ${networks.length} demo networks over stdio`);
+  } finally {
+    await client.close();
+  }
+}
+
 async function packagedSmoke() {
   const bin = packagedBinary();
   log(`app: ${bin}`);
@@ -203,9 +233,10 @@ async function packagedSmoke() {
   const list = JSON.parse(cmds.stdout);
   if (!Array.isArray(list)) fail("commands did not print a JSON array");
   log(`cli --demo commands: ${list.length} commands`);
+  await mcpSmoke(bin);
 
   const app = launchWindow(bin, ["--demo", ...hostSwitches], windowEnv);
-  if (headless) log("no display: window step runs offscreen (MESH_UI_HEADLESS=1, ozone headless)");
+  if (headless) log("window step runs offscreen (MESH_UI_HEADLESS=1)");
   try {
     const page = await pageTarget(await app.endpoint);
     const session = cdp(page.webSocketDebuggerUrl);
@@ -276,7 +307,7 @@ async function keychainlessSmoke() {
   // 1. Electron's own view: which safeStorage backend does the switch select?
   const probeDir = join(scratch, "probe");
   mkdirSync(probeDir);
-  writeFileSync(join(probeDir, "package.json"), JSON.stringify({ name: "mesh-ui-keychain-probe", main: "main.cjs" }));
+  writeFileSync(join(probeDir, "package.json"), JSON.stringify({ name: "eero-network-app-keychain-probe", main: "main.cjs" }));
   writeFileSync(
     join(probeDir, "main.cjs"),
     `const { app, safeStorage } = require("electron");

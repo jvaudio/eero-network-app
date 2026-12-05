@@ -1,6 +1,6 @@
 /**
  * The plan sheet: the download and upload speed you pay for, and an
- * optional name. `internet.plan.set` stores it in Mesh UI's settings (no eero
+ * optional name. `internet.plan.set` stores it in Eero Network App's settings (no eero
  * call); gauges, meters and verdicts compare against it. Opened from the
  * Internet hero's plan line and the Overview hero's "Set your internet plan";
  * `openPlanSheet()` opens whichever `<PlanSheet />` the page renders.
@@ -112,7 +112,7 @@ function PlanForm({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Internet plan"
-      subtitle={`${network.data?.name ?? "This network"} · gauges and speed test verdicts compare against it. Saved in Mesh UI, not on eero.`}
+      subtitle={`${network.data?.name ?? "This network"} · gauges and speed test verdicts compare against it. Saved in Eero Network App, not on eero.`}
       dirty={dirty}
       valid={valid}
       onSave={save}

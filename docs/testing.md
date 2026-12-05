@@ -1,12 +1,9 @@
 # Testing
 
-Mesh UI is tested in a sandbox. The maintainer's eero network is real and
-in use, so **agents may read it but never change it**: gentle `query`
-commands against the real session are allowed (to check a response shape,
-say), and no `write`, `disruptive` or `destructive` command ever runs on it.
-Tests, screenshots and every window an agent starts use demo or fake data
-and a throwaway user data dir. The full rule, including how a CLI reaches
-the real session and what may be printed, is in `AGENTS.md` (Testing).
+Use demo data, synthetic stubs, or the loopback fake eero server. Every
+test, screenshot, and headless run uses a disposable profile. Any real
+network access, including reads, requires separate maintainer authorization
+and the intended test scope. See [contributor guidance](../AGENTS.md#testing-and-data-access).
 
 ## Local first
 
@@ -52,7 +49,7 @@ proving the code that will talk to the real eero.
 dev mode pointed at it, with a temp user data dir. Sign-in, every page and
 every action then run through the **real** eero client and backend, exactly
 as they would against eero, so flows can be tried by hand in the real UI
-without touching a real network. The CLI has the same: `mesh-ui --fake run
+without touching a real network. The CLI has the same: `eero-network-app --fake run
 ...` in dev builds. The fake sign-in accepts any email and the code `123456`.
 
 The redirect exists only in dev builds: the fake origin is injected by the
@@ -67,9 +64,7 @@ Plus two guards:
   injects it (release builds have no way to redirect the client).
 - **No real user data in tests.** Every test, screenshot or window that
   starts Electron passes a throwaway `--user-data-dir` in a temp or scratch
-  folder. Only a one-off read-only CLI check (see `AGENTS.md`) points at
-  `~/.config/mesh-ui/`, `~/Library/Application Support/mesh-ui/` or
-  `%APPDATA%\mesh-ui\`, and nothing copies or decrypts files there.
+  folder. Tests never reuse an installed app profile.
 
 The test setup (`test/setup.ts`) also warms ICU (a collator, a time-zone date
 format and a number format) before any test runs. The first use in a process
@@ -106,7 +101,7 @@ process-wide like this.
   (every read fails with `eero_error`) for loading and error states. Sign-in
   and switching scenarios keep working in both. A CLI run is one process,
   so set the scenario and read in one script:
-  `mesh-ui --demo run steps.jsonl` with a `demo.scenario.set` line first.
+  `eero-network-app --demo run steps.jsonl` with a `demo.scenario.set` line first.
 - Demo writes (M4) change the in-memory fixtures, so a write test runs the
   command and then the read that shows it (pause, then `device.get` says
   `paused`). `demo.scenario.set` rebuilds the fixtures, undoing every write,
@@ -229,10 +224,10 @@ stays in memory.
 
 ### UI checks
 
-Behaviour is checked headless first (`mesh-ui --demo run ...`); the window is
+Behaviour is checked headless first (`eero-network-app --demo run ...`); the window is
 for looks.
 
-The CLI is always headless, so `pnpm mesh-ui` is safe to run on the
+The CLI is always headless, so `pnpm eero-network-app` is safe to run on the
 maintainer's desktop. On Linux the dev launcher (`scripts/mesh-ui-dev.mjs`)
 drops `DISPLAY` and `WAYLAND_DISPLAY` from the child and adds
 `--ozone-platform=headless --disable-gpu`; on every OS the `--cli` host
@@ -338,39 +333,21 @@ Windows overlay, the macOS traffic lights) and native popups such as an open
 
 ## CI
 
-Kept deliberately light. GitHub Actions is used for two things only:
+CI runs typecheck, tests, and the production build against `eero/integration`
+and its pull requests on macOS, Windows, and Linux. The manual package
+workflow runs `pnpm dist:smoke` and a demo Overview screenshot, then
+builds the platform installers on each runner. Linux also runs the
+keychainless loopback fixture. See [build and release](platform/build-and-release.md#ci).
 
-1. **Cross-platform smoke** on pull requests to `main` and `milestone/**`,
-   and on demand (`workflow_dispatch`): one job per OS (macOS, Windows,
-   Linux) that installs, runs `pnpm typecheck` and `pnpm test`, and builds. Its job is catching OS-specific breakage
-   (paths, keychains, line endings), not being the main test signal.
-2. **Release builds** (`release.yml`) when a version tag is pushed, or on a
-   manual dry run, because signed macOS and Windows artifacts need those
-   runners. Each OS job also runs `pnpm dist:smoke` and one `pnpm ui:shot`
-   of the overview, the only macOS and Windows proof that the packaged app
-   starts and renders. Agents never run it; the workflow and its scripts
-   are checked locally by `test/packaging/release.test.ts` and
-   `actionlint`.
-
-UI screenshots, the keychain-less run (`pnpm test:keychainless`) and
-packaging smoke tests (`pnpm dist:dir`, then `pnpm dist:smoke`) run locally.
-`pnpm dist:smoke` works with no display: on Linux without `DISPLAY` or
-`WAYLAND_DISPLAY` it runs every step on headless ozone and the window step
-offscreen (`MESH_UI_HEADLESS=1`). The CLI launchers themselves are tested in
-`test/packaging/launchers.test.ts` against stub apps. CI has no eero credentials and needs none. Details in
-[build-and-release.md](platform/build-and-release.md#ci).
+Locally, run `MESH_UI_HEADLESS=1 pnpm dist:smoke` after `pnpm dist:dir`.
+The CLI launchers are also exercised against stub apps in
+`test/packaging/launchers.test.ts`. CI needs no eero credentials.
 
 ## Manual checks on the real network
 
-Once a milestone looks complete in demo mode and against the fake server,
-the maintainer runs a short hands-on pass in the real UI against their real
-network. That pass is driven by the checklist below. Agents may tick the
-items a read-only CLI check proves (see `AGENTS.md`); visual comparisons
-with the eero app stay with the maintainer.
-
-Some things only a real network can prove: a write that must really stick,
-the timing of a reboot. Agents do not try them. Instead the task adds a line
-to its PR body:
+Record checks that require a real network after the demo and fake-server checks.
+The maintainer decides whether to authorize a separate scope and runs or assigns
+the check. Write the evidence item using this format.
 
 ```text
 MANUAL: <what to check> | <steps> | <expected result> | <risk: none, brief outage, ...>

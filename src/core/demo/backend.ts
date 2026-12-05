@@ -30,6 +30,8 @@ import { classifyDevice } from "../eero/map/device";
 import { mapLan } from "../eero/map/routing";
 import { generationOf } from "../signal";
 import type * as M from "../model";
+import type { PlusProfilePolicy } from "../plus";
+import { demoPlusStatus, requireDemoPlus, updateDemoPlusDomain } from "./plus";
 import { createFixtures, type DemoFixtures, RELEASE_NOTES, type DeviceUsage, type NetworkData, type UsagePattern } from "./fixtures";
 import { applyScenario, type ReadMode, type ScenarioName } from "./scenario";
 
@@ -441,6 +443,18 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
 
   const deviceIn = (data: NetworkData, deviceId: M.Id) => data.devices.find((x) => x.id === deviceId) ?? notFound("device");
   const profileIn = (data: NetworkData, profileId: M.Id) => data.profiles.find((x) => x.id === profileId) ?? notFound("profile");
+  const plusSecurity = new WeakMap<NetworkData, { advancedSecurity: boolean; adBlocking: boolean }>();
+  const plusProfiles = new WeakMap<NetworkData["profiles"][number], PlusProfilePolicy>();
+  const securityFor = (data: NetworkData) => plusSecurity.get(data) ?? { advancedSecurity: false, adBlocking: false };
+  const policyFor = (data: NetworkData, profileId: M.Id) => {
+    const profile = profileIn(data, profileId);
+    let policy = plusProfiles.get(profile);
+    if (!policy) {
+      policy = { categories: [], allow: [], block: [] };
+      plusProfiles.set(profile, policy);
+    }
+    return policy;
+  };
   const nextId = (prefix: string) => `${prefix}${++writeSeq}`;
 
   const changeDevice = async (id: M.Id, deviceId: M.Id, change: (d: M.Device, data: NetworkData) => void): Promise<M.Device> => {
@@ -649,6 +663,16 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
         };
       },
       permissions: async (id) => clone(net(id).permissions),
+      capabilities: async (id) => {
+        const data = net(id);
+        return demoPlusStatus(data, securityFor(data));
+      },
+      setDemoSecurity: async (id, feature, enabled) => {
+        const data = net(id);
+        const settings = securityFor(data);
+        requireDemoPlus(demoPlusStatus(data, settings).features[feature].write);
+        plusSecurity.set(data, { ...settings, [feature]: enabled });
+      },
       restart: async (id) => {
         const data = net(id);
         const key = `net:${id}`;
@@ -956,6 +980,29 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
     },
 
     profile: {
+      demoPlusPolicy: async (id, profileId) => {
+        const data = net(id);
+        const { features } = demoPlusStatus(data, securityFor(data));
+        const filtersReadable = features.contentFilters.read.state === "available";
+        const domainsReadable = features.domainLists.read.state === "available";
+        if (!filtersReadable && !domainsReadable) requireDemoPlus(features.contentFilters.read);
+        const policy = policyFor(data, profileId);
+        return {
+          categories: filtersReadable ? [...policy.categories] : [],
+          allow: domainsReadable ? [...policy.allow] : [],
+          block: domainsReadable ? [...policy.block] : [],
+        };
+      },
+      setDemoPlusCategories: async (id, profileId, categories) => {
+        const data = net(id);
+        requireDemoPlus(demoPlusStatus(data, securityFor(data)).features.contentFilters.write);
+        policyFor(data, profileId).categories = [...new Set(categories)];
+      },
+      setDemoPlusDomain: async (id, profileId, list, domain, present) => {
+        const data = net(id);
+        requireDemoPlus(demoPlusStatus(data, securityFor(data)).features.domainLists.write);
+        updateDemoPlusDomain(policyFor(data, profileId), list, domain, present);
+      },
       list: async (id) => {
         const data = net(id);
         return data.profiles.map((p) => profileView(data, p));

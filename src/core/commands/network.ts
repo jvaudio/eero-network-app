@@ -142,6 +142,18 @@ export const commands: AnyCommand[] = [
   }),
 
   defineCommand({
+    id: "network.capabilities",
+    label: "Network capability status",
+    description: "Read separate availability reasons for each network feature and any verified read-only settings. Recheck before changes.",
+    icon: "shield",
+    params: empty,
+    effect: "query",
+    topic: "network",
+    ttl: 20,
+    run: (ctx) => ctx.backend.network.capabilities(ctx.net),
+  }),
+
+  defineCommand({
     id: "network.health",
     label: "Network health",
     description: "Internet and mesh status, each eero's status and mesh bars, weak links, banner messages and issues (weak_link, eero_offline, network_offline with the eero, its upstream and the devices affected).",
