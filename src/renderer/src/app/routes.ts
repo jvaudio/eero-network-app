@@ -38,6 +38,7 @@ export type RouteId =
   | "profiles"
   | "profile"
   | "activity"
+  | "sites"
   | "guest"
   | "signal"
   | "wifi"
@@ -88,6 +89,8 @@ export const ROUTES: ReadonlyArray<RouteDef> = [
   { id: "signal", path: "/signal", title: "Signal", icon: Signal, nav: "network", doc: "signal.md" },
   { id: "signal", path: "/signal/:section", title: "Signal", icon: Signal, doc: "signal.md" },
   { id: "activity", path: "/activity", title: "Activity", icon: Activity, nav: "network", doc: "activity.md" },
+  { id: "sites", path: "/sites", title: "Sites", icon: Globe, nav: "network", doc: "sites.md" },
+  { id: "sites", path: "/sites/:siteId", title: "Sites", icon: Globe, doc: "sites.md" },
   { id: "wifi", path: "/settings/wifi", title: "Wi-Fi network", icon: Wifi, nav: "settings", doc: "wifi.md" },
   { id: "guest", path: "/guest", title: "Guest network", icon: Ticket, nav: "settings", doc: "guest.md" },
   { id: "advanced", path: "/settings/advanced", title: "Advanced networking", icon: SlidersHorizontal, nav: "settings", doc: "advanced-networking.md" },
@@ -128,6 +131,7 @@ export const PAGES: Partial<Record<RouteId, Page>> = {
   advanced: page(() => import("~/features/advanced/AdvancedPage"), "AdvancedPage"),
   updates: page(() => import("~/features/updates/UpdatesPage"), "UpdatesPage"),
   profiles: page(() => import("~/features/profiles/ProfilesPage"), "ProfilesPage"),
+  sites: page(() => import("~/features/sites/SitesPage"), "SitesPage"),
   activity: page(() => import("~/features/activity/ActivityPage"), "ActivityPage"),
   profile: page(() => import("~/features/profile/ProfilePage"), "ProfilePage"),
   ports: page(() => import("~/features/ports/PortsPage"), "PortsPage"),

@@ -586,6 +586,57 @@ describe("rate limits", () => {
 });
 
 describe("shared reads", () => {
+  it("cancels a queued read without consuming a request budget slot", async () => {
+    const limiter = new RateLimiter({ maxInFlight: 1, perWindow: 2 });
+    const { fake, client } = setup({ client: { limiter } });
+    const release = await limiter.acquire();
+    const controller = new AbortController();
+    const cancelled = client.request({ method: "GET", path: "/2.2/test/echo", signal: controller.signal });
+    const outcome = expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await outcome;
+    release();
+    await echo(client, 1);
+    expect(fake.log).toHaveLength(1);
+  });
+
+  it("keeps shared fetches alive for other consumers and cancels the fetch after the last consumer leaves", async () => {
+    const started: AbortSignal[] = [];
+    const finish: Array<() => void> = [];
+    const { client } = setup({
+      client: {
+        fetch: async (_input, init) => new Promise<Response>((resolve, reject) => {
+          const signal = init!.signal!;
+          started.push(signal);
+          finish.push(() => resolve(Response.json({ data: { value: 1 } })));
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        }),
+      },
+    });
+    const controller = new AbortController();
+    const path = "/2.2/test/echo";
+    const cancelled = client.request({ method: "GET", path, signal: controller.signal });
+    const shared = client.request({ method: "GET", path });
+    const cancelledOutcome = expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toHaveLength(1);
+    controller.abort();
+    await cancelledOutcome;
+    expect(started[0]?.aborted).toBe(false);
+    finish[0]!();
+    await expect(shared).resolves.toEqual({ value: 1 });
+
+    const last = new AbortController();
+    const abandoned = client.request({ method: "GET", path, signal: last.signal });
+    const abandonedOutcome = expect(abandoned).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toHaveLength(2);
+    last.abort();
+    await abandonedOutcome;
+    expect(started[1]?.aborted).toBe(true);
+  });
+
   useFakeTimers();
   const shared = () => setup({ client: { readShareMs: READ_SHARE_MS } });
 
@@ -753,5 +804,29 @@ describe("eero backend", () => {
     const fake = createFakeEero();
     const backend = createEeroBackend({ secrets: memorySecrets().store, origin: fake.origin, fetch: fake.fetch });
     expect(backend.kind).toBe("eero");
+  });
+
+  it("reads authorized membership from the account only and skips unsafe or expired refs", async () => {
+    const fake = createFakeEero({
+      routes: [{
+        method: "GET",
+        path: "/account",
+        handle: () => ok({ log_id: "synthetic-account", networks: { data: [
+          { url: "/2.2/networks/good", name: "Studio" },
+          { url: "/2.2/networks/missing-name", name: 9, nickname_label: {} },
+          { url: "https://invalid.test/2.2/networks/foreign", name: "Foreign" },
+          { url: "/2.2/networks/%", name: "Malformed" },
+          { url: "/2.2/networks/expired", access_expires_on: "2000-01-01T00:00:00Z" },
+        ] } }),
+      }],
+    });
+    const backend = createEeroBackend({ secrets: memorySecrets(fake.signIn()).store, origin: fake.origin, fetch: fake.fetch });
+    const signal = new AbortController().signal;
+    const ops = backend.siteOperations!;
+    await expect(ops.membership(signal)).resolves.toEqual({
+      accountId: "synthetic-account", sites: [{ id: "good", name: "Studio" }, { id: "missing-name", name: "missing-name" }],
+    });
+    await expect(ops.read("foreign", signal)).rejects.toMatchObject({ code: "access_denied" });
+    expect(fake.log.map((entry) => entry.path)).toEqual(["/2.2/account"]);
   });
 });

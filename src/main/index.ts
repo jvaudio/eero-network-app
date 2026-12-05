@@ -41,6 +41,9 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, nativeImage, n
 import { version as appVersion } from "../../package.json";
 import type { Backend, SecretStore } from "../core/backend";
 import { createDemoBackend, DEMO_SETTINGS } from "../core/demo";
+import { createOperationsConfigStore } from "../core/ops/config-store";
+import { loadOperationsDestinations } from "../core/ops/destination-config";
+import { permissionFor } from "../core/spec";
 import { createEeroBackend } from "../core/eero/backend";
 import { fileRequestLog, requestLogPath } from "../core/eero/requestLog";
 import { setInspector } from "../core/eero/inspect";
@@ -267,10 +270,24 @@ async function buildEngine(m: EngineMode, surface: Surface, dir: string, setting
     const onLog = fileRequestLog(requestLogPath(dir), surface);
     backend = createEeroBackend({ secrets, userAgent, onLog, ...(m.mode === "fake" ? { origin: m.origin } : {}) });
   }
+  const fixture = m.mode !== "live";
+  const opsDir = path.join(dir, fixture ? `operations-${m.mode}` : "operations");
+  const options = { allowLoopbackFixtures: fixture };
+  const configuration = createOperationsConfigStore(opsDir, options);
+  const allowedDestinations = await loadOperationsDestinations(path.join(opsDir, "destinations.json"), options);
   return createEngine({
     backend,
     settings,
     surface,
+    operationsOptions: {
+      configuration,
+      allowedDestinations,
+      delivery: options,
+      authorize: m.mode === "demo" ? undefined : async site => {
+        const permissions = await backend.network.permissions(site.id);
+        return permissions.role === "owner" && permissionFor(permissions, "network")?.update === true;
+      },
+    },
     ...(surface === "ui" && (!isHeadless || m.mode !== "live")
       ? { timers: new TimerService({ path: path.join(dir, `timers-${m.mode}.json`) }) }
       : {}),
