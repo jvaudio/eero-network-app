@@ -382,7 +382,13 @@ const trayMode = createTrayMode({
     const tray = new Tray(trayImage());
     trayIcon = tray;
     tray.setToolTip("Mesh UI");
-    setTrayMenu(menu.open, menu.quit);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Open Mesh UI", click: menu.open },
+        { type: "separator" },
+        { label: "Quit Mesh UI", click: menu.quit },
+      ]),
+    );
     // macOS opens the menu on click; Windows and Linux open the window.
     if (process.platform !== "darwin") tray.on("click", menu.open);
     return tray;
@@ -395,14 +401,14 @@ function setTrayMenu(open: () => void, quit: () => void, guestTimer?: { timer: T
   if (!trayIcon || trayIcon.isDestroyed()) return;
   const remainingMinutes = guestTimer && Math.ceil((guestTimer.timer.expiresAt - Date.now()) / 60_000);
   trayIcon.setContextMenu(Menu.buildFromTemplate([
-    { label: "Open Mesh UI", click: open },
+    { label: `Open ${app.name}`, click: open },
     ...(guestTimer ? [
       { type: "separator" as const },
       { label: remainingMinutes && remainingMinutes > 0 ? `Guest Wi-Fi shuts off in ${remainingMinutes} min` : "Guest Wi-Fi shutoff pending", enabled: false },
       { label: "Keep guest Wi-Fi on", click: guestTimer.cancel },
     ] : []),
     { type: "separator" },
-    { label: "Quit Mesh UI", click: quit },
+    { label: `Quit ${app.name}`, click: quit },
   ]));
 }
 
