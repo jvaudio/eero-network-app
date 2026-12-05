@@ -1,4 +1,8 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { fileMonitoringStore } from "../monitoring/store";
 import type { DeviceAssociation, MonitoringObservation, MonitoringPartition } from "../monitoring/types";
 import { assessWanQuality, type WanProbeTarget } from "./quality";
 import { buildWanEvidenceReport } from "./report";
@@ -53,6 +57,27 @@ const absent: DeviceAssociation = {
 };
 
 describe("WAN MON adapter", () => {
+  it("retains only in-window WAN records after reopening the site store", async () => {
+    const root = await mkdtemp(join(tmpdir(), "wan-monitoring-"));
+    let now = window.to;
+    const options = { now: () => now, maxAgeMs: 80_000 };
+    try {
+      await fileMonitoringStore(root, options).update(networkId, ({ observations, preferences }) => {
+        preferences.wanProbeViewpoint = host.viewpoint;
+        observations.push(quality(60_000), quality(90_000));
+      });
+      const reopened = fileMonitoringStore(root, options);
+      const retained = readWanMonitoringHistory(await reopened.read(networkId), window, "host");
+      expect(retained.samples.map(({ observedAt }) => observedAt)).toEqual([90_000]);
+      expect(buildWanEvidenceReport(retained).qualitySampleCount).toBe(1);
+      expect((await reopened.read("site-b")).observations).toEqual([]);
+
+      now = 170_001;
+      expect((await reopened.read(networkId)).observations).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it("uses only the selected site and stable source binding, validates readings and recomputes quality", () => {
     const valid = quality();
     valid.data.state = "healthy";
