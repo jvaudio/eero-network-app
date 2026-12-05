@@ -1,0 +1,205 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { createDemoBackend } from "../demo";
+import { createEngine } from "../engine";
+import type { DeviceList, NetworkSummary } from "../model";
+import { claimMonitoringAlert } from "../monitoring/alerts";
+import { createMonitoringCollector } from "../monitoring/collector";
+import { billingPreferences, billingWindow, dataAllowance, inQuietHours, weeklyEvents } from "../monitoring/report";
+import { createMonitoringSource, demoMonitoringProbe, MONITORING_INTERVAL_MS } from "../monitoring/source";
+import { fileMonitoringStore, memoryMonitoringStore } from "../monitoring/store";
+import { DEVICE_ASSOCIATION_FEED, type DeviceAssociationObservation, type MonitoringData, type MonitoringObservation } from "../monitoring/types";
+import { allCommands } from "../registry";
+import { defineCommand } from "../spec";
+import type { MonitoringDashboard } from "./monitoring";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const PERIOD = MONITORING_INTERVAL_MS;
+const NOW = Date.parse("2026-11-20T12:00:00Z");
+const DAY = 86_400_000;
+const net = "4821907";
+const prefs = { networkId: net };
+function row(kind: string, id: string, at: number, data: MonitoringData, viewpoint = "synthetic-private-origin"): MonitoringObservation {
+  return { kind, id, observedAt: at, collectedAt: at, data, source: { kind: "demo", viewpoint },
+    freshness: { state: "current", expiresAt: at + 3 * PERIOD } };
+}
+
+describe("monitoring command surfaces and collection", () => {
+  it("stays dormant until enabled and reuses the observed timestamps of cached interactive queries", async () => {
+    let time = NOW;
+    const backend = createDemoBackend({ clock: () => time });
+    const timeNow = () => time;
+    const engine = createEngine({ backend, clock: timeNow });
+    const store = engine.monitoring;
+    const listNetworks = vi.spyOn(backend.network, "list");
+    const health = vi.spyOn(backend.network, "health");
+    const inventory = vi.spyOn(backend.device, "list");
+    const source = createMonitoringSource({ engine, store, now: timeNow, probe: demoMonitoringProbe });
+    expect(await source.listNetworks()).toEqual([]);
+    expect(listNetworks).not.toHaveBeenCalled();
+    const listed = await engine.execute<DeviceList>("device.list", prefs);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok || !listed.result.devices[0]) throw new Error("Missing demo device");
+    const device = listed.result.devices[0].id;
+    expect(await engine.execute("monitoring.device.set", { ...prefs, device, watched: true, note: "Fictional sensor" })).toMatchObject({ ok: true });
+    await store.update(net, ({ preferences }) => { preferences.watchedDevices = [device, "missing-fixture"]; });
+    expect(await engine.execute("monitoring.settings.set", { ...prefs, enabled: true, retentionDays: 7 })).toMatchObject({ ok: true });
+    expect(await source.listNetworks()).toEqual([net]);
+    expect((await engine.execute("network.health", prefs)).ok).toBe(true);
+    const inventoryReads = inventory.mock.calls.length;
+    time += 1_000;
+    const collector = createMonitoringCollector({ ...source, store, clock: { now: timeNow, setTimeout, clearTimeout } });
+    await collector.runOnce();
+    expect(health).toHaveBeenCalledTimes(1);
+    const observations = (await store.read(net)).observations;
+    expect(observations.find((result) => result.kind === "presence")).toMatchObject({ observedAt: NOW, collectedAt: time, data: { deviceId: device } });
+    expect(observations.some((result) => result.kind === "reachability" && result.source.kind === "demo")).toBe(true);
+    const assoc = observations.find((result) => result.kind === DEVICE_ASSOCIATION_FEED) as DeviceAssociationObservation;
+    expect(assoc).toMatchObject({ observedAt: NOW, collectedAt: time, source: { kind: "demo" }, data: { scope: "watched", devices: [
+      { deviceId: device, inventory: "observed", connected: expect.any(Boolean) },
+      { deviceId: "missing-fixture", inventory: "absent", connected: null, eeroId: null, band: null, rssiDbm: null, rxMbps: null, txMbps: null },
+    ] } });
+    expect(observations.find((result) => result.kind === "gap" && result.data.deviceId === "missing-fixture"))
+      .toMatchObject({ data: { feed: "presence", from: NOW } });
+    expect(observations.some((result) => result.kind === "presence" && result.data.deviceId === "missing-fixture")).toBe(false);
+    expect(inventory).toHaveBeenCalledTimes(inventoryReads);
+    expect((await engine.execute<MonitoringDashboard>("monitoring.get", prefs))).toMatchObject({
+      ok: true, result: { networkId: net, settings: { enabled: true, retentionDays: 7 }, devices: expect.arrayContaining([{ id: device, note: "Fictional sensor", watched: true }]) },
+    });
+  });
+
+  it("fails closed on an unavailable usage entitlement and a probe bound to another network", async () => {
+    const backend = createDemoBackend({ clock: () => NOW });
+    const capability = defineCommand({
+      id: "network.capabilities", label: "Fixture capabilities", params: z.object({}), effect: "query",
+      async run(ctx) {
+        return { networkId: ctx.net, features: { usage: { read: { state: "unknown", reason: "role_unknown" } } } };
+      },
+    });
+    const usage = vi.spyOn(backend.usage, "series");
+    const engine = createEngine({ backend, clock: () => NOW, commands: [...allCommands().filter((cmd) => cmd.id !== capability.id), capability] });
+    const source = createMonitoringSource({ engine, store: engine.monitoring, now: () => NOW, probe: async (_id, observedAt) => ({
+      networkId: "another-network", observedAt, viewpoint: "synthetic-wrong-site", gateway: "down", wan: "down", cloud: "down",
+    }) });
+    const observations = await source.collect(net, NOW);
+    expect(usage).not.toHaveBeenCalled();
+    expect(observations.find((result) => result.kind === "gap" && result.data.feed === "usage"))
+      .toMatchObject({ freshness: { state: "unavailable", reason: "role_unknown" } });
+    expect(observations.some((result) => result.kind === "reachability")).toBe(false);
+    expect(dataAllowance(observations, NOW, billingPreferences({}))).toMatchObject({ usedBytes: null, reason: "role_unknown" });
+  });
+
+  it("persists notes across restart, exports redacted evidence, and clears only the chosen network with confirmation", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "eero-mon-"));
+    const backend = createDemoBackend({ clock: () => NOW });
+    const engineFor = () => createEngine({ backend, clock: () => NOW, monitoring: fileMonitoringStore(dir, { now: () => NOW }) });
+    try {
+      const first = engineFor();
+      const networks = await first.execute<NetworkSummary[]>("network.list");
+      const other = networks.ok ? networks.result.find((network) => network.id !== net)?.id : undefined;
+      const listed = await first.execute<DeviceList>("device.list", prefs);
+      const device = listed.ok && listed.result.devices[0]?.id;
+      if (!device || !other) throw new Error("Missing demo fixture");
+      expect(await first.execute("monitoring.device.set", { ...prefs, device, watched: true, note: "Private synthetic note" })).toMatchObject({ ok: true });
+      const reachability = row("reachability", "fixture-inferred", NOW - PERIOD, { gateway: "up", cloud: "unknown", wan: "down" });
+      const speed = row("speed", "fixture-speed", NOW - PERIOD, { downMbps: 80, upMbps: 20, rating: "poor" });
+      await first.monitoring.update(net, (draft) => draft.observations.push(reachability, speed));
+      await first.monitoring.update(other, (draft) => draft.observations.push({ ...speed, id: "other-network-speed" }));
+      const second = engineFor();
+      const check = await second.execute<string>("monitoring.export", prefs);
+      const csv = check.ok ? check.result : "";
+      expect(csv).toContain("wan,inferred,demo");
+      expect(csv).toContain("speed-test,scheduled,demo,80,20,poor,true");
+      expect(csv).toContain("Probe 1");
+      for (const value of [device, net, reachability.source.viewpoint, "Private synthetic note"]) expect(csv).not.toContain(value);
+      expect(await second.execute("monitoring.history.clear", prefs)).toMatchObject({ ok: false, error: { code: "needs_confirm" } });
+      expect(await second.execute("monitoring.history.clear", { ...prefs, confirm: true })).toMatchObject({ ok: true });
+      expect(await second.execute("monitoring.device.get", { ...prefs, device })).toMatchObject({
+        ok: true, result: { networkId: net, note: "Private synthetic note", watched: true, spans: [] },
+      });
+      expect((await second.monitoring.read(other)).observations).toHaveLength(1);
+      expect((await second.monitoring.read(net)).observations).toHaveLength(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leases collection to one app process and releases on explicit quit", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "eero-mon-lease-"));
+    let now = NOW;
+    const clock = { now: () => now, setTimeout, clearTimeout };
+    const first = fileMonitoringStore(dir, { now: clock.now });
+    const second = fileMonitoringStore(dir, { now: clock.now });
+    const collect = vi.fn(async () => []);
+    const options = { clock, intervalMs: PERIOD, lease: true, collect, listNetworks: async () => [net] };
+    const a = createMonitoringCollector({ ...options, store: first });
+    const b = createMonitoringCollector({ ...options, store: second });
+    try {
+      await first.update(net, ({ preferences }) => { preferences.enabled = true; });
+      await Promise.all([a.runOnce(), b.runOnce()]);
+      expect(collect).toHaveBeenCalledTimes(1);
+      await a.stop();
+      now += PERIOD;
+      await b.runOnce();
+      expect(collect).toHaveBeenCalledTimes(2);
+    } finally {
+      await a.stop();
+      await b.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("claims a debounced presence and slow-test notice once and respects quiet hours", async () => {
+    const store = memoryMonitoringStore({ now: () => NOW });
+    const items = [
+      row("presence", "a", NOW - 4 * PERIOD, { deviceId: "fictional", connected: true }),
+      row("presence", "b", NOW - 2 * PERIOD, { deviceId: "fictional", connected: false }),
+      row("presence", "c", NOW - PERIOD, { deviceId: "fictional", connected: false }),
+      row("speed", "test", NOW - PERIOD, { rating: "poor" }),
+    ];
+    const init = async (id: string, settings: MonitoringData) => store.update(id, (draft) => {
+      draft.preferences = { enabled: true, watchedDevices: ["fictional"], ...settings };
+      draft.observations = items;
+    });
+    await init(net, {});
+    const notices = await Promise.all([
+      claimMonitoringAlert(store, net, NOW, 3 * PERIOD),
+      claimMonitoringAlert(store, net, NOW, 3 * PERIOD),
+    ]);
+    expect(notices.filter(Boolean)).toEqual([{ title: "Network monitoring", body: expect.stringContaining("below your plan") }]);
+    expect(notices[0]?.body).toContain("watched device changed");
+    await init("quiet", { quietStart: 11, quietEnd: 13 });
+    expect(await claimMonitoringAlert(store, "quiet", NOW, 3 * PERIOD)).toBeUndefined();
+    expect(await claimMonitoringAlert(store, "quiet", NOW + PERIOD, 3 * PERIOD)).toBeUndefined();
+  });
+});
+
+describe("billing and weekly summaries", () => {
+  it("uses local billing boundaries over daylight saving and clamps February’s billing day", () => {
+    expect(billingWindow(Date.parse("2026-03-09T12:00Z"), "America/Chicago", 8)).toEqual({
+      from: Date.parse("2026-03-08T06:00Z"), to: Date.parse("2026-04-08T05:00Z"),
+    });
+    expect(billingWindow(Date.parse("2026-02-28T23:00Z"), "America/Chicago", 31)).toEqual({
+      from: Date.parse("2026-02-28T06:00Z"), to: Date.parse("2026-03-31T05:00Z"),
+    });
+    expect(inQuietHours(Date.parse("2026-02-28T06:00Z"), "America/Chicago", billingPreferences({ quietStart: 22, quietEnd: 7 }))).toBe(true);
+  });
+
+  it("distinguishes measured zero, incomplete billing coverage and no usage", () => {
+    const from = Date.parse("2026-11-01T00:00Z");
+    const at = from + DAY + 1_000_000;
+    const usage = row("usage", "zero", at, { timezone: "UTC", points: [{ at: from, down: 0, up: 0 }, { at: from + DAY, down: 0, up: 0 }] });
+    const configured = billingPreferences({ allowanceBytes: 1_000 });
+    expect(dataAllowance([usage], at, configured)).toMatchObject({ state: "measured", usedBytes: 0, projectedBytes: 0 });
+    expect(dataAllowance([usage], at + 2 * DAY, configured)).toMatchObject({ state: "partial", usedBytes: 0, projectedBytes: null });
+    expect(dataAllowance([], at, configured)).toMatchObject({ state: "unavailable", usedBytes: null, projectedBytes: null });
+  });
+
+  it("clips intervals to a half-open weekly window and excludes repeated IDs", () => {
+    const a = { id: "a", from: 5, to: 25 };
+    expect(weeklyEvents([a, a, { id: "b", from: 20, to: 20 }, { id: "c", from: 10, to: 10 }], 10, 20))
+      .toEqual([{ id: "a", from: 10, to: 20 }, { id: "c", from: 10, to: 10 }]);
+  });
+});

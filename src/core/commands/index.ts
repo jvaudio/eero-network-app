@@ -17,6 +17,7 @@ export { commands as diagnostics } from "./diagnostics";
 export { commands as eero } from "./eero";
 export { commands as guest } from "./guest";
 export { commands as integrations } from "./integrations";
+export { commands as monitoring } from "./monitoring";
 export { commands as internet } from "./internet";
 export { commands as network } from "./network";
 export { commands as notifications } from "./notifications";

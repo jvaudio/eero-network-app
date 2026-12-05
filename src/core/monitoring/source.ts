@@ -1,0 +1,207 @@
+import type { Engine } from "../engine";
+import type { DeviceList, NetworkHealth, NetworkSummary, UsageSeries } from "../model";
+import { tzOffset } from "../demo/backend";
+import { POLL } from "../poll";
+import { billingPreferences } from "./report";
+import { DEVICE_ASSOCIATION_FEED, type DeviceAssociation, type DeviceAssociationObservation, type MonitoringObservation, type MonitoringSource, type MonitoringStore } from "./types";
+
+export const MONITORING_INTERVAL_MS = POLL.network * 1_000;
+/** Observation coverage can tolerate normal cache sharing and minor timer drift. */
+const COVERAGE_MS = MONITORING_INTERVAL_MS * 2;
+const USAGE_RECHECK_MS = 60 * 60 * 1_000;
+
+type Signal = "up" | "down" | "unknown";
+export type ReachabilitySample = {
+  networkId: string;
+  viewpoint: string;
+  observedAt: number;
+  gateway: Signal;
+  wan: Signal;
+  cloud: Signal;
+};
+
+export function watchedDeviceIds(preferences: Awaited<ReturnType<MonitoringStore["read"]>>["preferences"]): string[] {
+  return Array.isArray(preferences.watchedDevices)
+    ? preferences.watchedDevices.filter((id): id is string => typeof id === "string")
+    : [];
+}
+
+/** A probe adapter must verify that its vantage point belongs to the named network. */
+export type MonitoringProbe = (networkId: string, now: number) => Promise<ReachabilitySample | null>;
+
+export function createMonitoringSource({ engine, store, probe, now = Date.now }: {
+  engine: Engine;
+  store: MonitoringStore;
+  probe?: MonitoringProbe;
+  now?: () => number;
+}) {
+  const kind = engine.backend.kind === "demo" ? "demo" : engine.backend.fake ? "fake" : "eero-cloud";
+  const provider: MonitoringSource = { kind, viewpoint: "eero-cloud" };
+
+  async function query<T>(command: string, params?: { networkId: string } & Record<string, unknown>) {
+    let fetchedAt = now();
+    const outcome = await engine.execute<T>(command, params, { onObserved: (at) => { fetchedAt = at; } });
+    return { outcome, fetchedAt };
+  }
+
+  return {
+    async listNetworks(): Promise<string[]> {
+      const enabled = await store.enabledNetworkIds?.();
+      if (enabled?.length === 0) return [];
+      const result = await engine.execute<NetworkSummary[]>("network.list");
+      if (!result.ok) throw new Error(result.error.code);
+      const optedIn = enabled && new Set(enabled);
+      return result.result.map((network) => network.id).filter((id) => !optedIn || optedIn.has(id));
+    },
+    async collect(networkId: string, collectedAt: number): Promise<MonitoringObservation[]> {
+      const observations: MonitoringObservation[] = [];
+      function freshness(observedAt: number): MonitoringObservation["freshness"] {
+        const expiresAt = observedAt + COVERAGE_MS;
+        return { state: now() < expiresAt ? "current" : "stale", expiresAt };
+      }
+      function add(kind: string, id: string, observedAt: number, source: MonitoringSource, data: MonitoringObservation["data"]) {
+        observations.push({
+          id,
+          kind,
+          observedAt,
+          collectedAt,
+          source,
+          freshness: freshness(observedAt),
+          data,
+        });
+      }
+      function gap(feed: string, source: MonitoringSource, reason: string, duration = MONITORING_INTERVAL_MS, deviceId?: string, from = collectedAt) {
+        observations.push({
+          id: `gap:${feed}:${from}${deviceId ? `:${deviceId}` : ""}`,
+          kind: "gap",
+          observedAt: collectedAt,
+          collectedAt,
+          source,
+          freshness: { state: "unavailable", reason },
+          data: { feed, from, to: from + duration, reason: "source-unavailable", ...(deviceId ? { deviceId } : {}) },
+        });
+      }
+
+      const partition = await store.read(networkId);
+      const watched = new Set(watchedDeviceIds(partition.preferences));
+      if (watched.size > 0) {
+        const { outcome, fetchedAt } = await query<DeviceList>("device.list", { networkId });
+        if (outcome.ok) {
+          const byId = new Map(outcome.result.devices.map((device) => [device.id, device]));
+          const devices: DeviceAssociation[] = [];
+          for (const deviceId of watched) {
+            const device = byId.get(deviceId);
+            if (!device) {
+              devices.push({ deviceId, inventory: "absent", connected: null, eeroId: null, band: null, rssiDbm: null, rxMbps: null, txMbps: null });
+              gap("presence", provider, "Device absent from inventory", MONITORING_INTERVAL_MS, deviceId, fetchedAt);
+              continue;
+            }
+            const { connected, eeroId, band } = device;
+            add("presence", `presence:${fetchedAt}:${deviceId}`, fetchedAt, provider, { deviceId, connected, eeroId });
+            // Last-known attachment on a disconnected device is historical. Current link measurements require a connection.
+            devices.push({ deviceId, inventory: "observed", connected, eeroId: connected ? eeroId : null, band: connected ? band : null,
+              rssiDbm: connected ? device.signal?.dbm ?? null : null,
+              rxMbps: connected ? device.link?.rxMbps ?? null : null,
+              txMbps: connected ? device.link?.txMbps ?? null : null });
+          }
+          const snapshot: DeviceAssociationObservation = {
+            kind: DEVICE_ASSOCIATION_FEED,
+            id: `${DEVICE_ASSOCIATION_FEED}:${fetchedAt}:${partition.preferences.watchedRevision ?? 0}`,
+            observedAt: fetchedAt, collectedAt, source: provider, freshness: freshness(fetchedAt),
+            data: { scope: "watched", devices },
+          };
+          observations.push(snapshot);
+        } else {
+          gap("presence", provider, outcome.error.code);
+          gap(DEVICE_ASSOCIATION_FEED, provider, outcome.error.code);
+        }
+      }
+
+      const { outcome, fetchedAt } = await query<NetworkHealth>("network.health", { networkId });
+      if (outcome.ok) {
+        const { status, internet } = outcome.result;
+        if (internet.ispUp === false || status === "offline" || internet.ispUp === true || status === "online") {
+          const state = internet.ispUp === false || status === "offline" ? "active" : "resolved";
+          const reason = internet.ispUp === false ? "ISP reported unreachable" : status === "offline" ? "Network reported offline" : null;
+          add("provider-outage", `provider-outage:${fetchedAt}`, fetchedAt, provider, { state, reason });
+        }
+      } else {
+        gap("provider-outage", provider, outcome.error.code);
+      }
+
+      if (probe) {
+        const sample = await probe(networkId, collectedAt).catch(() => null);
+        if (sample?.networkId === networkId && sample.viewpoint && Number.isFinite(sample.observedAt) && sample.observedAt <= now()) {
+          add("reachability", `reachability:${sample.viewpoint}:${sample.observedAt}`, sample.observedAt, {
+            kind: engine.backend.kind === "demo" ? "demo" : engine.backend.fake ? "fake" : "host",
+            viewpoint: sample.viewpoint,
+          }, { gateway: sample.gateway, wan: sample.wan, cloud: sample.cloud });
+        } else {
+          gap("reachability", { kind: "local" }, "Probe viewpoint unavailable for this network");
+        }
+      }
+
+      const lastUsage = partition.observations.findLast((row) => row.kind === "usage" || (row.kind === "gap" && row.data.feed === "usage"));
+      if (!lastUsage || collectedAt - lastUsage.collectedAt >= USAGE_RECHECK_MS) {
+        await collectUsage();
+      }
+
+      async function collectUsage() {
+        const capability = await engine.execute<{
+          networkId: string;
+          features?: { usage?: { read?: { state: string; reason?: string | null } } };
+        }>("network.capabilities", { networkId });
+        const decision = capability.ok && capability.result.networkId === networkId ? capability.result.features?.usage?.read : null;
+        // The standalone synthetic worktree can exercise existing demo and fake usage before EERO-32 is integrated.
+        const standaloneFixture = kind !== "eero-cloud" && !capability.ok && capability.error.code === "unknown_command";
+        const allowed = decision?.state === "available" || standaloneFixture;
+        const billing = billingPreferences(partition.preferences);
+        if (!allowed && billing.quietStart === null) {
+          gap("usage", provider, decision?.reason ?? "Usage capability is unavailable", USAGE_RECHECK_MS);
+          return;
+        }
+
+        const { outcome: net, fetchedAt: networkAt } = await query<{ timezone: string }>("monitoring.zone.get", { networkId });
+        const timezone = net.ok ? net.result.timezone ?? "UTC" : "UTC";
+        if (net.ok) observations.push({ id: `network-zone:${networkAt}`, kind: "network-zone", observedAt: networkAt, collectedAt,
+          source: provider, freshness: { state: "historical" }, data: { timezone } });
+        if (!allowed || !net.ok) {
+          gap("usage", provider, decision?.reason ?? (!net.ok ? net.error.code : "Usage capability is unavailable"), USAGE_RECHECK_MS);
+          return;
+        }
+        const month = await query<UsageSeries>("usage.get", { networkId, range: "month" });
+        if (!month.outcome.ok) {
+          gap("usage", provider, month.outcome.error.code, USAGE_RECHECK_MS);
+          return;
+        }
+        const localDay = new Date(collectedAt + tzOffset(collectedAt, timezone)).getUTCDate();
+        // In the first days of a month, the already supported weekly feed can finish the previous month’s final days.
+        const week = billing.billingDay > 1 && localDay < 7 ? await query<UsageSeries>("usage.get", { networkId, range: "week" }) : undefined;
+        const extra = week?.outcome.ok ? week.outcome.result.points.filter((point) => {
+          const at = Date.parse(point.at);
+          return Number.isFinite(at) && new Date(at + tzOffset(at, timezone)).getUTCDate() > 7;
+        }) : [];
+        const points = [...extra, ...month.outcome.result.points].map((row) => ({ at: Date.parse(row.at), down: row.down, up: row.up }))
+          .filter((row) => Number.isFinite(row.at) && Number.isSafeInteger(row.down) && Number.isSafeInteger(row.up) && row.down >= 0 && row.up >= 0);
+        const weekAt = week?.outcome.ok ? week.fetchedAt : 0;
+        observations.push({ id: `usage:${month.fetchedAt}:${weekAt}`, kind: "usage", observedAt: Math.max(month.fetchedAt, weekAt), collectedAt,
+          source: provider, freshness: { state: "historical" }, data: { timezone, points } });
+      }
+
+      return observations;
+    },
+  };
+}
+
+/** Fictional probes exercise each outage classification without opening a socket. */
+export const demoMonitoringProbe: MonitoringProbe = async (networkId, now) => {
+  const phase = Math.floor(now / (5 * MONITORING_INTERVAL_MS)) % 10;
+  return {
+    networkId,
+    viewpoint: "fixture-host",
+    observedAt: now,
+    gateway: phase === 0 ? "down" : "up",
+    wan: phase === 0 ? "unknown" : phase === 2 ? "down" : "up",
+    cloud: phase === 0 || phase === 2 ? "unknown" : phase === 4 ? "down" : "up",
+  };
+};
