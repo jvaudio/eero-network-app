@@ -226,12 +226,15 @@ describe("buildNetworkTopology", () => {
     expect(other.nodes.has(key("device", device.id, "demo/second"))).toBe(true);
   });
 
-  it("ships a demo scenario with 500 unique device IDs", () => {
+  it("ships a demo scenario with 500 clients plus one overlapping extender record", () => {
     const fixtures = createFixtures(now);
     expect(applyScenario(fixtures, "large_network", now)).toEqual({ signedIn: true, reads: "normal" });
-    const { devices } = fixtures.networks[0]!;
-    expect(devices).toHaveLength(500);
-    expect(new Set(devices.map(({ id }) => id)).size).toBe(500);
+    const { devices, eeros, builtinEeros } = fixtures.networks[0]!;
+    expect(devices).toHaveLength(501);
+    expect(new Set(devices.map(({ id }) => id)).size).toBe(501);
+    const counts = { total: null, wired: null, wireless: null };
+    const normalized = build({ devices, eeros: [...eeros, ...builtinEeros].map((eero) => ({ ...eero, clients: counts })) });
+    expect([...normalized.nodes.values()].filter((node) => node.kind === "device")).toHaveLength(500);
   });
 
   it("composes a 500-client network within a 50 ms p95 budget after warm-up", () => {

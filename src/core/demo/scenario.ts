@@ -15,7 +15,7 @@ export const SCENARIOS = {
   eero_offline: "The Garage eero on Maple Street is offline and its devices have dropped.",
   empty_network: "Maple Street has its eeros but no devices and no profiles yet.",
   many_devices: "Maple Street with 120 more devices, to check long lists (Devices, the detail page switcher).",
-  large_network: "Maple Street with 500 devices, to check the Network topology at scale.",
+  large_network: "Maple Street with 500 clients, to check the Network topology at scale.",
   slow: "The default fixtures, but every read takes a moment (about 1.5 s), to show loading states.",
   errors: "The default fixtures, but every read fails with eero_error, to show error states. Sign-in still works.",
   admin: "Every network is shared with you as an admin and none is owned, so the account can be deleted.",
@@ -106,7 +106,8 @@ export function applyScenario(fx: DemoFixtures, name: ScenarioName, now: number)
       return { signedIn: true, reads: "normal" };
 
     case "large_network":
-      if (maple) addDevices(maple, Math.max(0, 500 - maple.devices.length));
+      // The Kitchen Echo is also listed as mesh infrastructure.
+      if (maple) addDevices(maple, Math.max(0, 501 - maple.devices.length));
       return { signedIn: true, reads: "normal" };
 
     case "empty_network":
