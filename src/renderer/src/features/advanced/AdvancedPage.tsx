@@ -11,6 +11,7 @@ import type { PageProps } from "~/app/routes";
 import { useQuery } from "~/app/useCommand";
 import { SectionError } from "~/components/ui/page";
 import { cn } from "~/lib/utils";
+import { CapabilityPanel } from "~/features/plus/CapabilityPanel";
 import { TopBarTitle } from "~/features/shell/TopBar";
 import { ownerOnly } from "../../../../core/spec";
 import type { Integrations as IntegrationsData, Internet, Network, NetworkSettings } from "../../../../core/model";
@@ -56,6 +57,7 @@ export function AdvancedPage(_: PageProps) {
           )}
         </div>
         <Integrations query={integrations} owner={owner} />
+        {network.data && <CapabilityPanel key={network.data.id} networkId={network.data.id} />}
         <DangerZone owner={owner} networkName={network.data?.name ?? null} />
       </div>
       </ExpandableRows>

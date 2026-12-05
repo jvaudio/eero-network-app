@@ -253,10 +253,26 @@ so each stays out of the eero backend until one is found (M6.7).
 | `network.select` | Switch network | `{ network: Ref }` | w | none (app-local) | Sets the selected network in the session and `settings.json`. See engine.md. |
 | `network.get` | Network | `{}` | q | `GET {net}` | `Network` model: name, nickname, status, counts, capabilities, timezone. `counts.profiles` is the number of profiles `profile.list` lists (eero's default profile left out). |
 | `network.health` | Network health | `{}` | q | `GET {net}` (`health`, `eeros.data`, `updates`); `GET {net}/eeros` and `GET {net}/devices` only when an issue needs them | `NetworkHealth`: internet, mesh, per-eero status, weak links, banner messages, and `issues` built in core: `network_offline` (alone, every known device), else `eero_offline` per offline eero (devices last on it) then `weak_link` per weak wireless eero that is not offline (its upstream and the devices connected through it). A healthy network stays one call. |
+| `network.capabilities` | Network capability status | `{}` | q | `GET {net}`, `GET {net}/permissions` | Network-scoped role, plan, mode, gateway details, independent read and write reasons, and eligible read-only configuration booleans. No background poll. |
 | `network.permissions` | Permissions | `{}` | q | `GET {net}/permissions` | `Permissions` model. UI disables controls the role cannot use. |
 | `network.nickname.set` | Network nickname | `{ nickname: string(0..32) }` | w | `PUT {net}/label?labelType=specialMarket` form `label`, then `GET {net}` | Built in M6.9. Eeronaut sends it (quoting eero's Android client) and reads `nickname_label` back ([endpoints.md section 20](../eero-api/endpoints.md#20-real-captures-and-write-sources-for-m6-2026-11-14)). Trimmed; an empty nickname clears it (sends an empty `label`; no client clears it, MANUAL check). Unchanged sends nothing. The nickname before and after the write is read from `network.list` (which also reads the account's `networks.data[].nickname_label`, #270), falling back to `GET {net}`. If the read after the write shows another nickname, `eero_error` ("eero accepted the nickname but still reports ..."). Returns `{ networkId, nickname }`. Gate `network`. Invalidates `account`, `network`. |
 | `network.restart` | Restart network | `{}` | d | `POST {net}/reboot` empty-JSON (`resources.reboot` when known) | Every eero restarts, about 2 to 3 minutes offline (see [Restart estimates](#restart-estimates)). Confirm: "Restarts every eero on Maple Street at once. Everyone loses internet for about 2 to 3 minutes.", the same sentence as the Restart network row. Returns `{ eeroIds, estimate }`, the reachable (not offline) eeros that restart. Invalidates network, eeros. |
 | `network.delete` **(added)** | Delete network | `{ networkName: string }` | x | `DELETE {net}` | Built (M5.3). Owner only: gate `network`, op `delete`, and core refuses a network whose role is admin (a real network often reports no role, so eero has the last word). `networkName` must equal the current name exactly (type-to-confirm, like `network.transfer`). Afterwards the session selects another network, or none. Invalidates every network topic and `account`. Advanced networking danger zone. |
+
+### eero Plus (`commands/plus.ts`)
+
+| id | params | effect | notes |
+| --- | --- | --- | --- |
+| `plus.profile.get` | `{ profile: Ref }` | q | Read independent category and domain list availability, with policy values when readable. |
+| `plus.profile.preview` | `{ profile: Ref, list: "allow" or "block", text: string }` | q | Inspect up to 1,000 nonblank domain rows. Validates and normalizes domains, classifies duplicates and known conflicts, and returns pasteable current list text when readable. |
+| `plus.categories.set` | `{ profile: Ref, categories: string[] }` | w | Demo. Replace the selected categories and verify the resulting policy. |
+| `plus.domains.apply` | `{ profile: Ref, list: "allow" or "block", text: string }` | w | Demo. Revalidate and compare current lists, apply at most 50 adds serially, and return the verified additions and pending domains. Reapplying the remaining text is safe after interrupted verification. |
+| `plus.domains.remove` | `{ profile: Ref, list: "allow" or "block", domain: string }` | w | Demo. Remove an entry and verify its absence. |
+| `plus.security.set` | `{ feature: "advancedSecurity" or "adBlocking", enabled: boolean }` | w | Demo. Change one control and verify the resulting state. |
+
+The provider registry exposes the queries. The Plus evidence matrix records
+the prerequisites for enabling further operations.
+[Capability evidence](../eero-api/plus-capability-evidence.md)
 
 ### internet, speed tests and usage (`commands/internet.ts`)
 

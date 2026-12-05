@@ -22,6 +22,7 @@
 
 import { BackendError } from "./errors";
 import type * as M from "./model";
+import type { PlusNetworkStatus, PlusProfilePolicy, PlusCategory, PlusDomainList } from "./plus";
 
 export { BackendError } from "./errors";
 
@@ -95,6 +96,8 @@ export interface NetworkBackend {
   /** `issues` are derived in core, so backends leave them out. */
   health(net: M.Id): Promise<Omit<M.NetworkHealth, "issues">>;
   permissions(net: M.Id): Promise<M.Permissions>;
+  capabilities(net: M.Id): Promise<PlusNetworkStatus>;
+  setDemoSecurity?(net: M.Id, feature: "advancedSecurity" | "adBlocking", enabled: boolean): Promise<void>;
   /** Reboots every eero (`POST {net}/reboot`). Answers once eero accepts it, not when the mesh is back. */
   restart(net: M.Id): Promise<void>;
   /** Deletes the network (`DELETE {net}`). Owner only; cannot be undone. */
@@ -189,6 +192,9 @@ export interface ProfileBackend {
   /** `nextChange` is computed in core; backends may leave it null. */
   list(net: M.Id): Promise<M.Profile[]>;
   get(net: M.Id, profile: M.Id): Promise<M.Profile>;
+  demoPlusPolicy?(net: M.Id, profile: M.Id): Promise<PlusProfilePolicy>;
+  setDemoPlusCategories?(net: M.Id, profile: M.Id, categories: PlusCategory[]): Promise<void>;
+  setDemoPlusDomain?(net: M.Id, profile: M.Id, list: PlusDomainList, domain: string, present: boolean): Promise<void>;
   /** A new profile holding `deviceIds` (moved out of their old profiles). */
   create(net: M.Id, input: ProfileInput): Promise<M.Profile>;
   rename(net: M.Id, profile: M.Id, name: string): Promise<M.Profile>;

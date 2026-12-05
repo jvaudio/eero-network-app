@@ -56,6 +56,9 @@ function setup(opts: { signedIn?: boolean; specs?: AnyCommand[]; now?: () => num
       permissions: async () => {
         throw new Error("unused");
       },
+      capabilities: async () => {
+        throw new Error("unused");
+      },
     },
     device: {
       list: async () => {

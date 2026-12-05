@@ -87,6 +87,16 @@ Sidebar item Profiles stays active.
    - Footer: **Delete schedule…** (danger, left; opens the confirm dialog
      over the sheet), **Cancel**, **Save**.
 
+### eero Plus
+
+Open this panel to check eligibility for content categories and domain
+lists on the selected profile. Paste one domain per line to preview
+normalized entries, invalid input, duplicates, and known conflicts.
+Copy the current list when policy data is available. Eligible demo
+profiles can save categories, apply a batch, or remove an entry. The
+panel keeps remaining domains available for a fresh preview after a
+partial result.
+
 ## Data
 
 | Element | Command | Refresh |

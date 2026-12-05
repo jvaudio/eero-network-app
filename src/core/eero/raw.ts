@@ -61,6 +61,10 @@ export type RawNetwork = {
   display_name?: string;
   nickname_label?: string | null;
   owner?: string;
+  premium_status?: string;
+  premium_details?: { tier?: string } | null;
+  ddns?: { enabled?: boolean } | null;
+  backup_internet_enabled?: boolean;
   status?: string;
   health?: {
     internet?: { status?: string; isp_up?: boolean };
