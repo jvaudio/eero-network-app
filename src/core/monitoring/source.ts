@@ -1,5 +1,5 @@
 import type { Engine } from "../engine";
-import type { DeviceList, NetworkHealth, NetworkSummary, UsageSeries } from "../model";
+import type { DeviceList, Eero, NetworkHealth, NetworkSummary, UsageSeries } from "../model";
 import { usageWindow } from "../commands/usage";
 import { dayStart, tzOffset } from "../demo/backend";
 import { POLL } from "../poll";
@@ -10,6 +10,10 @@ import { DEVICE_ASSOCIATION_FEED, type DeviceAssociation, type DeviceAssociation
 export const MONITORING_INTERVAL_MS = POLL.network * 1_000;
 /** Observation coverage can tolerate normal cache sharing and minor timer drift. */
 const COVERAGE_MS = MONITORING_INTERVAL_MS * 2;
+export const NODE_STATUS_FEED = "node-status";
+export const NODE_FIRMWARE_FEED = "node-firmware";
+const FIRMWARE_RECHECK_MS = 10 * 60 * 1_000;
+
 const USAGE_RECHECK_MS = 60 * 60 * 1_000;
 
 function usagePoints(result: UsageSeries, sampledAt: number, timezone: string, demo: boolean) {
@@ -68,18 +72,18 @@ export function createMonitoringSource({ engine, store, probe, now = Date.now }:
     },
     async collect(networkId: string, collectedAt: number): Promise<MonitoringObservation[]> {
       const observations: MonitoringObservation[] = [];
-      function freshness(observedAt: number): MonitoringObservation["freshness"] {
-        const expiresAt = observedAt + COVERAGE_MS;
+      function freshness(observedAt: number, coverageMs = COVERAGE_MS): MonitoringObservation["freshness"] {
+        const expiresAt = observedAt + coverageMs;
         return { state: now() < expiresAt ? "current" : "stale", expiresAt };
       }
-      function add(kind: string, id: string, observedAt: number, source: MonitoringSource, data: MonitoringObservation["data"]) {
+      function add(kind: string, id: string, observedAt: number, source: MonitoringSource, data: MonitoringObservation["data"], coverageMs = COVERAGE_MS) {
         observations.push({
           id,
           kind,
           observedAt,
           collectedAt,
           source,
-          freshness: freshness(observedAt),
+          freshness: freshness(observedAt, coverageMs),
           data,
         });
       }
@@ -132,7 +136,10 @@ export function createMonitoringSource({ engine, store, probe, now = Date.now }:
 
       const { outcome, fetchedAt } = await query<NetworkHealth>("network.health", { networkId });
       if (outcome.ok) {
-        const { status, internet } = outcome.result;
+        const { status, internet, eeros } = outcome.result;
+        add(NODE_STATUS_FEED, `${NODE_STATUS_FEED}:${kind}:${fetchedAt}`, fetchedAt, provider, {
+          networkId, scope: "inventory", nodes: eeros.map(({ id, status }) => ({ id, value: status === "unknown" ? null : status })),
+        });
         if (internet.ispUp === false || status === "offline" || internet.ispUp === true || status === "online") {
           const state = internet.ispUp === false || status === "offline" ? "active" : "resolved";
           const reason = internet.ispUp === false ? "ISP reported unreachable" : status === "offline" ? "Network reported offline" : null;
@@ -140,6 +147,22 @@ export function createMonitoringSource({ engine, store, probe, now = Date.now }:
         }
       } else {
         gap("provider-outage", provider, outcome.error.code);
+        gap(NODE_STATUS_FEED, provider, outcome.error.code);
+      }
+
+      const lastFirmwareAttempt = partition.observations.findLast((row) =>
+        row.source.kind === provider.kind && row.source.viewpoint === provider.viewpoint &&
+        (row.kind === NODE_FIRMWARE_FEED || (row.kind === "gap" && row.data.feed === NODE_FIRMWARE_FEED)));
+      if (!lastFirmwareAttempt || collectedAt - lastFirmwareAttempt.collectedAt >= FIRMWARE_RECHECK_MS) {
+        const firmware = await query<Eero[]>("eero.list", { networkId });
+        if (firmware.outcome.ok) {
+          const nodes = firmware.outcome.result.filter((node) => node.kind === "eero")
+            .map(({ id, firmware }) => ({ id, value: firmware?.trim() || null }));
+          add(NODE_FIRMWARE_FEED, `${NODE_FIRMWARE_FEED}:${kind}:${firmware.fetchedAt}`, firmware.fetchedAt, provider,
+            { networkId, scope: "inventory", nodes }, FIRMWARE_RECHECK_MS + MONITORING_INTERVAL_MS);
+        } else {
+          gap(NODE_FIRMWARE_FEED, provider, firmware.outcome.error.code, FIRMWARE_RECHECK_MS);
+        }
       }
 
       if (probe) {

@@ -110,8 +110,16 @@ sample. Speed comparisons label the measurement viewpoint separately.
 **Export evidence** saves a redacted JSON file using the current range. The
 export includes UTC times, units, probe and speed viewpoints, incident
 observations, coverage gaps and available speed comparisons. Demo data is
-identified as synthetic. When WAN history is unavailable, the page explains
-that state and offers no report for it.
+identified as synthetic. When WAN probes are unavailable, retained gateway
+speed or related events can still appear with their own source. Speed tests
+use the plan for comparison only from the time a matching plan was saved.
+
+With local monitoring enabled, **Configuration history** records password-free
+recovery snapshots daily and retains up to 30 within the network's monitoring
+retention period. Each change compares two known observations. Groups with
+unproven coverage can show changes to observed settings while leaving
+unobserved settings unavailable. **Save private snapshot** saves a selected
+capture for the existing **Settings recovery** preview and confirmed restore.
 
 ## Data
 

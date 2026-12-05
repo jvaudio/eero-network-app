@@ -12,6 +12,7 @@ import { datedName, saveTextFile } from "~/lib/saveFile";
 import { formatCount } from "../../../../core/format";
 import type { WanHistoryResult } from "../../../../core/commands/wan";
 import type { Network } from "../../../../core/model";
+import type { RecoverySnapshot } from "../../../../core/recovery";
 import type { WanQualityState } from "../../../../core/wan/quality";
 import type { WanIncident, WanTimelineEvent } from "../../../../core/wan/timeline";
 
@@ -70,6 +71,14 @@ const VIEWPOINTS = {
   "desktop-local": "This desktop",
 };
 
+const CONFIG_GROUPS: Readonly<Record<string, string>> = {
+  reservation: "Address reservation",
+  forward: "Port forwarding rule",
+  profile: "Profile",
+  schedule: "Profile schedule",
+  domain_entry: "Domain list entry",
+};
+
 type Evidence = WanHistoryResult["evidence"];
 type Timeline = WanHistoryResult["timeline"];
 type Range = WanHistoryResult["range"];
@@ -104,6 +113,7 @@ export function WanDiagnostics() {
     recorded: "Recorded monitoring data",
     unavailable: "Monitoring data unavailable",
   }[data.availability];
+  const hasSpeed = data?.evidence.speed.download.measurements || data?.evidence.speed.upload.measurements;
 
   return (
     <Section
@@ -124,7 +134,12 @@ export function WanDiagnostics() {
       }
     >
       {data?.availability === "unavailable" ? (
-        <Card><Empty>No WAN measurements are available for this network.</Empty></Card>
+        <div className="flex flex-col gap-4">
+          <Card><Empty>No WAN measurements are available for this network.</Empty></Card>
+          {hasSpeed ? <GatewaySpeed speed={data.evidence.speed} /> : null}
+          {data.timeline.events.length > 0 ? <TimelineHistory timeline={data.timeline} /> : null}
+          {hasSpeed ? <EvidenceExport key={`${data.networkId}:${data.range}`} range={data.range} networkId={data.networkId} /> : null}
+        </div>
       ) : data ? (
         <div className="flex flex-col gap-4">
           <Card padded className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -157,7 +172,81 @@ export function WanDiagnostics() {
           <Empty role="status">Loading WAN history…</Empty>
         </Card>
       )}
+      {data ? (
+        <ConfigurationHistory
+          key={data.networkId}
+          networkId={data.networkId}
+          snapshots={data.configuration}
+          showRecovery={network.data?.id === data.networkId && network.data.connectionMode === "nat"}
+        />
+      ) : null}
     </Section>
+  );
+}
+
+function ConfigurationHistory({ networkId, snapshots, showRecovery }: {
+  networkId: string;
+  snapshots: WanHistoryResult["configuration"];
+  showRecovery: boolean;
+}) {
+  const [saving, setSaving] = useState<number | null>(null);
+  const [error, setError] = useState("");
+
+  async function download(observedAt: number) {
+    setSaving(observedAt);
+    setError("");
+    try {
+      const result = await execute<RecoverySnapshot>("wan.config.snapshot", { networkId, observedAt });
+      if (!result.ok) {
+        setError(result.error.message);
+        return;
+      }
+      await saveTextFile(datedName("network-recovery", "json", new Date(observedAt)), JSON.stringify(result.result, null, 2));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <Card padded className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">Configuration history</h3>
+        {showRecovery ? <TextLink to="/settings/ports" className="text-xs">Settings recovery</TextLink> : null}
+      </div>
+      {snapshots.length ? (
+        <ol aria-label="Configuration snapshots" className="divide-y divide-border/60">
+          {snapshots.map((snapshot) => (
+            <li key={snapshot.observedAt} className="py-2 first:pt-0 last:pb-0">
+              <details className="text-xs">
+                <summary className="cursor-pointer rounded-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">
+                  <UtcTime at={snapshot.observedAt} />
+                  {" · "}{snapshot.source === "synthetic" ? "Synthetic snapshot" : "Provider snapshot"}
+                  {" · "}{snapshot.previousObservedAt === null ? "First retained snapshot"
+                    : snapshot.changes.length === 1 ? "1 observed change" : `${formatCount(snapshot.changes.length)} observed changes`}
+                </summary>
+                <div className="mt-2 flex flex-col items-start gap-2 text-muted-foreground">
+                  {snapshot.previousObservedAt === null ? null : <p>Compared with <UtcTime at={snapshot.previousObservedAt} /></p>}
+                  {snapshot.changes.length ? <ul className="list-disc ps-4">
+                    {snapshot.changes.map((change) => (
+                      <li key={change.settingId}>
+                        {CONFIG_GROUPS[change.settingId.split(":")[0] ?? ""] ?? "Setting"} {change.kind}{change.actor ? ` · ${change.actor}` : ""}
+                      </li>
+                    ))}
+                  </ul> : null}
+                  {snapshot.unavailableSettings ? <p>{formatCount(snapshot.unavailableSettings)} settings unavailable for comparison.</p> : null}
+                  {snapshot.hasSnapshot ? (
+                    <Button variant="outline" size="sm" disabled={saving !== null} onClick={() => void download(snapshot.observedAt)}>
+                      Save private snapshot
+                    </Button>
+                  ) : null}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-xs text-muted-foreground">No scheduled snapshots are available for this network.</p>}
+      {error ? <span role="status" className="text-xs text-muted-foreground">{error}</span> : null}
+    </Card>
   );
 }
 

@@ -1109,6 +1109,8 @@ export type AppSettings = {
   /** null = default app-like User-Agent. */
   userAgent: string | null;
   planMbps: Record<Id, PlanSpeed>;
+  /** Local evidence baseline. Older settings files may have an undated plan. */
+  planEffectiveFrom?: Record<Id, { at: number; down: number; up: number }>;
   desktopNotifications: Record<string, boolean>;
   openOnLaunch: Id | null;
   /** Check for updates 10 s after launch and every 6 h (default true). */

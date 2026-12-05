@@ -113,7 +113,14 @@ export const recoverySnapshotSchema = z.strictObject({
 
 export type RecoveryItem = z.infer<typeof recoveryItemSchema>;
 export type RecoverySnapshot = z.infer<typeof recoverySnapshotSchema>;
-export type RecoveryKind = "reservation" | "forward" | "profile" | "schedule" | "domain_entry";
+const recoveryKindSchema = z.enum(["reservation", "forward", "profile", "schedule", "domain_entry"]);
+export type RecoveryKind = z.infer<typeof recoveryKindSchema>;
+
+export const recoveryObservationSchema = z.strictObject({
+  snapshot: recoverySnapshotSchema,
+  coveredKinds: z.array(recoveryKindSchema).max(recoveryKindSchema.options.length),
+});
+export type RecoveryObservation = z.infer<typeof recoveryObservationSchema>;
 export type RecoveryState = {
   /** Stable identity of the destination, including backend/account scope when available. */
   target: string;
@@ -122,15 +129,36 @@ export type RecoveryState = {
   profiles: Profile[];
   domainPolicies?: ReadonlyMap<string, Pick<PlusProfilePolicy, "allow" | "block">>;
   capabilities: Partial<Record<RecoveryKind | "forwardRange", "supported" | "unsupported" | "unknown">>;
+  /** Groups for which the reader can attest that the input is complete. */
+  completeReads?: readonly RecoveryKind[];
   /** Opt-in timestamps supplied by the caller from local history. */
   history?: { at: string }[];
 };
 
 export function exportSnapshot(state: RecoveryState): RecoverySnapshot {
+  return observeRecoverySnapshot(state).snapshot;
+}
+
+export function observeRecoverySnapshot(state: RecoveryState): RecoveryObservation {
+  const covered = new Set(state.completeReads);
   const items: RecoveryItem[] = [];
-  const add = (candidate: unknown) => {
+  const add = (candidate: { kind: RecoveryItem["kind"]; [key: string]: unknown }) => {
     const result = recoveryItemSchema.safeParse(candidate);
-    if (result.success) items.push(result.data);
+    if (result.success) {
+      items.push(result.data);
+      return;
+    }
+    switch (candidate.kind) {
+      case "reservation": covered.delete("reservation"); break;
+      case "forward": covered.delete("forward"); break;
+      case "profile":
+        covered.delete("profile");
+        covered.delete("schedule");
+        covered.delete("domain_entry");
+        break;
+      case "schedule": covered.delete("schedule"); break;
+      case "domain_entry": covered.delete("domain_entry"); break;
+    }
   };
 
   const devicesById = new Map(state.devices.map((device) => [device.id, device]));
@@ -146,6 +174,7 @@ export function exportSnapshot(state: RecoveryState): RecoverySnapshot {
     const reservationMac = matches?.length === 1 ? normalMac(matches[0]!.mac) : null;
     const device = row.deviceId === null ? undefined : devicesById.get(row.deviceId);
     const deviceMac = device ? normalMac(device.mac) : reservationMac;
+    if (deviceMac === null || deviceMac !== reservationMac) covered.delete("forward");
     add({
       kind: "forward",
       deviceMac: deviceMac === reservationMac ? deviceMac : null,
@@ -162,6 +191,7 @@ export function exportSnapshot(state: RecoveryState): RecoverySnapshot {
       add({ kind: "profile_member", profileName: row.name, deviceMac: devicesById.get(memberId)?.mac });
     }
     const lists = state.domainPolicies?.get(row.id);
+    if (!lists) covered.delete("domain_entry");
     if (lists) {
       for (const list of ["allow", "block"] as const) {
         for (const domain of lists[list]) add({ kind: "domain_entry", profileName: row.name, list, domain });
@@ -176,5 +206,8 @@ export function exportSnapshot(state: RecoveryState): RecoverySnapshot {
   }
   for (const entry of state.history ?? []) add({ kind: "history", at: entry.at });
 
-  return recoverySnapshotSchema.parse({ version: 1, items });
+  return recoveryObservationSchema.parse({
+    snapshot: { version: 1, items },
+    coveredKinds: recoveryKindSchema.options.filter((kind) => covered.has(kind)),
+  });
 }

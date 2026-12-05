@@ -8,6 +8,7 @@ import {
   type MonitoringSource,
 } from "../monitoring/types";
 import { assessWanQuality, WAN_PROBE_LIMITS, type WanQualitySample } from "./quality";
+import { nodeTimelineEvents } from "./nodeEvents";
 import type { WanSpeedSample } from "./report";
 import type { WanTimelineEvent, WanTimelineInput } from "./timeline";
 
@@ -171,7 +172,8 @@ export function readWanMonitoringHistory(
       downloadMbps: parsed.data.downMbps, uploadMbps: parsed.data.upMbps,
     }] : [];
   });
-  const events = associationEvents(rows, window, { kind: speedKind, viewpoint: "eero-cloud" });
+  const provider = { kind: speedKind, viewpoint: "eero-cloud" } as const;
+  const events = [...associationEvents(rows, window, provider), ...nodeTimelineEvents(rows, window, provider)];
   const probeSource = viewpoint.success ? { kind, viewpoint: viewpoint.data } : undefined;
   const samplingGaps = scopedGaps(rows, WAN_QUALITY_FEED, probeSource ?? { kind }).map((gap) => ({ ...gap, networkId, origin }));
   const samples = probeSource ? rows.flatMap((row) => {
