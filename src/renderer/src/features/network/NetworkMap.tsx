@@ -234,7 +234,8 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
                     node.kind === "group" && "border-dashed",
                     isSelected && "border-ring bg-accent ring-1 ring-ring",
                   )}
-                  style={{ left: x, top: y, width: MAP_NODE_WIDTH, minHeight: MAP_NODE_HEIGHT }}
+                  // The positioning and minimum size also apply when Chromium skips offscreen contents.
+                  style={{ left: x, top: y, width: MAP_NODE_WIDTH, minHeight: MAP_NODE_HEIGHT, contentVisibility: "auto" }}
                   onClick={(event) => {
                     if (node.kind === "group") {
                       const child = node.children.find((id) => layout.nodes.has(id));
