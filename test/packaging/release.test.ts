@@ -134,12 +134,12 @@ describe(".github/workflows/release.yml", () => {
     expect(code).not.toMatch(/contents: write|gh release|actions\/download-artifact|pkkid\/mesh-ui/);
     expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: inputs\.upload_artifacts && github\.repository == 'jvaudio\/eero-network-app'/g)).toHaveLength(3);
     expect(jobs().linux).toMatch(/EERO_RELEASE_REPOSITORY: jvaudio\/eero-network-app\n\s+run: node scripts\/appimage-update-info.mjs dist/);
-    expect(code.match(/persist-credentials: false/g)).toHaveLength(3);
+    expect(code.match(/persist-credentials: false/g)).toHaveLength(4);
   });
 
   it("covers the release package platform and architecture matrix", () => {
     const j = jobs();
-    expect(Object.keys(j)).toEqual(["mac", "win", "linux"]);
+    expect(Object.keys(j)).toEqual(["mac", "win", "win-arm64", "linux"]);
     expect(j.mac).toMatch(/name: mac \(universal\)/);
     expect(j.win).toMatch(/name: win \(x64, arm64\)/);
     expect(j.linux).toMatch(/arch: x64\n\s+runner: ubuntu-latest/);
@@ -150,7 +150,7 @@ describe(".github/workflows/release.yml", () => {
     const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
     for (const s of ["dist", "dist:dir"]) expect(pkg.scripts[s]).toMatch(/electron-builder@[\d.]+ .*--publish never/);
     const builds = lines.filter((l) => /run: pnpm dist(:dir)?\b(?!:)/.test(l));
-    expect(builds.length).toBe(6);
+    expect(builds.length).toBe(7);
     for (const l of builds) expect(l).not.toMatch(/--publish/);
     // No direct electron-builder call could publish on its own.
     const code = lines.join("\n");
@@ -160,7 +160,7 @@ describe(".github/workflows/release.yml", () => {
 
   it("uses no secrets or environments: macOS and Windows ship unsigned for now", () => {
     const j = jobs();
-    for (const id of ["mac", "win", "linux"]) {
+    for (const id of Object.keys(j)) {
       expect(j[id], id).not.toMatch(/environment:/);
       expect(j[id], id).not.toMatch(/secrets\./);
     }
@@ -189,9 +189,9 @@ describe(".github/workflows/release.yml", () => {
     expect(builder).not.toMatch(/^\s*notarize: true/m);
   });
 
-  it("runs packaged and synthetic desktop smoke checks per OS", () => {
+  it("runs packaged and synthetic desktop smoke checks on every package job", () => {
     const j = jobs();
-    for (const id of ["mac", "win", "linux"]) {
+    for (const id of Object.keys(j)) {
       const steps = j[id] ?? "";
       const dir = steps.search(/run: pnpm dist:dir/);
       const smoke = steps.indexOf("run: pnpm dist:smoke");
@@ -199,9 +199,23 @@ describe(".github/workflows/release.yml", () => {
       expect(dir, id).toBeGreaterThan(-1);
       expect(smoke, id).toBeGreaterThan(dir);
       expect(shot, id).toBeGreaterThan(smoke);
-      expect(steps, id).toMatch(/^ {6}- run: pnpm dist$/m);
     }
+    for (const id of ["mac", "win", "linux"]) expect(j[id], id).toMatch(/^ {6}- run: pnpm dist$/m);
     expect(j.linux).toContain("run: pnpm test:keychainless");
+  });
+
+  it("runs only unpacked ARM64 package smoke on the native Windows runner", () => {
+    const arm = jobs()["win-arm64"] ?? "";
+    expect(arm).toMatch(/^ {4}name: win-arm64$/m);
+    expect(arm).toMatch(/^ {4}runs-on: windows-11-arm$/m);
+    expect(arm).toMatch(/version: 12\.18\.0\n[\s\S]*node-version: 24\n\s+architecture: arm64\n\s+cache: pnpm/);
+    expect([...arm.matchAll(/^ {6}- run: (.*)$/gm)].map((step) => step[1])).toEqual([
+      "pnpm install --frozen-lockfile",
+      "pnpm dist:dir --arm64",
+      "pnpm dist:smoke",
+      "pnpm ui:shot --route overview --out ui-shot-win-arm64.png",
+    ]);
+    expect(arm).not.toContain("actions/upload-artifact");
   });
 
   it("checks integration changes on all three desktop platforms", () => {
