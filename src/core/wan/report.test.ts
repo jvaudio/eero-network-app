@@ -24,7 +24,7 @@ const input: WanTimelineInput = {
 }
 
 describe("WAN evidence export", () => {
-  it("retains measured cloud replies from DNS-limited batches and estimates loss only from complete batches", () => {
+  it("keeps observed cloud replies and withholds aggregate loss for mixed limited and complete batches", () => {
     const limited: WanQualitySample = {
       ...local,
       state: "insufficient-data",
@@ -41,8 +41,9 @@ describe("WAN evidence export", () => {
       attempted: 1, received: 1, lossPercent: null, latency: { count: 1, min: 12, max: 12, mean: 12 },
     });
     expect(cloud([limited, complete])).toMatchObject({
-      attempted: 4, received: 1, lossPercent: 100, latency: { count: 1, min: 12, max: 12, mean: 12 },
+      attempted: 4, received: 1, lossPercent: null, latency: { count: 1, min: 12, max: 12, mean: 12 },
     });
+    expect(cloud([complete])).toMatchObject({ attempted: 3, received: 0, lossPercent: 100, latency: null });
   });
 
   it("keeps unrecognized persisted labels out of the redacted projection", () => {
