@@ -30,11 +30,18 @@ import { timerAdapter, timerOverride, timerOwner } from "./commands/timer";
 import type { TimerService } from "./timers/service";
 import { withBoundEeroSession } from "./eero/client";
 import { withCommand } from "./eero/inspect";
+import { demoOperationsSource } from "./ops/demo";
+import { SiteOperations, type OperationsOptions } from "./ops/operations";
+import { siteWanEvidence } from "./ops/monitoring";
+import { providerOperationsSource, type SiteProviderSidecar } from "./ops/provider";
 import { fileMonitoringStore, memoryMonitoringStore } from "./monitoring/store";
 import type { MonitoringStore } from "./monitoring/types";
 
 export type EngineOptions = {
   backend: Backend;
+  operations?: SiteOperations;
+  operationsOptions?: Omit<OperationsOptions, "source" | "now" | "evaluateOnRead">;
+  siteProviderSidecar?: SiteProviderSidecar;
   /** Defaults to every spec in src/core/commands. */
   commands?: AnyCommand[];
   /** Defaults to an in-memory store. */
@@ -75,6 +82,7 @@ export type ExecuteOptions = {
 export interface Engine {
   readonly backend: Backend;
   readonly monitoring: MonitoringStore;
+  readonly operations?: SiteOperations;
   execute<R = unknown>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>>;
   /** The registry as JSON, for window.mesh.commands(), `mesh-ui commands` and MCP. */
   commands(): CommandInfo[];
@@ -274,6 +282,18 @@ export function createEngine(opts: EngineOptions): Engine {
   const monitoring = opts.monitoring ?? (host.configDir && backend.kind === "eero"
     ? fileMonitoringStore(join(host.configDir, backend.fake ? "monitoring-fake" : "monitoring"), { now })
     : memoryMonitoringStore({ now }));
+  const source = backend.kind === "demo"
+    ? demoOperationsSource(backend, now)
+    : backend.siteOperations && providerOperationsSource(
+      backend.siteOperations,
+      opts.siteProviderSidecar,
+      async siteId => siteWanEvidence(monitoring, backend.fake ? "fake" : "host", siteId, now()).then(evidence => evidence.incidents),
+    );
+  const operations = opts.operations ?? (source && new SiteOperations({
+    source, now, evaluateOnRead: backend.kind === "demo",
+    collectionEnabled: async siteId => (await monitoring.read(siteId)).preferences.enabled === true,
+    ...opts.operationsOptions,
+  }));
   const registry = createRegistry(opts.commands, { backend: backend.kind });
   const cache = createCache(now);
   // Demo and fake runs change nothing real, and may run with the real config dir, so only live ones are audited.
@@ -323,6 +343,7 @@ export function createEngine(opts: EngineOptions): Engine {
   let selected: Id | null | undefined; // undefined until read from settings
 
   const emit = (event: HostEvent) => {
+    if (event.type === "session.changed") operations?.clear();
     for (const l of listeners) {
       try {
         l(event);
@@ -385,6 +406,7 @@ export function createEngine(opts: EngineOptions): Engine {
 
   const makeContext = (networkId: Id | null): CommandContext => {
     const context: CommandContext = {
+      operations,
       backend,
       surface,
       host,
@@ -415,7 +437,10 @@ export function createEngine(opts: EngineOptions): Engine {
 
     if (scope !== "app" && !spec.id.startsWith("auth.")) {
       const status = await backend.auth.status();
-      if (!status.signedIn) throw new CommandError("not_signed_in", "Not signed in.");
+      if (!status.signedIn) {
+        operations?.clear();
+        throw new CommandError("not_signed_in", "Not signed in.");
+      }
     }
 
     const networkId = scope === "network" ? await resolveNetwork(netRef) : ((await selectedId()) ?? null);
@@ -462,6 +487,7 @@ export function createEngine(opts: EngineOptions): Engine {
   return {
     backend,
     monitoring,
+    operations,
     commands: () => registry.describe(),
     onEvent(listener) {
       listeners.add(listener);

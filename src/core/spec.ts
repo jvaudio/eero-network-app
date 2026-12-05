@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import type { SiteOperations } from "./ops/operations";
 import type { Backend } from "./backend";
 import type { AppSettings, BackendKind, CliStatus, Effect, HostEvent, Id, InstallKind, Permission, Permissions, Role, StartupStatus, UpdateStatus } from "./model";
 import type { Topic } from "./poll";
@@ -98,6 +99,7 @@ export type HostInfo = {
 };
 
 export interface CommandContext {
+  readonly operations?: SiteOperations;
   readonly backend: Backend;
   readonly surface: Surface;
   readonly host: HostInfo;

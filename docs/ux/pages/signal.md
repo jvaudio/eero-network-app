@@ -51,6 +51,21 @@ Link headroom (a link's speed as a share of the top rate its generation, width a
 
 `wifi.health` reads `device.list` and `eero.list` through the backend; `wifi.insights` adds eero's upgrade report (`/2.4/`). The advice rules and thresholds live in core (`ADVICE` in `src/core/commands/signal.ts`); quality cut-offs are `SIGNAL_DBM` in `src/core/signal.ts` (-55, -65, -75 dBm), common rules of thumb, not eero's own. Channel spans and top link rates are in `src/core/signal.ts` too, shared by core and the charts.
 
+## Floor-plan surveys
+
+Open **Floor-plan surveys** from Signal or the Network Map and choose a local PNG up to 8 MiB.
+Mark each measurement point and select a mesh node to place. Click the image
+or enter percentages measured from its left and top edges. The point's
+capture ID is used by the [phone capture format](phone-survey-capture.md).
+
+Record at least one measurement and save the before survey. Move the node's
+annotation and repeat the readings at the original points with the same
+instrument and procedure. Compare the runs to see paired medians, sample
+counts, and placement changes. Toggle the before and after annotations or
+export a JSON comparison with collection method, units and provenance.
+Export before leaving the page. The floor plan and draft remain in the
+current view and the report contains neither the PNG nor network identifiers.
+
 ## Actions
 
 | Control | Command | Effect | Confirm | Result |
