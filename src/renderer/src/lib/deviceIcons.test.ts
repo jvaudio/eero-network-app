@@ -1,4 +1,4 @@
-import { Laptop, MonitorSmartphone, Speaker, Tv } from "lucide-react";
+import { Cast, Cctv, Gamepad2, HardDrive, Laptop, Monitor, MonitorSmartphone, Printer, Router, Smartphone, Speaker, Tablet, Tv } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import { DEVICE_TYPES, deviceCategory } from "../../../core/eero/map/device";
@@ -12,7 +12,30 @@ describe("deviceIcon", () => {
     expect(new Set(pickable.map((t) => TYPE_ICONS[t])).size).toBe(pickable.length);
   });
 
-  it("uses the eero name, then the category, then a generic icon", () => {
+  it.each([
+    ["phone", Smartphone],
+    ["tablet", Tablet],
+    ["laptop_computer", Laptop],
+    ["desktop_computer", Monitor],
+    ["television", Tv],
+    ["media_streamer", Cast],
+    ["game_console", Gamepad2],
+    ["printer", Printer],
+    ["security_camera", Cctv],
+    ["audio", Speaker],
+    ["hub", Router],
+    ["hard_drive", HardDrive],
+    ["future_device", MonitorSmartphone],
+  ] as const)("resolves %s to its expected glyph", (type, icon) => {
+    expect(deviceIcon({ type, category: "other" })).toBe(icon);
+  });
+
+  it.each(["constructor", "__proto__", "toString"])("does not resolve inherited key %s as an icon", (type) => {
+    expect(deviceIcon({ type, category: "computers" })).toBe(Laptop);
+    expect(deviceIcon({ type: "generic", inferredType: type, category: "other" })).toBe(MonitorSmartphone);
+  });
+
+  it("uses the eero type, then the category, then a generic icon", () => {
     expect(deviceIcon({ type: "television", category: "entertainment" })).toBe(TYPE_ICONS.television);
     expect(deviceIcon({ type: "remote", category: deviceCategory("remote") })).toBe(Tv);
     expect(deviceIcon({ type: "generic", category: "other" })).toBe(MonitorSmartphone);
@@ -79,9 +102,13 @@ describe("echoIcon", () => {
     expect(echoIcon(null)).toBeNull();
   });
 
-  it("wins over the device type in deviceIcon", () => {
+  it("keeps Echo glyphs for generic and digital assistant devices", () => {
     expect(deviceIcon({ type: "generic", category: "other", model: "Echo Dot (2nd Gen)" })).toBe(P.EchoPuck);
     expect(deviceIcon({ type: "digital_assistant", category: "smart_home", model: "Echo (4th Gen)" })).toBe(P.EchoSphere);
     expect(deviceIcon({ type: "generic", category: "other", model: null })).toBe(MonitorSmartphone);
+  });
+
+  it("uses a specific reported type even when the model resembles an Echo", () => {
+    expect(deviceIcon({ type: "printer", category: "computers", model: "Echo Dot (2nd Gen)" })).toBe(Printer);
   });
 });
