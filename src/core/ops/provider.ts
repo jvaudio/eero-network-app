@@ -10,7 +10,7 @@ export type SiteProviderSidecar = {
 
 const SIDECAR_BUDGET_MS = 600;
 
-async function readSidecar(
+export async function readProviderSidecar(
   sidecar: SiteProviderSidecar,
   accountId: string,
   siteId: string,
@@ -58,7 +58,7 @@ export function providerOperationsSource(primary: SiteOperationsBackend, sidecar
       const eligible = sidecar && accountId && connectionMode === "bridged";
       return {
         ...reading,
-        upstream: eligible ? await readSidecar(sidecar, accountId, site.id, signal) : null,
+        upstream: eligible ? await readProviderSidecar(sidecar, accountId, site.id, signal) : null,
         measurements: [],
       };
     },

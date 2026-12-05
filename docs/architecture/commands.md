@@ -274,6 +274,12 @@ The provider registry exposes the queries. The Plus evidence matrix records
 the prerequisites for enabling further operations.
 [Capability evidence](../eero-api/plus-capability-evidence.md)
 
+### Site inventory (`commands/ops.ts`)
+
+| id | params | effect | notes |
+| --- | --- | --- | --- |
+| `ops.site.inventory` | `{ siteId: string }` | q | Reads eero inventory for an authorized site and the paired UniFi site when available. Inventory is on demand, scoped by account and site, and cancelled on observed membership loss. Hosts without provider configuration return an unavailable state. |
+
 ### internet, speed tests and usage (`commands/internet.ts`)
 
 | id | label | params | effect | eero endpoint(s) | notes |

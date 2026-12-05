@@ -51,6 +51,52 @@ The EERO-35 capability result exposes `network.capabilities.settings.backupInter
 
 ## Later authorized read-only checks
 
+### Try the pilot with fixtures
+
+Run the built app in demo mode with `EERO_UNIFI_DEMO=1`, open **Sites**, choose
+**Mom's House**, and select **Read inventory**. The same fixture works in the
+Electron CLI without a provider account or a live request.
+
+```sh
+EERO_UNIFI_DEMO=1 pnpm eero-network-app --demo run ops.site.inventory \
+  --params '{"siteId":"6092118"}' --format json
+```
+
+### Configure an authorized host
+
+In live mode, set `EERO_UNIFI_PAIRING_FILE` to the path of a host-owned JSON
+file. Supply each key via a launch-time secret such as `EERO_UNIFI_KEY_LAB`
+for a connection with `"credentialRef": "LAB"`. Main consumes these values,
+removes their environment entries, and retains them in host memory for that
+process. The JSON carries references and IDs. Host credentials have no command
+parameter, renderer field, or stored preference. Restart the host to apply
+changes to pairings or credentials. A missing key keeps the eero inventory
+available and reports that UniFi could not be read.
+
+```json
+{
+  "connections": [
+    { "id": "lab-console", "origin": "https://console.example.test", "credentialRef": "LAB" }
+  ],
+  "pairs": [
+    {
+      "accountId": "example-eero-account",
+      "networkId": "example-eero-network",
+      "connectionId": "lab-console",
+      "siteId": "99000000-0000-4000-8000-000000000001",
+      "upstreamDeviceId": "99000000-0000-4000-8000-000000000002"
+    }
+  ]
+}
+```
+
+`upstreamDeviceId` is optional. Supply it for the Site Operations health
+sidecar to check that adopted device. Use a trusted HTTPS certificate and a
+UniFi key authorized for the site. The fixture toggle is available only in
+demo mode. Live configuration is ignored in demo and fake modes.
+
+## Hardware checks
+
 - MANUAL: Paired gateway inventory | On a pre-existing bridged eero and UniFi test network, use the three documented local reads and compare redacted counts, device types and site pairing with the eero app and UniFi Network | Each result identifies its provider and correct network or site, and a different or unavailable site cannot replace it | risk: none.
 - MANUAL: Existing flow visibility and PoE | In UniFi Network, view the already configured Flows screen and an existing adopted PoE switch's port view | Record the gateway's allowed/blocked coverage and whether the observed port shows link state, power delivery and measured draw with units | risk: none.
 - MANUAL: Existing commercial capabilities | In an authorized Insight tenant and UniFi site, view preconfigured guest, VLAN, WAN and VPN screens. If permitted, compare a pre-existing AWS tunnel's status through the scoped AWS account | Identify configured objects, observations and missing data together with entitlement and hardware type | risk: none.
@@ -59,7 +105,7 @@ Use a separately approved test tenant/hardware and retain only redacted shapes, 
 
 ## Integration gates
 
-- The isolated pilot uses `createMixedProviderReader` with an explicit host binding and `createUniFiReader` with a key-loading callback. The host pairing adapter accepts explicit eero-account/network and UniFi-console/site mappings with a host credential reference. Its caller supplies the authorized site scope and its revocation signal. The adapter uses the scoped eero capability and resource reads and makes no additional eero membership poll. App command and view wiring still depend on the shared operations host. Run `pnpm test src/core/providers src/main/provider-pairing.test.ts` to exercise the pilot and pairing adapter with demo data and mocked fetch.
+- The pilot uses explicit eero-account/network and UniFi-console/site mappings with a host credential reference. `ops.site.inventory` supplies the current site grant and revocation signal. The inventory adapter uses the scoped eero capability and resource reads and makes no additional eero membership poll. Run `pnpm test src/core/providers src/main/provider-pairing.test.ts src/main/provider-host.test.ts` to exercise these paths with demo data and mocked fetch.
 - The Site Operations health sidecar takes the already authorized bridge scope and calls only UniFi site membership and adopted-device inventory. It reports device health for the explicitly paired gateway. Observation time remains unknown because an adopted-device row does not date that state. The primary eero reading and WAN status stay independent of the sidecar.
 - EERO-46 (INT-01) final integration depends on EERO-32 (PLS-01) and EERO-40 (OPS-01). Their contracts govern provider capability/entitlement and operational status integration. EERO-76 supplies the scope and provider evidence for that review.
 - EERO-47 (INT-02) depends on EERO-46 for final acceptance of the selected inventory path.

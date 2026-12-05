@@ -57,6 +57,7 @@ import { isAmazonSignInContents } from "./amazon-native-signin";
 import { createHostActions } from "./host-actions";
 import { detectInstallKind } from "./install-kind";
 import { configPaths, resolveConfigDir } from "./paths";
+import { configureProviderHost } from "./provider-host";
 import { createSecretStore, keychainName } from "./secret-store";
 import { previewUpdate } from "./updater";
 import { createStartup, openedAtLogin } from "./startup";
@@ -239,6 +240,7 @@ async function buildEngine(m: EngineMode, surface: Surface, dir: string, setting
   }
   return createEngine({
     backend,
+    ...await configureProviderHost({ backend, mode: m.mode, env: process.env }),
     settings,
     surface,
     host: {

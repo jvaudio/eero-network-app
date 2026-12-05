@@ -15,6 +15,14 @@ budget and a failed read for one site does not prevent the others from loading.
 The eero-backed Sites view is read-only. Collector-backed incident history and
 alert operations can be exercised with fixtures while integration is pending.
 
+## Read-only mixed-provider inventory
+
+On a host with provider pairing enabled, open a site and select **Read inventory**.
+The panel shows eero and UniFi feeds separately, including empty lists, unavailable
+data, and the last read time. UniFi device health comes from the configured
+gateway's adopted-device entry. It describes the device as reported by the
+controller. [Host setup and the demo](../../architecture/mixed-provider-pilot.md)
+
 ## Alert operations in demo
 
 Site managers can set numeric or binary conditions, minimum breach and recovery
