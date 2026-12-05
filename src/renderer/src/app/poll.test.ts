@@ -58,7 +58,9 @@ describe("pollQuery", () => {
     const names = Object.keys(NETWORK_TOPOLOGY_FEEDS) as (keyof typeof NETWORK_TOPOLOGY_FEEDS)[];
     const subscribe = () => names.map((name) => {
       const feed = NETWORK_TOPOLOGY_FEEDS[name];
-      return pollQuery(feed.id, "params" in feed ? feed.params : undefined, intervals[name]);
+      const scope = name === "network" ? undefined : { networkId: "demo-maple" };
+      const params = "params" in feed ? { ...feed.params, ...scope } : scope;
+      return pollQuery(feed.id, params, intervals[name]);
     });
     const readers = [...subscribe(), ...subscribe()];
 

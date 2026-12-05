@@ -147,25 +147,28 @@ describe("buildNetworkTopology", () => {
     const parentConflict = client("020000000009", { band: "wired", wiredPort: port, eeroId: gateway.id });
     const linkConflict = client("02000000000a", { band: "5", wiredPort: port, eeroId: wired.id });
     const duplicate = client("02000000000b", { eeroId: gateway.id });
+    const mediumConflict = client("02000000000e", { eeroId: gateway.id });
     const snapshot = build({
       eeros: [gateway, wired],
-      devices: [reported, parentConflict, linkConflict, duplicate, { ...duplicate, eeroId: wired.id }],
+      devices: [reported, parentConflict, linkConflict, duplicate, { ...duplicate, eeroId: wired.id }, mediumConflict, { ...mediumConflict, band: "wired" }],
     });
 
     assertTree(snapshot, [
       ...[gateway, wired].map(({ id }) => key("eero", id)),
-      ...[reported, parentConflict, linkConflict, duplicate].map(({ id }) => key("device", id)),
+      ...[reported, parentConflict, linkConflict, duplicate, mediumConflict].map(({ id }) => key("device", id)),
     ]);
     expect(snapshot.nodes.get(key("device", reported.id))).toMatchObject({
       parentId: key("eero", wired.id),
       attachedEeroId: wired.id,
       link: { kind: "wired", provenance: "reported" },
     });
-    for (const { id } of [parentConflict, linkConflict, duplicate]) {
+    for (const [id, kind] of [
+      [parentConflict.id, "wired"], [linkConflict.id, "unknown"], [duplicate.id, "wireless"], [mediumConflict.id, "unknown"],
+    ]) {
       expect(snapshot.nodes.get(key("device", id))).toMatchObject({
         parentId: key("group", "unresolved"),
         attachedEeroId: null,
-        link: { kind: "unknown", provenance: "unresolved" },
+        link: { kind, provenance: "unresolved", reason: expect.any(String) },
       });
     }
   });
