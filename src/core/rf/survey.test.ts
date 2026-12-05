@@ -1,10 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { inspectFloorPlan, maxFloorPlanBytes } from "./floorPlan";
 import phoneExample from "./fixtures/phone-survey-v1.json";
 import { compareSurveys, exportSurveyComparison, parsePhoneSurveyCapture, surveyRunSchema, surveyUnits } from "./survey";
 
-// A synthetic 1×1 PNG. The same pixel frame is shared by both fixture runs.
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOpEAAAAASUVORK5CYII=", "base64");
+const png = readFileSync(new URL("./fixtures/survey-floor-plan.png", import.meta.url));
 const points = [
   { id: "hall", label: "Hall", x: 0.30, y: 0.48 },
   { id: "study", label: "Study", x: 0.48, y: 0.10 },
@@ -53,7 +53,7 @@ function demoRuns() {
 describe("local PNG floor plans", () => {
   it("records dimensions and stable file identity without a path", () => {
     const image = inspectFloorPlan(png);
-    expect(image).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/), width: 1, height: 1, mediaType: "image/png" });
+    expect(image).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/), width: 640, height: 400, mediaType: "image/png" });
     expect(inspectFloorPlan(new Uint8Array(png))).toEqual(image);
   });
 
