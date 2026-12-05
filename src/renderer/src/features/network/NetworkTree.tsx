@@ -125,7 +125,7 @@ export function NetworkTree({
   }
 
   return (
-    <div role="tree" aria-label="Network topology" className="overflow-x-auto rounded-xl border border-border/60 bg-card/40">
+    <div role="tree" aria-label="Network topology" className="@container overflow-x-auto rounded-xl border border-border/60 bg-card/40">
       {rows.map((row, index) => {
         const { node, expanded, level, position, siblingCount } = row;
         const Icon = topologyIcon(node);
@@ -171,25 +171,27 @@ export function NetworkTree({
               }
             }}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center gap-2 border-b border-border/50 py-1.5 pe-3 last:border-0",
+              "flex min-h-11 cursor-pointer items-center gap-1.5 border-b border-border/50 py-1.5 pe-2 last:border-0 @md:gap-2 @md:pe-3",
               "hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               selectedId === node.id && "bg-muted",
             )}
-            style={{ paddingInlineStart: 8 + Math.min(level - 1, 12) * 16 }}
+            style={{ paddingInlineStart: `calc(6px + min(${16 * Math.min(level - 1, 12)}px, ${2 * Math.min(level - 1, 12)}cqi))` }}
           >
             <span
               aria-hidden="true"
               data-disclosure={expanded !== undefined && !includedIds ? "" : undefined}
               className={cn(
-                "grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground",
+                "grid h-8 w-5 shrink-0 place-items-center rounded-md text-muted-foreground @md:w-8",
                 expanded !== undefined && !includedIds && "hover:bg-muted",
               )}
             >
               {expanded !== undefined && <Chevron className="size-4" />}
             </span>
             <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 break-words text-sm font-medium">{node.label}</span>
-            {caption && <span className="min-w-0 break-words text-xs text-muted-foreground">{caption}</span>}
+            <span className="min-w-0 flex-1 wrap-anywhere @md:flex @md:flex-wrap @md:items-baseline @md:gap-x-2">
+              <span className="block text-sm font-medium">{node.label}</span>
+              {caption && <span className="block text-xs text-muted-foreground">{caption}</span>}
+            </span>
           </div>
         );
       })}
