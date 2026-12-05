@@ -24,6 +24,15 @@ network binding and lifecycle gaps. Skipped or cancelled work contributes no
 sample. A transport-confirmed no-reply contributes to loss. An unimplemented
 check, local error or watchdog expiration leaves target coverage unknown.
 
+The demo and loopback fake use a fixed synthetic viewpoint with an in-process
+transport. When monitoring is enabled they publish `wan-quality` to the same
+network partition as the collector's other records, with the same retention
+and lifecycle. History reads the authorized partition once. Probe evidence
+uses the selected site's exact viewpoint. Watched-device movement uses the
+prior and current known inventory times and ends continuity across gaps,
+absence and unavailable snapshots. Recorded ISP speed retains its gateway
+viewpoint. Plan comparison requires an effective dated plan.
+
 Each target records attempted and received counts, mean round-trip latency
 in milliseconds from replies, and mean absolute difference in latency
 between successive replies where two or more exist. The latter is a

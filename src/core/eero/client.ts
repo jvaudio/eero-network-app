@@ -10,6 +10,7 @@
  * The token never appears in a return value, an error message or a log entry.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AuthState, SecretStore } from "../backend";
 import { BackendError, type BackendErrorCode } from "../errors";
 import { beginCapture, type Capture } from "./inspect";
@@ -139,6 +140,13 @@ const NOT_AVAILABLE_ERRORS = new Set(["error.eero.not.capable", "error.network.u
 const COOKIE_TOKEN = /(?:^|,\s*)s=([^; ,]+)/;
 const RETIRED_TOKEN = /^eero-web-/;
 
+const boundSessions = new AsyncLocalStorage<WeakMap<EeroClient, number>>();
+
+/** Fresh, account-bound read/modify sequences may not adopt another process's session. */
+export function withBoundEeroSession<T>(run: () => Promise<T>): Promise<T> {
+  return boundSessions.run(new WeakMap(), run);
+}
+
 export class EeroClient {
   readonly origin: string;
   readonly limiter: RateLimiter;
@@ -159,6 +167,7 @@ export class EeroClient {
   private readonly onSessionChange: ((signedIn: boolean) => void) | undefined;
 
   private token: string | null = null;
+  private sessionRevision = 0;
   private loaded: Promise<void> | null = null;
   private pendingToken: string | null = null;
   private login: string | null = null;
@@ -282,6 +291,7 @@ export class EeroClient {
     if (!session || RETIRED_TOKEN.test(session)) {
       throw new BackendError("eero_error", "eero gave a sign-in that Mesh UI cannot use. Try signing in again.");
     }
+    this.sessionRevision++;
     this.token = session;
     this.shared.clear();
     this.loaded = Promise.resolve();
@@ -365,6 +375,7 @@ export class EeroClient {
     if (RETIRED_TOKEN.test(session)) {
       throw new BackendError("eero_error", "eero gave a sign-in that Mesh UI cannot use. Try signing in again.");
     }
+    this.sessionRevision++;
     this.token = session;
     this.pendingToken = null;
     this.login = amazonLoginLabel(account);
@@ -379,6 +390,7 @@ export class EeroClient {
     await this.ensureLoaded();
     const token = this.token;
     const wasSignedIn = token !== null;
+    this.sessionRevision++;
     this.token = null;
     this.pendingToken = null;
     this.login = null;
@@ -409,7 +421,9 @@ export class EeroClient {
         if (touchesDevices) this.deviceWrites++;
       });
     }
-    if (spec.method !== "GET" || (spec.auth ?? "session") !== "session") return this.withRetries<T>(spec, effect);
+    if (spec.method !== "GET" || (spec.auth ?? "session") !== "session" || boundSessions.getStore()) {
+      return this.withRetries<T>(spec, effect);
+    }
     return this.sharedRead<T>(spec);
   }
 
@@ -465,6 +479,16 @@ export class EeroClient {
     }
   }
 
+  private checkBoundSession() {
+    const bound = boundSessions.getStore();
+    if (!bound) return;
+    const revision = bound.get(this);
+    if (revision === undefined) bound.set(this, this.sessionRevision);
+    else if (revision !== this.sessionRevision) {
+      throw new BackendError("not_signed_in", "The eero session changed while verifying this operation.");
+    }
+  }
+
   private async withRetries<T>(spec: RequestSpec, effect: RequestEffect): Promise<Exchange<T>> {
     const auth = spec.auth ?? "session";
     const { signal } = spec;
@@ -475,6 +499,7 @@ export class EeroClient {
     for (;;) {
       signal?.throwIfAborted();
       const token = await waitForRead(this.tokenFor(auth), signal);
+      if (auth === "session") this.checkBoundSession();
       const started = Date.now();
       const slot: CaptureSlot = { attempt: attemptNo++, capture: null };
       const log = (status: number | null, eeroError: string | null, outcome: RequestLogEntry["outcome"], err?: unknown): void =>
@@ -495,7 +520,10 @@ export class EeroClient {
       }
 
       signal?.throwIfAborted();
-      if (auth === "session" && res.cookieToken) await this.adopt(res.cookieToken);
+      if (auth === "session") {
+        this.checkBoundSession();
+        if (res.cookieToken) await this.adopt(res.cookieToken);
+      }
 
       const eeroError = res.envelope?.meta?.error ?? null;
       const metaCode = res.envelope?.meta?.code;
@@ -519,7 +547,7 @@ export class EeroClient {
       }
 
       // Another process (the app or a CLI) may have rotated the session: adopt the stored token and replay once.
-      if (auth === "session" && (status === 401 || status === 419) && token && !reread) {
+      if (auth === "session" && (status === 401 || status === 419) && token && !reread && !boundSessions.getStore()) {
         reread = true;
         if (await this.adoptStored(token)) {
           log(status, eeroError, "retry");
@@ -552,7 +580,7 @@ export class EeroClient {
         if (auth === "pending") this.pendingToken = null;
       }
       log(status, eeroError, "error", err);
-      if (err.code === "not_signed_in") await this.endSession();
+      if (err.code === "not_signed_in" && !boundSessions.getStore()) await this.endSession();
       throw err;
     }
   }
@@ -605,6 +633,7 @@ export class EeroClient {
     let response: Response;
     let text: string;
     try {
+      if ((spec.auth ?? "session") === "session") this.checkBoundSession();
       const signal = spec.signal ? AbortSignal.any([spec.signal, controller.signal]) : controller.signal;
       signal.throwIfAborted();
       response = await this.fetchFn(url.href, { method: spec.method, headers, body, redirect: "error", signal });
@@ -650,6 +679,7 @@ export class EeroClient {
   }
 
   private async runRefresh(token: string): Promise<void> {
+    const revision = this.sessionRevision;
     const spec: RequestSpec = { method: "POST", path: "/2.2/login/refresh", encoding: "empty" };
     const started = Date.now();
     const slot: CaptureSlot = { attempt: 0, capture: null };
@@ -660,11 +690,15 @@ export class EeroClient {
       this.log(spec, null, null, started, "error", err, slot.capture);
       throw err;
     }
+    this.checkBoundSession();
+    // A sign-in or a re-read from disk can replace the session while a
+    // previous token's refresh is in flight.
+    if (revision !== this.sessionRevision || token !== this.token) return;
     const eeroError = res.envelope?.meta?.error ?? null;
     if (!isOk(res.status)) {
       const err = new BackendError("not_signed_in", "Your eero session has ended. Sign in again.", { status: res.status, ...(eeroError ? { eeroError } : {}) });
       this.log(spec, res.status, eeroError, started, "error", err, slot.capture);
-      await this.endSession();
+      if (!boundSessions.getStore()) await this.endSession();
       throw err;
     }
     this.log(spec, res.status, eeroError, started, "ok", undefined, slot.capture);
@@ -695,6 +729,7 @@ export class EeroClient {
     if (!saved || saved === usedToken || RETIRED_TOKEN.test(saved)) return false;
     // Another request may have changed the token while the store was read.
     if (this.token !== usedToken) return this.token !== null;
+    this.sessionRevision++;
     this.token = saved;
     this.shared.clear();
     return true;
@@ -702,6 +737,7 @@ export class EeroClient {
 
   private async endSession(): Promise<void> {
     const was = this.token !== null;
+    this.sessionRevision++;
     this.token = null;
     this.shared.clear();
     await this.secrets.clear();

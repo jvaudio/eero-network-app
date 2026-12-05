@@ -13,6 +13,7 @@
  * changes both: the password goes first (its confirm names an open
  * network), then the rename runs without asking again.
  */
+import { TimerControls } from "~/features/controls/TimerControls";
 import { Copy, Eye, EyeOff, Pencil, TriangleAlert, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -33,13 +34,14 @@ import type { GuestNetwork, WifiShare } from "../../../../core/model";
 
 type Props = {
   guest: GuestNetwork | undefined;
+  networkId?: string;
   /** The main network name (SSID): the guest name must differ from it. */
   networkName: string | null;
   /** After a save, so the hero reads the QR again. */
   onSaved: () => void;
 };
 
-export function GuestSettings({ guest, networkName, onSaved }: Props) {
+export function GuestSettings({ guest, networkId, networkName, onSaved }: Props) {
   const gate = useGate({ area: "settings" });
   const [open, setOpen] = useState(false);
   const online = guest?.enabled ? guest.online : 0;
@@ -93,6 +95,9 @@ export function GuestSettings({ guest, networkName, onSaved }: Props) {
           }
         />
       </Card>
+      {networkId && guest && (
+        <TimerControls key={networkId} networkId={networkId} target={{ kind: "guest" }} canStart={guest.enabled} />
+      )}
       {guest && open && <NamePasswordSheet guest={guest} networkName={networkName} onClose={() => setOpen(false)} onSaved={onSaved} />}
     </Section>
   );

@@ -7,6 +7,7 @@ import { bandLabel } from "~/components/ui/band-badge";
 import { Button } from "~/components/ui/button";
 import { popoverSurface } from "~/components/ui/popover";
 import { Status } from "~/components/ui/status";
+import { WakeDeviceAction } from "~/features/controls/WakeDeviceAction";
 import { cn } from "~/lib/utils";
 import { formatBytes, formatMbps, formatRelative } from "../../../../core/format";
 import { topologyNodeId, type NetworkTopologySnapshot, type TopologyFreshness, type TopologyNode } from "../../../../core/networkTopology";
@@ -130,6 +131,9 @@ export function NetworkDetails({ node, snapshot, onClose, closeRef }: {
         <Button ref={closeRef} size="icon-sm" variant="ghost-muted" aria-label="Close details" onClick={onClose}><X /></Button>
       </div>
       <DetailsContent node={node} snapshot={snapshot} />
+      {node.kind === "device" && (
+        <div className="mt-3 empty:hidden"><WakeDeviceAction networkId={snapshot.networkId} device={node.device} /></div>
+      )}
       {route && (
         <Link to={route} className="mt-4 inline-flex items-center gap-1 rounded text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
           {node.kind === "eero" ? "Open eero details" : "Open device details"} <ArrowUpRight aria-hidden="true" className="size-3.5" />

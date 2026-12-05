@@ -3,7 +3,7 @@ import { createFakeEero, type FakeEero, fail, ok, type Route } from "../../../te
 import type { SecretStore } from "../backend";
 import { BackendError } from "../errors";
 import { createEeroBackend } from "./backend";
-import { EeroClient, type EeroClientOptions, READ_SHARE_MS, type RequestLogEntry } from "./client";
+import { EeroClient, type EeroClientOptions, READ_SHARE_MS, type RequestLogEntry, withBoundEeroSession } from "./client";
 import { RateLimiter } from "./ratelimit";
 import { asList } from "./raw";
 import { checkOrigin, deviceWritePath, idFromUrl, networkPath, redactPath, resolveUrl } from "./urls";
@@ -470,6 +470,33 @@ describe("token rotation", () => {
     expect(rotated).not.toBe(token);
     expect(rotated).toMatch(/^fake-session-/);
     expect(secrets.saves).toEqual([rotated]);
+  });
+});
+
+describe("account-bound requests", () => {
+  it("never replays a write with the replacement session saved by another process", async () => {
+    const { fake, client, secrets, token } = setup();
+    await withBoundEeroSession(async () => {
+      await echo(client);
+      const replacement = fake.signIn();
+      await secrets.store.save(replacement);
+      fake.scenarios.fail(401, "error.session.expired", { method: "PUT", path: "/2.2/test/write" });
+      expect(await codeOf(write(client))).toBe("not_signed_in");
+      expect(fake.log.filter((request) => request.method === "PUT")).toMatchObject([{ token, status: 401 }]);
+      expect(secrets.current()).toBe(replacement);
+    });
+  });
+
+  it("permits a provider rotation from an already checked session", async () => {
+    const { fake, client, token } = setup();
+    await withBoundEeroSession(async () => {
+      await echo(client);
+      fake.scenarios.rotateToken();
+      await echo(client);
+      await write(client);
+    });
+    expect(fake.log).toHaveLength(3);
+    expect(fake.log[2]?.token).not.toBe(token);
   });
 });
 
