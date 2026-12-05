@@ -98,6 +98,21 @@ Topbar: title "Internet", nothing after it (freshness is in the Refresh tooltip)
      devices" covers unassigned and is always the last row, like By
      device's Others. Bridge mode hides both sections.
 
+## WAN diagnostics
+
+Open **WAN diagnostics** from Internet to inspect one network over the last
+hour or day. The view labels its probe viewpoint and time zone and shows
+round-trip latency, loss and jitter from observed attempts. Missing probe
+coverage remains visible. A related event shows its source and an association
+in time. Recovery appears when an uninterrupted sequence reaches a healthy
+sample. Speed comparisons label the measurement viewpoint separately.
+
+**Export evidence** saves a redacted JSON file using the current range. The
+export includes UTC times, units, probe and speed viewpoints, incident
+observations, coverage gaps and available speed comparisons. Demo data is
+identified as synthetic. When WAN history is unavailable, the page explains
+that state and offers no report for it.
+
 ## Data
 
 | Element | Command | Refresh |

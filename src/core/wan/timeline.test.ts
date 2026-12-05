@@ -18,6 +18,18 @@ function sample(observedAt: number, state: WanQualityState): WanQualitySample {
 }
 
 describe("WAN incident timeline", () => {
+  it("shows unexplained missing coverage around a known interruption without double-counting it", () => {
+    const timeline = buildWanTimeline({
+      ...input,
+      samples: [sample(5, "degraded"), sample(70, "healthy"), sample(90, "healthy")],
+      samplingGaps: [{ networkId: "site-a", origin: "synthetic", from: 35, to: 60 }],
+    });
+    expect(timeline.gaps).toEqual([
+      { from: 5, to: 35, reason: "missing-samples" },
+      { from: 35, to: 60, reason: "lifecycle-gap" },
+    ]);
+    expect(timeline.incidents[0]?.ending).toBe("sampling-gap");
+  });
   it("returns sorted, site-scoped observations and labels related event provenance", () => {
     const timeline = buildWanTimeline({
       ...input,

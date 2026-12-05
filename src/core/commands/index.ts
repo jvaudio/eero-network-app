@@ -26,4 +26,5 @@ export { commands as settings } from "./settings";
 export { commands as signal } from "./signal";
 export { commands as updates } from "./updates";
 export { commands as usage } from "./usage";
+export { commands as wan } from "./wan";
 export { commands as wifi } from "./wifi";

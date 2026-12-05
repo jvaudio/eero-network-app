@@ -58,9 +58,20 @@ export function buildWanTimeline(input: WanTimelineInput) {
       Number.isFinite(gap.from) && Number.isFinite(gap.to))
     .map((gap) => ({ from: Math.max(from, gap.from), to: Math.min(to, gap.to) }))
     .filter((gap) => gap.from < gap.to)
-  for (const gap of lifecycleGaps) gaps.push({ ...gap, reason: "lifecycle-gap" })
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  for (const gap of lifecycleGaps) gaps.push({ ...gap, reason: "lifecycle-gap" });
   const hasLifecycleGap = (start: number, end: number) =>
     lifecycleGaps.some((gap) => gap.from < end && gap.to > start);
+  function addMissingCoverage(start: number, end: number, minimum: number) {
+    let cursor = start;
+    for (const gap of lifecycleGaps) {
+      if (gap.from >= end) break;
+      if (gap.to <= cursor) continue;
+      if (gap.from - cursor > minimum) gaps.push({ from: cursor, to: gap.from, reason: "missing-samples" });
+      cursor = gap.to;
+    }
+    if (end - cursor > minimum) gaps.push({ from: cursor, to: end, reason: "missing-samples" });
+  }
   // A lifecycle gap takes precedence over any samples in its half-open window.
   // Conflicting observations for one scheduled slot do not establish a state or metrics.
   const slots = new Map<number, { sample: WanQualitySample; signature: string }>();
@@ -92,7 +103,7 @@ export function buildWanTimeline(input: WanTimelineInput) {
     const missedSamples = at - previousAt > maxSampleGapMs;
     const interrupted = missedSamples || hasLifecycleGap(previousAt, at);
     if (missedSamples) {
-      gaps.push({ from: previousAt, to: at, reason: "missing-samples" })
+      addMissingCoverage(previousAt, at, maxSampleGapMs);
     }
     const previousHealthyObservedAt = !interrupted && previousState === "healthy" ? previousAt : null;
     previousAt = at;
@@ -131,11 +142,11 @@ export function buildWanTimeline(input: WanTimelineInput) {
     }
   }
   if (from < to && (samples.length === 0 || to - previousAt > maxSampleGapMs)) {
-    gaps.push({ from: previousAt, to, reason: "missing-samples" })
+    addMissingCoverage(previousAt, to, samples.length === 0 ? 0 : maxSampleGapMs);
     if (active) active.ending = "sampling-gap"
   }
-  if (active && hasLifecycleGap(previousAt, to)) active.ending = "sampling-gap"
-  gaps.sort((a, b) => a.from - b.from || a.to - b.to)
+  if (active && hasLifecycleGap(previousAt, to)) active.ending = "sampling-gap";
+  gaps.sort((a, b) => a.from - b.from || a.to - b.to);
   for (const incident of incidents) {
     incident.relatedEvents = events.filter((event) =>
       event.observedAt >= incident.firstObservedAt - correlationWindowMs &&

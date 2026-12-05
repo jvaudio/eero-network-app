@@ -605,6 +605,18 @@ sends for these features (capture, 2026-11-14).
 | --- | --- | --- | --- | --- | --- |
 | `demo.scenario.set` **(added)** | Demo scenario | `{ scenario: string }` | w | none | Registered only when the demo backend is active, so it never appears in a live session. Swaps the fixtures (for example `default`, `empty`, `offline`, `bridge`, `admin`) for UI and state tests. See [testing.md](../testing.md). |
 
+### WAN diagnostics (`commands/wan.ts`)
+
+| id | params | effect | result |
+| --- | --- | --- | --- |
+| `wan.history` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Network-scoped history with availability, latest observation, incident timeline and evidence summary. |
+| `wan.evidence.export` | `{ range?: "hour" \| "day" }` (default `hour`) | q | Redacted JSON data including UTC times, units, probe and speed viewpoints, summary measurements, gaps and recoveries. |
+
+Both use the normal selected network or `networkId` scope. The demo uses
+network-scoped synthetic fixtures and labels them as such. The desktop uses
+the history command for display and the export command before asking the host
+to save a JSON file. See [WAN quality and evidence](wan-evidence.md).
+
 ## Testing every command
 
 Each command has a test that runs it through `engine.execute` against the
