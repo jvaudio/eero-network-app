@@ -71,3 +71,6 @@ Shared patterns (hero, section cards, QR block, confirm dialogs, tables) are des
 - Strength scoring is a pure helper in `src/core`, used by the zod schema and imported by the renderer for the meter.
 - Usage range labels are Last 24 hours / Last 7 days in a dropdown, like Overview's Data usage (the mockup had 24H / 7D pills).
 - Commands added: `wifi.password.generate` q (shared with Wi-Fi).
+
+
+When guest Wi-Fi is on, schedule shutoff from Settings or Overview, then confirm the duration. **Keep Wi-Fi on** cancels the active countdown. The selected site’s pending shutoff and cancel action are also available from the app tray.

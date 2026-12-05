@@ -28,7 +28,7 @@
  *
  * Keep running in the tray (`runInTray`, src/main/tray.ts): with it on,
  * closing the window hides it to the system tray and a second launch shows
- * the running copy (single-instance lock, held only while the setting is on).
+ * the running copy. One desktop instance per config owns its local timers.
  */
 
 import { execFile, spawn as spawnProcess } from "node:child_process";
@@ -46,6 +46,9 @@ import { fileRequestLog, requestLogPath } from "../core/eero/requestLog";
 import { setInspector } from "../core/eero/inspect";
 import { createEngine, type Engine, fileSettings, memorySettings } from "../core/engine";
 import type { AppSettings } from "../core/model";
+import type { TimerState } from "../core/commands/timer";
+import { TimerService } from "../core/timers/service";
+import { selectWakeInterface, wakeSubnet, type WakeTransport } from "../core/wake";
 import type { HostActions, SettingsStore, Surface } from "../core/spec";
 import { type CliHost, cliMain, nodeHost } from "../cli";
 import { IPC } from "../shared/types";
@@ -58,6 +61,7 @@ import { isAmazonSignInContents } from "./amazon-native-signin";
 import { createHostActions } from "./host-actions";
 import { detectInstallKind } from "./install-kind";
 import { configPaths, resolveConfigDir } from "./paths";
+import { createDesktopWakeTransport } from "./wake";
 import { createSecretStore, keychainName } from "./secret-store";
 import { previewUpdate } from "./updater";
 import { createStartup, openedAtLogin } from "./startup";
@@ -233,6 +237,24 @@ function windowActions(settings: SettingsStore, dir: string): HostActions {
   return { ...actions, tray: trayAction, startup: startupAction, monitoringChanged: () => monitoring?.wake() };
 }
 
+const syntheticWake: WakeTransport = {
+  async resolveRoute(input) {
+    const subnet = wakeSubnet(input.lan);
+    const desktop = input.devices.find((device) =>
+      device.connected && !device.blocked && !device.paused && device.ssid === "main" &&
+      device.ipv4 && subnet?.containsHost(device.ipv4));
+    if (!subnet || !desktop?.ipv4) return null;
+    return selectWakeInterface(input, [{
+      name: "synthetic",
+      internal: false,
+      sourceIp: desktop.ipv4,
+      mac: desktop.mac,
+      netmask: subnet.netmask,
+    }]);
+  },
+  async send() {},
+};
+
 /** The engine for any surface. Only live mode reads or writes the saved session. */
 async function buildEngine(m: EngineMode, surface: Surface, dir: string, settings: SettingsStore): Promise<Engine> {
   let backend: Backend;
@@ -249,13 +271,21 @@ async function buildEngine(m: EngineMode, surface: Surface, dir: string, setting
     backend,
     settings,
     surface,
+    ...(surface === "ui" && (!isHeadless || m.mode !== "live")
+      ? { timers: new TimerService({ path: path.join(dir, `timers-${m.mode}.json`) }) }
+      : {}),
     host: {
       version: appVersion,
       electron: process.versions.electron ?? null,
       configDir: dir,
       keychainName: m.mode === "live" ? keychainName(safeStorage, process.platform) : null,
       install: installKind,
-      ...(surface === "ui" ? { actions: windowActions(settings, dir) } : {}),
+      ...(surface === "ui" ? {
+        actions: {
+          ...windowActions(settings, dir),
+          ...(!isHeadless || m.mode !== "live" ? { wake: m.mode === "live" ? createDesktopWakeTransport() : syntheticWake } : {}),
+        },
+      } : {}),
     },
   });
 }
@@ -377,6 +407,75 @@ const trayMode = createTrayMode({
   quit: () => app.quit(),
 });
 
+function setTrayMenu(open: () => void, quit: () => void, guestTimer?: { timer: TimerState; cancel(): void }) {
+  if (!trayIcon || trayIcon.isDestroyed()) return;
+  const remainingMinutes = guestTimer && Math.ceil((guestTimer.timer.expiresAt - Date.now()) / 60_000);
+  trayIcon.setContextMenu(Menu.buildFromTemplate([
+    { label: `Open ${app.name}`, click: open },
+    ...(guestTimer ? [
+      { type: "separator" as const },
+      { label: remainingMinutes && remainingMinutes > 0 ? `Guest Wi-Fi shuts off in ${remainingMinutes} min` : "Guest Wi-Fi shutoff pending", enabled: false },
+      { label: "Keep guest Wi-Fi on", click: guestTimer.cancel },
+    ] : []),
+    { type: "separator" },
+    { label: `Quit ${app.name}`, click: quit },
+  ]));
+}
+
+function runDesktopTimers(engine: Engine) {
+  if (!engine.processTimers) return;
+  let stopped = false;
+  let inFlight = false;
+  let refreshNumber = 0;
+  const open = () => void showWindow();
+  const quit = () => app.quit();
+
+  async function refreshTray() {
+    if (stopped || !trayIcon || trayIcon.isDestroyed()) return;
+    const request = ++refreshNumber;
+    const networkId = engine.selectedNetworkId();
+    const status = networkId && await engine.execute<TimerState[]>("timer.list", {
+      networkId, target: { kind: "guest" }, activeOnly: true,
+    });
+    if (stopped || request !== refreshNumber || networkId !== engine.selectedNetworkId()) return;
+    const timer = status && status.ok ? status.result.find((row) => row.active) : undefined;
+    setTrayMenu(open, quit, timer && networkId ? {
+      timer,
+      cancel() {
+        if (networkId !== engine.selectedNetworkId()) return;
+        void engine.execute("timer.cancel", { networkId, target: { kind: "guest" }, timer: timer.id })
+          .then(refreshTray).catch(() => undefined);
+      },
+    } : undefined);
+  }
+
+  const tick = async () => {
+    if (stopped || inFlight) return;
+    inFlight = true;
+    try {
+      await engine.processTimers?.();
+      await refreshTray();
+    } finally {
+      inFlight = false;
+    }
+  };
+  const trigger = () => void tick().catch(() => undefined);
+  const interval = setInterval(trigger, 30_000);
+  interval.unref();
+  powerMonitor.on("resume", trigger);
+  const removeListener = engine.onEvent((event) => {
+    if (event.type === "network.selected" || event.type === "session.changed") setTrayMenu(open, quit);
+    if (event.type !== "update.changed") void refreshTray().catch(() => undefined);
+  });
+  app.once("before-quit", () => {
+    stopped = true;
+    clearInterval(interval);
+    removeListener();
+    powerMonitor.removeListener("resume", trigger);
+  });
+  trigger();
+}
+
 /** How long a Linux login launch waits for the panel's tray host before showing the window. */
 const LOGIN_TRAY_WAIT_MS = 20_000;
 
@@ -391,19 +490,14 @@ async function waitForTray(waitMs: number): Promise<boolean> {
 }
 
 /**
- * The window's `tray` host action. The single-instance lock follows the
- * setting, so a second launch shows this copy instead of a second window.
- * Headless runs report a tray (for screenshots of the setting) but never make one.
+ * The window's `tray` host action. Headless runs report a tray (for
+ * screenshots of the setting) but never make one.
  */
 const trayAction: NonNullable<HostActions["tray"]> = isHeadless
   ? { available: async () => true, apply: async () => false }
   : {
       available: async () => process.platform !== "linux" || linuxTrayAvailable(runText),
-      async apply(on) {
-        if (on) app.requestSingleInstanceLock();
-        else app.releaseSingleInstanceLock();
-        return trayMode.apply(on);
-      },
+      apply: (on) => trayMode.apply(on),
     };
 
 /**
@@ -615,14 +709,13 @@ if (isCli) {
   if (isHeadless) app.dock?.hide();
   void app.whenReady().then(async () => {
     lockDownSession();
-    const engine = await createAppEngine();
-    const saved = await engine.execute<AppSettings>("app.settings.get");
-    const runInTray = !isHeadless && saved.ok && saved.result.runInTray;
-    // Tray mode keeps one copy running: a second launch shows it (second-instance) and quits.
-    if (runInTray && !app.requestSingleInstanceLock()) {
+    if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    const engine = await createAppEngine();
+    const saved = await engine.execute<AppSettings>("app.settings.get");
+    const runInTray = !isHeadless && saved.ok && saved.result.runInTray;
     registerIpc(ipcMain, {
       engine,
       isAppUrl,
@@ -648,6 +741,7 @@ if (isCli) {
     const atLogin = runInTray && openedAtLogin(process.platform, argv, { get: () => app.getLoginItemSettings() });
     const inTray = runInTray ? await waitForTray(atLogin && process.platform === "linux" ? LOGIN_TRAY_WAIT_MS : 0) : false;
     createWindow({ hidden: inTray && atLogin });
+    runDesktopTimers(engine);
     app.on("second-instance", () => void showWindow());
     app.on("activate", () => {
       // The Dock icon brings back a window hidden to the tray, or makes a new one.

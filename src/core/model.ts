@@ -393,6 +393,8 @@ export type Device = {
   /** Which eero it is on. */
   eeroId: Id | null;
   band: Band | null;
+  /** Last provider-reported link type, even when the device is offline. */
+  lastKnownBand?: Band | null;
   channel: number | null;
   /** bars 0 to 5. */
   signal: { dbm: number | null; bars: number | null } | null;
@@ -780,6 +782,9 @@ export type SettingsImpact = {
 
 export type Protocol = "tcp" | "udp" | "both";
 
+/** Maximum number of rows authorized in one selective restore. */
+export const RESTORE_BATCH_LIMIT = 12;
+
 export type Reservation = { id: Id; deviceId: Id | null; name: string; mac: string; ip: string; forwards: number };
 
 export type Forward = {
@@ -1158,4 +1163,5 @@ export type AuditList = {
 export type HostEvent =
   | { type: "session.changed"; state: "signed_out" | "signed_in"; storage: SessionStorageKind }
   | { type: "network.selected"; networkId: Id }
+  | { type: "timers.changed"; networkId: Id }
   | { type: "update.changed"; status: UpdateStatus };

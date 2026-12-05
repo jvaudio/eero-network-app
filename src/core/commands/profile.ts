@@ -14,7 +14,7 @@ import type * as M from "../model";
 import { CommandError } from "../errors";
 import { formatHhmm, nameList } from "../format";
 import { POLL, type Topic } from "../poll";
-import { type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
+import { overrideTimer, type AnyCommand, type CommandContext, defineCommand, ref } from "../spec";
 
 const WEEKDAYS: M.Day[] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MIN_MS = 60_000;
@@ -289,7 +289,8 @@ async function resolveDevices(ctx: CommandContext, refs: string[]): Promise<M.Id
 
 async function setPaused(ctx: CommandContext, ref: string, paused: boolean): Promise<M.Profile> {
   const id = await ctx.resolve("profile", ref);
-  return withNext(await ctx.backend.profile.setPaused(ctx.net, id, paused), ctx.now(), await timezone(ctx));
+  const profile = await overrideTimer(ctx, { kind: "profile", id }, () => ctx.backend.profile.setPaused(ctx.net, id, paused));
+  return withNext(profile, ctx.now(), await timezone(ctx));
 }
 
 

@@ -7,6 +7,7 @@
 import type { PageProps } from "~/app/routes";
 import { useQuery } from "~/app/useCommand";
 import { Card } from "~/components/ui/card";
+import { OverviewGuestTimer } from "~/features/controls/TimerControls";
 import { useTopBarUpdated } from "~/features/shell/TopBar";
 import type { Network } from "../../../../core/model";
 
@@ -32,6 +33,7 @@ export function OverviewView(_props: PageProps) {
         </Card>
       )}
       <NetworkHero />
+      {network.data?.connectionMode === "nat" && <OverviewGuestTimer key={network.data.id} networkId={network.data.id} />}
       {/* 56px between sections, the same as from the hero's rule to Data usage. */}
       <div className="flex flex-col gap-14">
         <DataUsage />
