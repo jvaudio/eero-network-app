@@ -121,7 +121,10 @@ export async function timerOverride<T>(ctx: CommandContext, target: TimerTarget,
   const service = ctx.timers;
   if (!service || !await service.hasPending().catch(() => false)) return change();
   const ownerId = await timerOwner(ctx.backend).catch(() => null);
-  return ownerId ? service.override({ ownerId, networkId: ctx.net }, target, change) : change();
+  if (!ownerId) return change();
+  const result = await service.override({ ownerId, networkId: ctx.net }, target, change);
+  if (ctx.selectedNetworkId === ctx.net) ctx.emit({ type: "timers.changed", networkId: ctx.net });
+  return result;
 }
 
 function visible(timer: TimerRecord) {
