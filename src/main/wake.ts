@@ -4,6 +4,7 @@ import { networkInterfaces } from "node:os";
 import { promisify } from "node:util";
 
 import { selectWakeInterface, wakePacket, type WakeInterface, type WakeRoute, type WakeTransport } from "../core/wake";
+import { WINDOWS_ROUTE_TIMEOUT_MS, windowsBroadcastProof, windowsRouteCommand, type WindowsBroadcastProof } from "./wake-windows";
 
 const executeFile = promisify(execFile);
 const WAKE_PORT = 9;
@@ -22,6 +23,7 @@ function ipv4Interfaces(): WakeInterface[] {
 }
 
 export function matchesBroadcastRoute(platform: NodeJS.Platform, output: string, route: WakeRoute): boolean {
+  if (platform === "win32") return windowsBroadcastProof(output, route) !== null;
   if (platform === "darwin") {
     const entries = output.split("\n").flatMap((line) => {
       const match = /^\s*(interface|flags|destination):\s*(\S+)\s*$/.exec(line);
@@ -50,12 +52,18 @@ export function matchesBroadcastRoute(platform: NodeJS.Platform, output: string,
   return false;
 }
 
-async function readRoute(route: WakeRoute): Promise<string> {
-  if (process.platform === "darwin") {
+async function readRoute(platform: NodeJS.Platform, route: WakeRoute): Promise<string> {
+  if (platform === "win32") {
+    const command = windowsRouteCommand(route, process.env);
+    if (!command) return "";
+    const { stdout } = await executeFile(command.file, command.args, command.options);
+    return stdout;
+  }
+  if (platform === "darwin") {
     const { stdout } = await executeFile("/sbin/route", ["-n", "get", "-inet", route.broadcastIp], { timeout: TIMEOUT_MS });
     return stdout;
   }
-  if (process.platform === "linux") {
+  if (platform === "linux") {
     for (const path of ["/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"]) {
       try {
         const { stdout } = await executeFile(
@@ -70,19 +78,30 @@ async function readRoute(route: WakeRoute): Promise<string> {
   return "";
 }
 
-async function hasBroadcastRoute(route: WakeRoute): Promise<boolean> {
+type BroadcastProof = true | WindowsBroadcastProof;
+
+async function readBroadcastProof(platform: NodeJS.Platform, route: WakeRoute): Promise<BroadcastProof | null> {
   try {
-    return matchesBroadcastRoute(process.platform, await readRoute(route), route);
+    const evidence = await readRoute(platform, route);
+    if (platform === "win32") return windowsBroadcastProof(evidence, route);
+    return matchesBroadcastRoute(platform, evidence, route) ? true : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-function sendWakePacket(route: WakeRoute, packet: Buffer): Promise<void> {
+function sameBroadcastPath(original: BroadcastProof, current: BroadcastProof | null): boolean {
+  if (original === true) return current === true;
+  return current !== null && current !== true &&
+    current.interfaceIndex === original.interfaceIndex && current.prefix === original.prefix;
+}
+
+function sendWakePacket(platform: NodeJS.Platform, route: WakeRoute, proof: BroadcastProof, packet: Buffer): Promise<void> {
+  const routeTimeout = platform === "win32" ? WINDOWS_ROUTE_TIMEOUT_MS : TIMEOUT_MS;
   return new Promise((resolve, reject) => {
     const socket = createSocket("udp4");
     let finished = false;
-    const timeout = setTimeout(() => finish(new Error("Wake request timed out.")), TIMEOUT_MS * 2);
+    const timeout = setTimeout(() => finish(new Error("Wake request timed out.")), routeTimeout + TIMEOUT_MS);
 
     function finish(error?: Error | null) {
       if (finished) return;
@@ -99,9 +118,9 @@ function sendWakePacket(route: WakeRoute, packet: Buffer): Promise<void> {
 
     socket.on("error", finish);
     socket.bind(0, route.sourceIp, () => {
-      void hasBroadcastRoute(route).then((routeMatches) => {
+      void readBroadcastProof(platform, route).then((verified) => {
         if (finished) return;
-        if (!routeMatches) {
+        if (!sameBroadcastPath(proof, verified)) {
           finish(new Error("The verified route changed."));
           return;
         }
@@ -116,19 +135,30 @@ function sendWakePacket(route: WakeRoute, packet: Buffer): Promise<void> {
   });
 }
 
-export function createDesktopWakeTransport(): WakeTransport {
+export function createDesktopWakeTransport(platform: NodeJS.Platform = process.platform): WakeTransport {
+  // Interface index is Windows-native proof and stays within the desktop host.
+  const routeProofs = new WeakMap<WakeRoute, BroadcastProof>();
   return {
     async resolveRoute(input) {
-      if (process.platform !== "darwin" && process.platform !== "linux") return null;
+      if (platform !== "darwin" && platform !== "linux" && platform !== "win32") return null;
       try {
         const route = selectWakeInterface(input, ipv4Interfaces());
-        return route && await hasBroadcastRoute(route) ? route : null;
+        if (!route) return null;
+        const proof = await readBroadcastProof(platform, route);
+        if (proof === null) return null;
+        // Reconcile PowerShell's prefix with the same subnet used for the site
+        // inventory check. Some prefixes share a broadcast address.
+        if (proof !== true && proof.prefix !== Number(input.lan.subnet?.split("/")[1])) return null;
+        routeProofs.set(route, proof);
+        return route;
       } catch {
         return null;
       }
     },
     async send(route, mac) {
-      await sendWakePacket(route, wakePacket(mac));
+      const proof = routeProofs.get(route);
+      if (proof === undefined) throw new Error("The wake route could not be verified.");
+      await sendWakePacket(platform, route, proof, wakePacket(mac));
     },
   };
 }
