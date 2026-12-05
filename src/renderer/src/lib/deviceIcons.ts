@@ -6,7 +6,8 @@
  *
  * eero reports most devices as `generic`. Core guesses a type for those from
  * the model, hostname or manufacturer (`Device.inferredType`), and the icon
- * uses that guess. Amazon Echos are recognised by their model name first. The product glyphs live in
+ * uses that guess. Amazon Echos can use their model glyph when the reported
+ * type is generic, unrecognized, or a digital assistant. The product glyphs live in
  * `productIcons.ts`; the full product list is in
  * docs/design/design-system.md#product-icons.
  */
@@ -205,10 +206,16 @@ export function echoIcon(model: string | null | undefined): LucideIcon | null {
 }
 
 /**
- * The icon for a device: an Echo by its model, else by eero's type or the
- * guessed one, then the category; a neutral device when it is not known (yet).
+ * Use the reported type when known, with a model-specific icon for an Echo
+ * reported as a digital assistant. Fall back to the model, inferred type,
+ * category, or neutral icon when there is no specific type icon.
  */
 export function deviceIcon(d: (Pick<Device, "type" | "category"> & Partial<Pick<Device, "model" | "inferredType">>) | null | undefined): LucideIcon {
   if (!d) return CATEGORY_ICONS.other;
-  return echoIcon(d.model) ?? TYPE_ICONS[d.type] ?? (d.inferredType ? TYPE_ICONS[d.inferredType] : undefined) ?? CATEGORY_ICONS[d.category] ?? CATEGORY_ICONS.other;
+  const reported = Object.hasOwn(TYPE_ICONS, d.type) ? TYPE_ICONS[d.type] : undefined;
+  if (reported && d.type !== "digital_assistant") return reported;
+
+  const inferred = d.inferredType && Object.hasOwn(TYPE_ICONS, d.inferredType) ? TYPE_ICONS[d.inferredType] : undefined;
+  const category = Object.hasOwn(CATEGORY_ICONS, d.category) ? CATEGORY_ICONS[d.category] : CATEGORY_ICONS.other;
+  return echoIcon(d.model) ?? reported ?? inferred ?? category;
 }
