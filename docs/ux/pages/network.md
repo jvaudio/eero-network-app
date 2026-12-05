@@ -13,9 +13,11 @@ through visible items, Right and Left to open and close branches or move along
 the path, and Home and End to reach the first or last visible item. Type the
 start of a name to jump to it. A branch chevron also toggles its children.
 
-Map places each node to the right of its parent. Use the displayed map controls
-to zoom, fit, or center the selected node. Drag the background or scroll to pan.
-Arrow keys move from a node to its parent, children, or siblings.
+Map places each node to the right of its parent. It starts at a readable scale
+that makes room for nearby clients. Use the controls to zoom, fit the whole
+map, or center the selected node. Drag the background or scroll to pan.
+Map keeps its zoom and position when you switch back from Tree on the same
+network. Arrow keys move to a node's parent, children, or siblings.
 
 Hover or focus a node for a preview. Click, tap, or press Enter to pin the same
 details. Escape dismisses the preview first. Closing pinned details returns

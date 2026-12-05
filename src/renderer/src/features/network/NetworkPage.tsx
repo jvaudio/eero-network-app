@@ -9,7 +9,7 @@ import { Segmented } from "~/components/ui/segmented";
 import { useTopBarUpdated } from "~/features/shell/TopBar";
 import type { NetworkTopologySnapshot, TopologyNode } from "../../../../core/networkTopology";
 import { NetworkDetails, NetworkPreview } from "./NetworkDetails";
-import { NetworkMap } from "./NetworkMap";
+import { NetworkMap, type NetworkMapViewport } from "./NetworkMap";
 import { NetworkTree } from "./NetworkTree";
 import { type ClientFilter, filterTopology } from "./networkFilter";
 import { useNetworkTopology } from "./useNetworkTopology";
@@ -57,6 +57,8 @@ export function NetworkPage(_props: PageProps) {
 
 function NetworkWorkspace({ snapshot }: { snapshot: NetworkTopologySnapshot }) {
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("tree");
+  const [mapWidth, setMapWidth] = useState(0);
+  const previousMapViewport = useRef<NetworkMapViewport | null>(null);
   const [stored, setStored] = useState(() => sessionViews.get(snapshot.networkId) ?? defaultView);
   const [search, setSearch] = useState("");
   const [clientFilter, setClientFilter] = useState<ClientFilter>("all");
@@ -205,6 +207,7 @@ function NetworkWorkspace({ snapshot }: { snapshot: NetworkTopologySnapshot }) {
           )}
           <Segmented aria-label="Topology view" value={view} options={VIEWS} size="md" onValueChange={(next) => {
             closePreview();
+            if (next === "map" && graphRef.current) setMapWidth(graphRef.current.clientWidth - 2);
             setView(next);
           }} />
         </div>
@@ -244,7 +247,7 @@ function NetworkWorkspace({ snapshot }: { snapshot: NetworkTopologySnapshot }) {
                 <Button variant="outline" size="sm" onClick={() => { setSearch(""); setClientFilter("all"); searchRef.current?.focus(); }}>Clear filters</Button>
               )}
             </div>
-          ) : view === "tree" ? <NetworkTree {...graphProps} collapsedIds={stored.collapsed} onToggle={onToggle} /> : <NetworkMap {...graphProps} />}
+          ) : view === "tree" ? <NetworkTree {...graphProps} collapsedIds={stored.collapsed} onToggle={onToggle} /> : <NetworkMap {...graphProps} initialWidth={mapWidth} previousViewport={previousMapViewport} />}
         </div>
         {selected && <NetworkDetails node={selected} snapshot={snapshot} onClose={closeDetails} closeRef={closeRef} />}
       </div>

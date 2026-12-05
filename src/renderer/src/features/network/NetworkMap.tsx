@@ -1,15 +1,19 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 
 import type { NetworkTopologySnapshot, TopologyNode } from "../../../../core/networkTopology";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
-import { layoutNetworkMap, MAP_NODE_HEIGHT, MAP_NODE_WIDTH } from "./networkMapLayout";
+import { initialNetworkMapZoom, layoutNetworkMap, MAP_NODE_HEIGHT, MAP_NODE_WIDTH } from "./networkMapLayout";
 import { topologyCaption, topologyIcon } from "./nodePresentation";
+
+export type NetworkMapViewport = { x: number; y: number; zoom: number; selectedId: string | null };
 
 interface NetworkMapProps {
   snapshot: NetworkTopologySnapshot;
   includedIds: ReadonlySet<string> | null;
   selectedId: string | null;
+  initialWidth: number;
+  previousViewport: RefObject<NetworkMapViewport | null>;
   onInspect: (id: string, anchor: HTMLElement) => void;
   onPreview: (id: string, anchor: HTMLElement, source: "pointer" | "focus") => void;
   onPreviewLeave: (id: string, source: "pointer" | "focus") => void;
@@ -39,30 +43,64 @@ function linkLabel(node: TopologyNode) {
   return edgeStyle(node).label;
 }
 
-export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPreview, onPreviewLeave }: NetworkMapProps) {
+export function NetworkMap({
+  snapshot, includedIds, selectedId, initialWidth, previousViewport, onInspect, onPreview, onPreviewLeave,
+}: NetworkMapProps) {
   const layout = useMemo(() => layoutNetworkMap(snapshot, includedIds), [snapshot, includedIds]);
+  const edgePaths = useMemo(() => {
+    // Each subpath keeps its own endpoints and starts a new dash sequence.
+    const commandsByStyle = new Map<ReturnType<typeof edgeStyle>, string[]>();
+    for (const { node, start, end } of layout.edges) {
+      const style = edgeStyle(node);
+      let commands = commandsByStyle.get(style);
+      if (!commands) {
+        commands = [];
+        commandsByStyle.set(style, commands);
+      }
+      const middle = (start.x + end.x) / 2;
+      commands.push(`M ${start.x} ${start.y} C ${middle} ${start.y} ${middle} ${end.y} ${end.x} ${end.y}`);
+    }
+    return Array.from(commandsByStyle, ([{ label, dash }, commands]) => (
+      <path key={label} d={commands.join(" ")} strokeDasharray={dash} />
+    ));
+  }, [layout]);
   const viewport = useRef<HTMLDivElement>(null);
   const nodeButtons = useRef(new Map<string, HTMLButtonElement>());
   const pan = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
   const scrollAfterZoom = useRef<{ x: number; y: number } | null>(null);
   const helpId = useId();
-  const [zoom, setZoom] = useState(1);
+  const [restoredViewport] = useState(() => previousViewport.current);
+  const [zoom, setZoom] = useState(() => restoredViewport?.zoom ?? initialNetworkMapZoom(layout.width, initialWidth));
+  const centeredSelection = useRef(restoredViewport?.selectedId);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const selected = selectedId ? layout.nodes.get(selectedId) : undefined;
   const tabStopId = focusedId && layout.nodes.has(focusedId) ? focusedId : selected?.node.id ?? snapshot.rootId;
+
+  function rememberViewport() {
+    const container = viewport.current;
+    if (!container) return;
+    previousViewport.current = { x: container.scrollLeft, y: container.scrollTop, zoom, selectedId };
+  }
+
+  useLayoutEffect(() => {
+    if (restoredViewport) viewport.current?.scrollTo(restoredViewport.x, restoredViewport.y);
+  }, [restoredViewport]);
 
   useLayoutEffect(() => {
     const destination = scrollAfterZoom.current;
     if (!destination) return;
     viewport.current?.scrollTo(destination.x, destination.y);
     scrollAfterZoom.current = null;
+    rememberViewport();
   }, [zoom]);
 
   const selectedX = selected?.x;
   const selectedY = selected?.y;
   useLayoutEffect(() => {
+    const restoredSelection = centeredSelection.current;
+    centeredSelection.current = undefined;
     const container = viewport.current;
-    if (!container || selectedX == null || selectedY == null) return;
+    if (!container || restoredSelection === selectedId || selectedX == null || selectedY == null) return;
     const left = selectedX * zoom;
     const top = selectedY * zoom;
     const right = left + MAP_NODE_WIDTH * zoom;
@@ -79,6 +117,7 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
     const position = { x: x * scale - container.clientWidth / 2, y: y * scale - container.clientHeight / 2 };
     if (scale === zoom) {
       container.scrollTo(position.x, position.y);
+      rememberViewport();
     } else {
       scrollAfterZoom.current = position;
       setZoom(scale);
@@ -175,6 +214,7 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
         data-map-viewport
         aria-describedby={helpId}
         className="h-[min(55vh,32rem)] min-h-56 cursor-grab overflow-auto overscroll-contain bg-background/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:cursor-grabbing"
+        onScroll={rememberViewport}
         onPointerDown={startPan}
         onPointerMove={drag}
         onPointerUp={stopPan}
@@ -183,16 +223,17 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
       >
         <div className="relative overflow-clip" style={{ width: layout.width * zoom, height: layout.height * zoom }}>
           <div className="absolute origin-top-left" style={{ width: layout.width, height: layout.height, transform: `scale(${zoom})` }}>
-            <svg aria-hidden="true" width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 text-muted-foreground">
-              {layout.edges.map(({ node, start, end }) => {
-                const middle = (start.x + end.x) / 2;
-                return (
-                  <path key={node.id}
-                    d={`M ${start.x} ${start.y} C ${middle} ${start.y} ${middle} ${end.y} ${end.x} ${end.y}`}
-                    fill="none" stroke="currentColor" strokeWidth="2"
-                    strokeDasharray={edgeStyle(node).dash} strokeLinecap="round" />
-                );
-              })}
+            <svg
+              aria-hidden="true"
+              width={layout.width}
+              height={layout.height}
+              className="pointer-events-none absolute inset-0 text-muted-foreground"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              {edgePaths}
             </svg>
             {[...layout.nodes.values()].map(({ node, x, y }) => {
               const Icon = topologyIcon(node);
@@ -216,7 +257,8 @@ export function NetworkMap({ snapshot, includedIds, selectedId, onInspect, onPre
                     node.kind === "group" && "border-dashed",
                     isSelected && "border-ring bg-accent ring-1 ring-ring",
                   )}
-                  style={{ left: x, top: y, width: MAP_NODE_WIDTH, minHeight: MAP_NODE_HEIGHT }}
+                  // The positioning and minimum size also apply when Chromium skips offscreen contents.
+                  style={{ left: x, top: y, width: MAP_NODE_WIDTH, minHeight: MAP_NODE_HEIGHT, contentVisibility: "auto" }}
                   onClick={(event) => {
                     if (node.kind === "group") {
                       const child = node.children.find((id) => layout.nodes.has(id));

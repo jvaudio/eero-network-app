@@ -5,6 +5,15 @@ export const MAP_NODE_HEIGHT = 76;
 const COLUMN_STEP = MAP_NODE_WIDTH + 84;
 const ROW_STEP = MAP_NODE_HEIGHT + 12;
 const PADDING = 20;
+const INITIAL_PATH_WIDTH = MAP_NODE_WIDTH + COLUMN_STEP * 3 + PADDING * 2;
+const MIN_INITIAL_ZOOM = 0.8;
+
+/** Allow room for a network-to-client path while keeping the labels readable. */
+export function initialNetworkMapZoom(layoutWidth: number, viewportWidth: number): number {
+  if (viewportWidth <= 0) return 1;
+  const pathWidth = Math.min(layoutWidth, INITIAL_PATH_WIDTH);
+  return Math.min(1, Math.max(MIN_INITIAL_ZOOM, viewportWidth / pathWidth));
+}
 
 interface MapPoint {
   x: number;
