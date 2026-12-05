@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { NetworkTopologySnapshot, TopologyNode } from "../../../../core/networkTopology";
-import { layoutNetworkMap, MAP_NODE_HEIGHT, MAP_NODE_WIDTH } from "./networkMapLayout";
+import { initialNetworkMapZoom, layoutNetworkMap, MAP_NODE_HEIGHT, MAP_NODE_WIDTH } from "./networkMapLayout";
 
 function topology(entries: Array<[id: string, parentId: string | null]>): NetworkTopologySnapshot {
   // Layout depends on the normalized relationships and is independent of each node's inventory payload.
@@ -19,6 +19,13 @@ function topology(entries: Array<[id: string, parentId: string | null]>): Networ
 }
 
 describe("network map layout", () => {
+  it("makes space for a client beyond two mesh hops without reducing all labels to fit the whole map", () => {
+    expect(initialNetworkMapZoom(1416, 902)).toBeCloseTo(0.802, 3);
+    expect(initialNetworkMapZoom(1416, 480)).toBe(0.8);
+    expect(initialNetworkMapZoom(536, 902)).toBe(1);
+    expect(initialNetworkMapZoom(1416, 0)).toBe(1);
+  });
+
   it("preserves multihop paths and places unresolved branches on a separate row", () => {
     const snapshot = topology([
       ["network", null],
