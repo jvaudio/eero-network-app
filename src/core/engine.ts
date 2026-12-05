@@ -29,10 +29,12 @@ import {
 import { withCommand } from "./eero/inspect";
 import { demoOperationsSource } from "./ops/demo";
 import { SiteOperations } from "./ops/operations";
+import { providerOperationsSource, type SiteProviderSidecar } from "./ops/provider";
 
 export type EngineOptions = {
   backend: Backend;
   operations?: SiteOperations;
+  siteProviderSidecar?: SiteProviderSidecar;
   /** Defaults to every spec in src/core/commands. */
   commands?: AnyCommand[];
   /** Defaults to an in-memory store. */
@@ -255,7 +257,10 @@ export function matchRef(ref: string, candidates: RefCandidate[], kind = "item")
 export function createEngine(opts: EngineOptions): Engine {
   const { backend } = opts;
   const now = opts.clock ?? Date.now;
-  const operations = opts.operations ?? (backend.kind === "demo" ? new SiteOperations({ source: demoOperationsSource(backend, now), now, evaluateOnRead: true }) : undefined);
+  const source = backend.kind === "demo"
+    ? demoOperationsSource(backend, now)
+    : backend.siteOperations && providerOperationsSource(backend.siteOperations, opts.siteProviderSidecar);
+  const operations = opts.operations ?? (source && new SiteOperations({ source, now, evaluateOnRead: backend.kind === "demo" }));
   const settings = opts.settings ?? memorySettings();
   const surface = opts.surface ?? "ui";
   const host: HostInfo = { version: "0.0.0", electron: null, configDir: null, keychainName: null, install: "dev", ...opts.host };

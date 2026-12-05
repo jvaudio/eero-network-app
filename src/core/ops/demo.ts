@@ -14,7 +14,7 @@ export function demoOperationsSource(backend: Backend, now: () => number): Opera
         manageAlerts: site.role === "owner",
       }));
     },
-    async read(siteId) {
+    async read({ id: siteId }) {
       const [network, eeros, devices] = await Promise.all([
         backend.network.health(siteId),
         backend.eero.list(siteId),

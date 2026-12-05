@@ -10,14 +10,20 @@ delivery status. Return to the overview with **All sites**. A failed authorizati
 check replaces the site panel with an error. A failed poll for a single site can
 show stale readings while other sites continue reporting current data.
 
-## Alert operations
+The account supplies current membership. Site reads share the app's eero request
+budget and a failed read for one site does not prevent the others from loading.
+The eero-backed Sites view is read-only. Collector-backed incident history and
+alert operations can be exercised with fixtures while integration is pending.
+
+## Alert operations in demo
 
 Site managers can set numeric or binary conditions, minimum breach and recovery
 durations, a maximum sample age, daily quiet hours and dated maintenance windows.
 Schedules are entered in UTC. Quiet hours may cross midnight. Managers can
 acknowledge an open incident and choose whether the rule emits recovery events.
 
-Webhook and syslog delivery are off until enabled individually for a site. The
+Webhook and syslog delivery are off until enabled individually for a site.
+Demo has an empty destination allowlist by default. The
 destination must match the host allowlist. The confirmation explains the scope
 before an endpoint is enabled. The page shows the last delivery status and
 attempt count without echoing the configured address. A manager can disable a

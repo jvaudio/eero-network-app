@@ -3,14 +3,14 @@ import { acknowledgeAlert, evaluateAlert, validateAlertRule, type AlertEvent, ty
 import { deliverAlert, validateDestination, type DeliveryDestination, type DeliveryOptions, type DeliveryResult } from "./delivery";
 import { SiteHealthScheduler, type SiteDescriptor, type SiteHealthReading } from "./sites";
 
-export type AuthorizedSite = SiteDescriptor & { manageAlerts: boolean };
+export type AuthorizedSite = SiteDescriptor & { manageAlerts: boolean; accountId?: string | null };
 export type SiteObservation = SiteHealthReading & { measurements: readonly AlertMeasurement[] };
 
 export type OperationsSource = {
   /** Membership must be authoritative for the current session. */
-  membership(): Promise<readonly AuthorizedSite[]>;
+  membership(signal: AbortSignal): Promise<readonly AuthorizedSite[]>;
   /** The collector controls upstream requests. Consumers read its scoped observations. */
-  read(siteId: string, signal: AbortSignal): Promise<SiteObservation>;
+  read(site: Readonly<AuthorizedSite>, signal: AbortSignal): Promise<SiteObservation>;
 };
 
 type DeliveryKind = DeliveryDestination["kind"];
@@ -51,6 +51,7 @@ export class SiteOperations {
   private readonly scheduler: SiteHealthScheduler;
   private readonly now: () => number;
   private membershipRead?: Promise<void>;
+  private membershipAbort?: AbortController;
   private generation = 0;
   private membershipValid = false;
   private healthPoll?: Promise<void>;
@@ -65,8 +66,9 @@ export class SiteOperations {
       now: this.now,
       read: async (siteId, signal) => {
         const site = this.sites.get(siteId);
-        const reading = await options.source.read(siteId, signal);
-        if (site && this.sites.get(siteId) === site && !signal.aborted) site.measurements = reading.measurements;
+        if (!site) throw deadlineError();
+        const reading = await options.source.read(site.descriptor, signal);
+        if (this.sites.get(siteId) === site && !signal.aborted) site.measurements = reading.measurements;
         return reading;
       },
     });
@@ -74,6 +76,7 @@ export class SiteOperations {
 
   clear(): void {
     this.generation++;
+    this.membershipAbort?.abort();
     this.membershipRead = undefined;
     this.membershipValid = false;
     this.lastPoll = null;
@@ -82,16 +85,20 @@ export class SiteOperations {
   }
 
   private replaceMembership(authorized: readonly AuthorizedSite[]): void {
-    const ids = new Set(authorized.map(site => site.id));
+    const descriptors = new Map(authorized.map(site => [site.id, site]));
+    let accountChanged = false;
     let changed = false;
     for (const [id, site] of this.sites) {
-      if (!ids.has(id)) {
+      const next = descriptors.get(id);
+      if (!next || next.accountId !== site.descriptor.accountId) {
+        accountChanged ||= next !== undefined;
         this.stopDelivery(site);
         this.sites.delete(id);
         changed = true;
       }
     }
-    for (const descriptor of authorized) {
+    if (accountChanged) this.scheduler.setAuthorizedSites([...this.sites.values()].map(site => site.descriptor));
+    for (const descriptor of descriptors.values()) {
       const old = this.sites.get(descriptor.id);
       if (old) {
         if (!descriptor.manageAlerts) {
@@ -113,12 +120,19 @@ export class SiteOperations {
     if (this.membershipRead) return this.membershipRead;
     const generation = this.generation;
     const source = this.options.source;
+    const controller = new AbortController();
+    this.membershipAbort = controller;
     const pending = (async () => {
       let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
         const sites = await Promise.race([
-          source.membership(),
-          new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(deadlineError()), 4_000); }),
+          source.membership(controller.signal),
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => {
+              controller.abort();
+              reject(deadlineError());
+            }, 4_000);
+          }),
         ]);
         if (generation !== this.generation) throw deadlineError();
         this.replaceMembership(sites);
@@ -136,7 +150,10 @@ export class SiteOperations {
         clearTimeout(timeout);
       }
     })().finally(() => {
-      if (this.membershipRead === pending) this.membershipRead = undefined;
+      if (this.membershipRead === pending) {
+        this.membershipRead = undefined;
+        this.membershipAbort = undefined;
+      }
     });
     this.membershipRead = pending;
     return pending;
@@ -179,8 +196,10 @@ export class SiteOperations {
     await this.readHealth();
     this.requireCurrentSession(generation);
     const site = this.requireSite(siteId);
+    const health = this.scheduler.get(siteId);
+    if (!health) throw new CommandError("access_denied", "You do not have access to this site operation.");
     return {
-      site: this.scheduler.get(siteId),
+      site: health,
       canManageAlerts: site.descriptor.manageAlerts,
       canConfigureDelivery: site.descriptor.manageAlerts && !!this.options.allowedDestinations?.length,
       rules: [...site.rules.values()].map(({ rule, state }) => ({

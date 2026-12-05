@@ -29,7 +29,7 @@ function fixture(options?: { destinations: DeliveryDestination[]; useSockets: bo
       if (!membershipAvailable) throw new Error("temporary membership failure");
       return sites;
     },
-    read: async (siteId) => ({
+    read: async ({ id: siteId }) => ({
       health: siteId === first.id ? "healthy" : "degraded",
       firmware: siteId === first.id ? "a" : "b",
       recentIncidents: siteId === second.id ? [{ id: "incident-2", label: "Interruption observed" }] : [],

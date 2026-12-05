@@ -8,11 +8,13 @@
  * docs/eero-api/endpoints.md section 20.
  */
 
-import { BackendError } from "../../errors";
+import type { SiteOperationsBackend } from "../../backend";
+import { BackendError, CommandError } from "../../errors";
 import type * as M from "../../model";
-import { mapHealth, mapNetwork, mapNetworkSummary, mapPermissions, roleFor, unknownNetworkSummary } from "../map/network";
+import type { SiteHealthDetail } from "../../ops/sites";
+import { mapHealth, mapNetwork, mapNetworkSummary, mapPermissions, roleFor, toIso, unknownNetworkSummary } from "../map/network";
 import { asList, type RawAccount, type RawAccountNetworkRef, type RawNetwork, type RawPermissions } from "../raw";
-import { idFromUrl, Links, networkPath } from "../urls";
+import { idFromUrl, Links, networkPath, resolveUrl } from "../urls";
 import type { EeroArea, EeroContext } from "./index";
 
 const linksByContext = new WeakMap<EeroContext, Links>();
@@ -59,6 +61,111 @@ async function networkRefs(ctx: EeroContext): Promise<{ account: RawAccount | nu
   let refs = asList<RawAccountNetworkRef>(account?.networks).filter((r) => typeof r.url === "string");
   if (refs.length === 0) refs = asList<RawAccountNetworkRef>(await ctx.client.request({ method: "GET", path: "/2.2/networks" }), "networks").filter((r) => typeof r.url === "string");
   return { account: account ?? null, refs };
+}
+
+function siteLink(target: string, origin: string): { id: string; path: string } | undefined {
+  try {
+    const url = resolveUrl(target, origin);
+    if (url.search || url.hash || !/^\/2\.[234]\/(?:networks)\/[^/]+\/?$/.test(url.pathname)) return undefined;
+    const id = idFromUrl(url.pathname);
+    if (id && !/[\\/]/.test(id)) return { id, path: url.href };
+  } catch {
+    // Ignore a malformed or foreign ref without losing the other memberships.
+  }
+  return undefined;
+}
+
+const nonEmptyText = (value: unknown): string | null => (typeof value === "string" ? value.trim() || null : null);
+
+export function siteOperations(ctx: EeroContext): SiteOperationsBackend {
+  let accountId: string | null = null;
+  let authorized = new Map<string, { path: string }>();
+  let generation = 0;
+  const denied = () => new CommandError("access_denied", "This site is no longer authorized.");
+
+  return {
+    async membership(signal) {
+      const ticket = ++generation;
+      try {
+        // Read completed membership afresh, sharing only a request already in flight.
+        const account = await ctx.client.request<RawAccount | null>({
+          method: "GET", path: "/2.2/account", share: false, signal,
+        });
+        const refs = account?.networks?.data;
+        if (!Array.isArray(refs)) throw new BackendError("eero_error", "eero did not send account site membership.");
+        if (ticket !== generation) throw new BackendError("eero_error", "Site membership was superseded.");
+        const owner = nonEmptyText(account?.log_id);
+        const next = new Map<string, { path: string }>();
+        const sites = [];
+        for (const ref of refs) {
+          if (typeof ref?.url !== "string") continue;
+          if (ref.access_expires_on != null) {
+            const expires = toIso(ref.access_expires_on);
+            if (expires === null || Date.parse(expires) <= Date.now()) continue;
+          }
+          const link = siteLink(ref.url, ctx.client.origin);
+          if (!link) continue;
+          const { id, path } = link;
+          if (next.has(id)) continue;
+          const grant = owner === accountId ? authorized.get(id) : undefined;
+          next.set(id, grant?.path === path ? grant : { path });
+          const name = nonEmptyText(ref.nickname_label) ?? nonEmptyText(ref.name) ?? id;
+          sites.push({ id, name });
+        }
+        accountId = owner;
+        authorized = next;
+        return { accountId, sites };
+      } catch (error) {
+        if (ticket === generation) {
+          accountId = null;
+          authorized.clear();
+        }
+        throw error;
+      }
+    },
+
+    async read(siteId, signal) {
+      const grant = authorized.get(siteId);
+      if (!grant) throw denied();
+      let raw: RawNetwork | null;
+      try {
+        raw = await ctx.client.request<RawNetwork | null>({ method: "GET", path: grant.path, signal, share: false });
+      } catch (error) {
+        if (error instanceof BackendError && (error.detail?.status === 403 || error.code === "not_signed_in")) {
+          if (authorized.get(siteId) === grant) authorized.delete(siteId);
+          throw denied();
+        }
+        throw error;
+      }
+      if (authorized.get(siteId) !== grant) throw denied();
+      if (!raw || typeof raw !== "object" || (raw.url && idFromUrl(raw.url) !== siteId)) {
+        throw new BackendError("eero_error", "eero sent no data for this network.");
+      }
+
+      const mapped = mapHealth(raw);
+      const nodes = Array.isArray(raw.eeros?.data) ? raw.eeros.data : null;
+      const gateway = nodes?.find((eero) => eero.gateway === true) ?? nodes?.find((eero) => eero.is_primary_node === true);
+      const problems: SiteHealthDetail[] = [];
+      if (mapped.internet.ispUp === false || mapped.internet.status === "offline") {
+        problems.push({ id: "internet-offline", label: "Internet offline" });
+      }
+      for (const eero of mapped.eeros) {
+        if (!eero.id) continue;
+        if (eero.status === "offline") problems.push({ id: `offline:${eero.id}`, label: "eero offline", deviceId: eero.id });
+        if (eero.weakLink) problems.push({ id: `weak-link:${eero.id}`, label: "Weak mesh link", deviceId: eero.id });
+      }
+      let health: Awaited<ReturnType<SiteOperationsBackend["read"]>>["health"];
+      if (mapped.status === "online") health = problems.length ? "degraded" : "healthy";
+      else health = mapped.status === "updating" ? "degraded" : mapped.status;
+      return {
+        health,
+        firmware: nonEmptyText(gateway?.os_version),
+        recentIncidents: null,
+        problems: problems.length || (nodes !== null && mapped.internet.status !== "unknown") ? problems : null,
+        connectionMode: mapNetwork(raw, { id: siteId, role: null }).connectionMode,
+      };
+    },
+  };
 }
 
 export const network: EeroArea<"network"> = (ctx) => {

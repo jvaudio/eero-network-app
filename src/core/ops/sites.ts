@@ -9,10 +9,18 @@ export interface SiteHealthDetail {
   deviceId?: string;
 }
 
+export type SiteProviderHealth = {
+  provider: "unifi";
+  health: SiteHealthReading["health"];
+  observedAt: number | null;
+};
+
 export interface SiteHealthReading {
   health: "healthy" | "degraded" | "offline" | "unknown";
   /** Source poll time for a cached collector reading. Omit for a just-completed direct read. */
   observedAt?: number;
+  /** Independent upstream provider evidence when a scoped sidecar is configured. */
+  upstream?: SiteProviderHealth | null;
   firmware: string | null;
   recentIncidents: readonly SiteHealthDetail[] | null;
   problems: readonly SiteHealthDetail[] | null;
@@ -23,6 +31,8 @@ export interface SiteHealthSummary extends SiteDescriptor, SiteHealthReading {
   lastSuccessfulPoll: number | null;
   freshness: "pending" | "current" | "stale" | "unavailable";
 }
+
+export class SiteAccessRevoked extends Error {}
 
 export interface SiteHealthSchedulerOptions {
   concurrency: number;
@@ -38,6 +48,7 @@ interface SiteState {
   reading?: SiteHealthReading;
   lastSuccessfulPoll: number | null;
   lastPollFailed: boolean;
+  accessRevoked?: boolean;
   job?: PollJob;
 }
 
@@ -56,8 +67,12 @@ const missing: SiteHealthReading = {
 };
 
 function copyReading(reading: SiteHealthReading): SiteHealthReading {
+  const upstream = reading.upstream;
   return {
     health: reading.health,
+    ...(upstream === undefined ? {} : {
+      upstream: upstream && { provider: upstream.provider, health: upstream.health, observedAt: upstream.observedAt },
+    }),
     firmware: reading.firmware,
     recentIncidents: reading.recentIncidents?.map(({ id, label, deviceId }) => ({ id, label, deviceId })) ?? null,
     problems: reading.problems?.map(({ id, label, deviceId }) => ({ id, label, deviceId })) ?? null,
@@ -123,12 +138,12 @@ export class SiteHealthScheduler {
 
   list(): SiteHealthSummary[] {
     const now = this.now();
-    return Array.from(this.sites.values(), (site) => this.summarize(site, now));
+    return Array.from(this.sites.values()).filter(site => !site.accessRevoked).map(site => this.summarize(site, now));
   }
 
   get(siteId: string): SiteHealthSummary | undefined {
     const site = this.sites.get(siteId);
-    return site && this.summarize(site, this.now());
+    return site && !site.accessRevoked ? this.summarize(site, this.now()) : undefined;
   }
 
   private summarize(site: SiteState, now: number): SiteHealthSummary {
@@ -189,8 +204,15 @@ export class SiteHealthScheduler {
       site.reading = copyReading(reading);
       site.lastSuccessfulPoll = observedAt;
       site.lastPollFailed = false;
-    } catch {
-      if (this.sites.get(id) === site) site.lastPollFailed = true;
+      site.accessRevoked = false;
+    } catch (error) {
+      if (this.sites.get(id) !== site) return;
+      site.lastPollFailed = true;
+      if (error instanceof SiteAccessRevoked) {
+        site.accessRevoked = true;
+        site.reading = undefined;
+        site.lastSuccessfulPoll = null;
+      }
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener("abort", onAbort);

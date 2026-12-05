@@ -482,8 +482,16 @@ export const AREA_NAMES: readonly AreaName[] = [
   "notifications",
 ];
 
+export interface SiteOperationsBackend {
+  membership(signal: AbortSignal): Promise<{ accountId: string | null; sites: readonly import("./ops/sites").SiteDescriptor[] }>;
+  read(siteId: string, signal: AbortSignal): Promise<import("./ops/sites").SiteHealthReading & {
+    connectionMode?: M.ConnectionMode | null;
+  }>;
+}
+
 export interface Backend extends BackendAreas {
   readonly kind: M.BackendKind;
+  readonly siteOperations?: SiteOperationsBackend;
   /** True when the eero backend talks to the local fake eero server (an injected origin). Unset for live and demo. */
   readonly fake?: true;
 }
