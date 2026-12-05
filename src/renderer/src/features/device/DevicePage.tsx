@@ -153,11 +153,6 @@ export function DevicePage({ params }: PageProps) {
 
 function DeviceRoaming({ deviceId, networkId, eeros }: { deviceId: string; networkId: string; eeros?: Eero[] }) {
   const history = useQuery<DeviceRoamingResult>("device.roaming.history", { device: deviceId, networkId }, { poll: true });
-  const message = {
-    "collector-unavailable": "No roaming collector is connected.",
-    "no-observations": "No association observations yet. Watch this device in local monitoring to collect history.",
-    available: "Loading observations…",
-  };
   if (history.data?.status === "available") {
     const names = Object.fromEntries((eeros ?? []).map((eero) => [eero.id, eero.location]));
     return <RoamingHistory events={history.data.events} apNames={names} />;
@@ -165,7 +160,7 @@ function DeviceRoaming({ deviceId, networkId, eeros }: { deviceId: string; netwo
   return (
     <Section title="Roaming history">
       <Card>
-        <Empty>{history.error?.message ?? message[history.data?.status ?? "available"]}</Empty>
+        <Empty>{history.error?.message ?? (history.data?.status === "no-observations" ? "No association observations yet. Watch this device in local monitoring to collect history." : "Loading observations…")}</Empty>
       </Card>
     </Section>
   );

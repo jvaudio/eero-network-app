@@ -2,14 +2,14 @@ import { z } from "zod";
 import { CommandError } from "../errors";
 import { POLL } from "../poll";
 import { inspectFloorPlan, maxFloorPlanBytes } from "../rf/floorPlan";
-import { hasAssociationStore, readAssociationHistory } from "../rf/monitoring";
+import { readAssociationHistory } from "../rf/monitoring";
 import { inferRoamingHistory, type RoamingHistoryEvent, type RoamingObservation } from "../rf/roaming";
 import { compareSurveys, exportSurveyComparison, parsePhoneSurveyCapture, surveyRunSchema } from "../rf/survey";
 import { defineCommand, type AnyCommand } from "../spec";
 
 export type DeviceRoamingResult =
   | { status: "available"; events: RoamingHistoryEvent[] }
-  | { status: "collector-unavailable" | "no-observations" };
+  | { status: "no-observations" };
 
 const demoRoamingDevice = "024d55100001";
 const demoRoamingNetwork = "4821907";
@@ -87,15 +87,12 @@ export const commands: AnyCommand[] = [
     poll: POLL.network,
     run: async (ctx, { device }): Promise<DeviceRoamingResult> => {
       const source = ctx.backend.kind === "demo" ? "demo" : ctx.backend.fake ? "fake" : "eero-cloud";
-      if (hasAssociationStore(ctx)) {
-        const { observations } = await ctx.monitoring.read(ctx.net);
-        const events = readAssociationHistory(observations, {
-          networkId: ctx.net, deviceId: device, source, now: ctx.now(),
-        });
-        if (events) return { status: "available", events };
-        if (source !== "demo") return { status: "no-observations" };
-      }
-      if (source !== "demo") return { status: "collector-unavailable" };
+      const { observations } = await ctx.monitoring.read(ctx.net);
+      const events = readAssociationHistory(observations, {
+        networkId: ctx.net, deviceId: device, source, now: ctx.now(),
+      });
+      if (events) return { status: "available", events };
+      if (source !== "demo") return { status: "no-observations" };
       if (ctx.net !== demoRoamingNetwork || device !== demoRoamingDevice) return { status: "available", events: [] };
       const base = Math.floor(ctx.now() / minute) * minute - 9 * minute;
       const scope = { networkId: ctx.net, deviceId: device, provenance: "demo" } as const;

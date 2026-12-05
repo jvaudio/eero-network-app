@@ -53,7 +53,7 @@ Link headroom (a link's speed as a share of the top rate its generation, width a
 
 ## Floor-plan surveys
 
-Open **Floor-plan surveys** on Signal and choose a local PNG up to 8 MiB.
+Open **Floor-plan surveys** from Signal or the Network Map and choose a local PNG up to 8 MiB.
 Mark each measurement point and select a mesh node to place. Click the image
 or enter percentages measured from its left and top edges. The point's
 capture ID is used by the [phone capture format](phone-survey-capture.md).

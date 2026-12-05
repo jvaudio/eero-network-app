@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { hasAssociationStore, readAssociationHistory } from "./monitoring";
+import type { MonitoringObservation, MonitoringSource, MonitoringValue } from "../monitoring/types";
+import { readAssociationHistory } from "./monitoring";
 
 const options = { now: 100_000, source: "eero-cloud", networkId: "site", deviceId: "client" } as const;
 const original = { deviceId: "client", inventory: "observed", connected: true, eeroId: "ap-a", band: "5", rssiDbm: -75, rxMbps: 300, txMbps: 240 };
 const next = { ...original, eeroId: "ap-b", band: "6", rssiDbm: -52, rxMbps: 650, txMbps: 570 };
-function snapshot(at: number, devices: unknown[] = [original], source = "eero-cloud", state = "current", suffix = "") {
+function snapshot(at: number, devices: MonitoringValue[] = [original], source: MonitoringSource["kind"] = "eero-cloud", state: "current" | "stale" = "current", suffix = ""): MonitoringObservation {
   return {
     id: `device-association:${at}:${suffix}`, kind: "device-association", observedAt: at, collectedAt: at + 1,
     source: { kind: source, viewpoint: "eero-cloud" }, freshness: { state, expiresAt: at + 60_000 },
     data: { scope: "watched", devices },
   };
 }
-function gap(at: number, to: number, feed?: string, source = "local", deviceId?: string) {
+function gap(at: number, to: number, feed?: string, source: MonitoringSource["kind"] = "local", deviceId?: string): MonitoringObservation {
   return {
     id: `gap:${at}:${feed}`, kind: "gap", observedAt: at, collectedAt: at,
-    source: { kind: source }, freshness: { state: "unavailable" },
-    data: { from: at, to, reason: "sleep", feed, deviceId },
+    source: { kind: source }, freshness: { state: "unavailable", reason: "sleep" },
+    data: { from: at, to, reason: "sleep", ...(feed ? { feed } : {}), ...(deviceId ? { deviceId } : {}) },
   };
 }
 
@@ -25,6 +26,7 @@ describe("MON device association adapter", () => {
       snapshot(15_000, [next]),
       snapshot(10_000),
       snapshot(12_000, [next], "fake"),
+      { ...snapshot(13_000, [next]), source: { kind: "eero-cloud", viewpoint: "different" } },
       gap(11_000, 13_000, "reachability"),
     ], options)).toMatchObject([{
       kind: "roam", certainty: "inferred", startMs: 10_000, endMs: 15_000, provenance: ["provider-snapshot"],
@@ -59,9 +61,7 @@ describe("MON device association adapter", () => {
     ]);
   });
 
-  it("requires the collector and a matching device observation before offering history", () => {
-    expect(hasAssociationStore({})).toBe(false);
-    expect(hasAssociationStore({ monitoring: { read: async () => ({ observations: [] }) } })).toBe(true);
+  it("requires a matching device observation before offering history", () => {
     expect(readAssociationHistory([snapshot(5_000, []), snapshot(10_000, [original], "fake")], options)).toBeNull();
   });
 });

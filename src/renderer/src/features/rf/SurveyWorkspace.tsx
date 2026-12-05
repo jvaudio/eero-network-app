@@ -35,9 +35,9 @@ function floorPlanData(file: File): Promise<string> {
   });
 }
 
-export function SurveyWorkspace() {
-  const [open, setOpen] = useState(false);
-  const [started, setStarted] = useState(false);
+export function SurveyWorkspace({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [started, setStarted] = useState(defaultOpen);
   return (
     <Section title="Floor-plan surveys" tools={<Button variant="outline" aria-expanded={open} onClick={() => { setStarted(true); setOpen(!open); }}>{open ? "Hide survey" : "Open survey"}</Button>}>
       {started && <div hidden={!open}><NetworkSurvey /></div>}
@@ -238,83 +238,83 @@ function SurveyEditor({ networkId }: { networkId: string }) {
           </div>
           <SurveyMap image={plan} points={result && showBefore && before ? before.points : points} placements={result && showBefore && before ? before.placements : placements} nodeNames={nodeNames} onMark={locked ? undefined : mark} />
           <div hidden={Boolean(result)} className="space-y-4">
-          <Card padded className="space-y-3">
-            <form className="grid gap-3 sm:grid-cols-2" onSubmit={markWithCoordinates}>
-              <label className="grid gap-1 text-xs">
-                Mark on the floor plan
-                <select className={selectClass} disabled={locked} value={markMode} onChange={(event) => setMarkMode(event.target.value === "node" ? "node" : "point")}>
-                  <option value="point">Measurement point</option>
-                  <option value="node">Mesh node</option>
-                </select>
-              </label>
-              {markMode === "point" ? (
-                <label className="grid gap-1 text-xs">Point name<Input value={pointName} maxLength={120} disabled={locked} onChange={(event) => setPointName(event.target.value)} /></label>
-              ) : (
-                <label className="grid gap-1 text-xs">Mesh node
-                  <select className={selectClass} disabled={locked} value={nodeId} onChange={(event) => setNodeId(event.target.value)}>
-                    <option value="">Choose a node</option>
-                    {Object.entries(nodeNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            <Card padded className="space-y-3">
+              <form className="grid gap-3 sm:grid-cols-2" onSubmit={markWithCoordinates}>
+                <label className="grid gap-1 text-xs">
+                  Mark on the floor plan
+                  <select className={selectClass} disabled={locked} value={markMode} onChange={(event) => setMarkMode(event.target.value === "node" ? "node" : "point")}>
+                    <option value="point">Measurement point</option>
+                    <option value="node">Mesh node</option>
                   </select>
                 </label>
-              )}
-              <label className="grid gap-1 text-xs">From left (%)<Input name="x" type="number" min="0" max="100" step="any" required disabled={locked} /></label>
-              <label className="grid gap-1 text-xs">From top (%)<Input name="y" type="number" min="0" max="100" step="any" required disabled={locked} /></label>
-              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                <Button type="submit" variant="outline" size="sm" disabled={locked}>Place at coordinates</Button>
-                <span className="text-xs text-muted-foreground">Or click the floor plan.</span>
-              </div>
-            </form>
-            {points.length > 0 && <p className="wrap-anywhere text-xs text-muted-foreground">Capture IDs {points.map((point) => point.id).join(", ")}</p>}
-          </Card>
-          {points.length > 0 && placements.length > 0 && (
-            <Card padded className="space-y-4">
-              {!capture && (
-                <form className="grid gap-3 sm:grid-cols-2" onSubmit={addReading}>
-                  <label className="grid gap-1 text-xs sm:col-span-2">
-                    Measurement point
-                    <select name="point" className={selectClass} disabled={locked} required>
-                      {points.map((point) => <option key={point.id} value={point.id}>{point.label}</option>)}
+                {markMode === "point" ? (
+                  <label className="grid gap-1 text-xs">Point name<Input value={pointName} maxLength={120} disabled={locked} onChange={(event) => setPointName(event.target.value)} /></label>
+                ) : (
+                  <label className="grid gap-1 text-xs">Mesh node
+                    <select className={selectClass} disabled={locked} value={nodeId} onChange={(event) => setNodeId(event.target.value)}>
+                      <option value="">Choose a node</option>
+                      {Object.entries(nodeNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                   </label>
-                  {metricFields.map(({ id, label, min, max }) => (
-                    <label key={id} className="grid gap-1 text-xs">
-                      {label} ({surveyUnits[id]})
-                      <Input name={id} type="number" step="any" min={min} max={max} disabled={locked} />
-                    </label>
-                  ))}
-                  <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                    <Button type="submit" variant="outline" size="sm" disabled={locked}>Add manual reading</Button>
-                    <span className="text-xs text-muted-foreground">{samples.length} {samples.length === 1 ? "reading" : "readings"}</span>
-                  </div>
-                </form>
-              )}
-              {samples.length === 0 && !capture && (
-                <label className="grid gap-1 text-xs">
-                  Import phone capture JSON
-                  <Input type="file" accept="application/json,.json" disabled={locked} onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (file) void loadCapture(file);
-                  }} />
-                </label>
-              )}
-              {capture && <p className="text-xs">{capture.samples.length} phone readings · {capture.provenance}</p>}
-              <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void savePass(event)}>
-                {!capture && (
-                  <>
-                    <label className="grid gap-1 text-xs" htmlFor={ids + "-instrument"}>Instrument<Input id={ids + "-instrument"} name="instrument" required maxLength={120} disabled={locked} /></label>
-                    <label className="grid gap-1 text-xs" htmlFor={ids + "-procedure"}>Collection procedure<Input id={ids + "-procedure"} name="procedure" required maxLength={500} disabled={locked} /></label>
-                  </>
                 )}
-                <div className="flex flex-wrap gap-2 sm:col-span-2">
-                  <Button type="submit" size="sm" disabled={locked || (!samples.length && !capture)}>{before ? "Compare surveys" : "Save before survey"}</Button>
-                  {(capture || samples.length > 0) && !locked && (
-                    <Button variant="ghost" type="button" size="sm" onClick={() => { setCapture(undefined); setSamples([]); setMessage(undefined); setError(undefined); }}>Clear current readings</Button>
-                  )}
+                <label className="grid gap-1 text-xs">From left (%)<Input name="x" type="number" min="0" max="100" step="any" required disabled={locked} /></label>
+                <label className="grid gap-1 text-xs">From top (%)<Input name="y" type="number" min="0" max="100" step="any" required disabled={locked} /></label>
+                <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                  <Button type="submit" variant="outline" size="sm" disabled={locked}>Place at coordinates</Button>
+                  <span className="text-xs text-muted-foreground">Or click the floor plan.</span>
                 </div>
               </form>
+              {points.length > 0 && <p className="wrap-anywhere text-xs text-muted-foreground">Capture IDs {points.map((point) => point.id).join(", ")}</p>}
             </Card>
-          )}
+            {points.length > 0 && placements.length > 0 && (
+              <Card padded className="space-y-4">
+                {!capture && (
+                  <form className="grid gap-3 sm:grid-cols-2" onSubmit={addReading}>
+                    <label className="grid gap-1 text-xs sm:col-span-2">
+                      Measurement point
+                      <select name="point" className={selectClass} disabled={locked} required>
+                        {points.map((point) => <option key={point.id} value={point.id}>{point.label}</option>)}
+                      </select>
+                    </label>
+                    {metricFields.map(({ id, label, min, max }) => (
+                      <label key={id} className="grid gap-1 text-xs">
+                        {label} ({surveyUnits[id]})
+                        <Input name={id} type="number" step="any" min={min} max={max} disabled={locked} />
+                      </label>
+                    ))}
+                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                      <Button type="submit" variant="outline" size="sm" disabled={locked}>Add manual reading</Button>
+                      <span className="text-xs text-muted-foreground">{samples.length} {samples.length === 1 ? "reading" : "readings"}</span>
+                    </div>
+                  </form>
+                )}
+                {samples.length === 0 && !capture && (
+                  <label className="grid gap-1 text-xs">
+                    Import phone capture JSON
+                    <Input type="file" accept="application/json,.json" disabled={locked} onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) void loadCapture(file);
+                    }} />
+                  </label>
+                )}
+                {capture && <p className="text-xs">{capture.samples.length} phone readings · {capture.provenance}</p>}
+                <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void savePass(event)}>
+                  {!capture && (
+                    <>
+                      <label className="grid gap-1 text-xs" htmlFor={ids + "-instrument"}>Instrument<Input id={ids + "-instrument"} name="instrument" required maxLength={120} disabled={locked} /></label>
+                      <label className="grid gap-1 text-xs" htmlFor={ids + "-procedure"}>Collection procedure<Input id={ids + "-procedure"} name="procedure" required maxLength={500} disabled={locked} /></label>
+                    </>
+                  )}
+                  <div className="flex flex-wrap gap-2 sm:col-span-2">
+                    <Button type="submit" size="sm" disabled={locked || (!samples.length && !capture)}>{before ? "Compare surveys" : "Save before survey"}</Button>
+                    {(capture || samples.length > 0) && !locked && (
+                      <Button variant="ghost" type="button" size="sm" onClick={() => { setCapture(undefined); setSamples([]); setMessage(undefined); setError(undefined); }}>Clear current readings</Button>
+                    )}
+                  </div>
+                </form>
+              </Card>
+            )}
           </div>
           {result && (
             <>

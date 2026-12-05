@@ -1,11 +1,9 @@
 import { z } from "zod";
+import { DEVICE_ASSOCIATION_FEED, type MonitoringObservation, type MonitoringSource } from "../monitoring/types";
 import { POLL } from "../poll";
 import { inferRoamingHistory, type RoamingObservation, type RoamingProvenance, type RoamingRecord } from "./roaming";
 
-/** The association feed written by MON-01's shared device inventory read. */
-const associationFeed = "device-association";
-const sourceSchema = z.enum(["demo", "fake", "eero-cloud"]);
-type ProviderSource = z.infer<typeof sourceSchema>;
+type ProviderSource = Extract<MonitoringSource["kind"], "demo" | "fake" | "eero-cloud">;
 const sourceLabels: Record<ProviderSource, RoamingProvenance> = {
   demo: "demo",
   fake: "fake",
@@ -13,15 +11,6 @@ const sourceLabels: Record<ProviderSource, RoamingProvenance> = {
 };
 const maxIntervalMs = 2 * POLL.network * 1000;
 
-const envelope = z.object({
-  id: z.string(),
-  kind: z.string(),
-  observedAt: z.number(),
-  collectedAt: z.number(),
-  source: z.object({ kind: z.string() }),
-  freshness: z.object({ state: z.enum(["current", "stale", "unavailable", "historical"]) }),
-  data: z.unknown(),
-});
 const reading = z.discriminatedUnion("inventory", [
   z.object({
     inventory: z.literal("observed"), connected: z.boolean(), eeroId: z.string().nullable(),
@@ -39,33 +28,25 @@ const gapData = z.object({
   from: z.number(), to: z.number(), reason: z.string(),
 });
 
-/** Optional partition reader while the monitoring and RF commits integrate independently. */
-type PartitionReader = { monitoring: { read(networkId: string): Promise<{ observations: readonly unknown[] }> } };
-
-export function hasAssociationStore(ctx: object): ctx is PartitionReader {
-  if (!("monitoring" in ctx)) return false;
-  const store = ctx.monitoring;
-  return typeof store === "object" && store !== null && "read" in store && typeof store.read === "function";
-}
-
 export function readAssociationHistory(
-  rows: readonly unknown[],
+  rows: readonly MonitoringObservation[],
   { networkId, deviceId, source, now }: { networkId: string; deviceId: string; source: ProviderSource; now: number },
 ) {
   const provenance = sourceLabels[source];
   const coverage = new Map<number, RoamingObservation[]>();
   const gaps: RoamingRecord[] = [];
   const seen = new Set<string>();
-  for (const row of rows) {
-    const record = envelope.safeParse(row);
-    if (!record.success) continue;
-    const entry = record.data;
+  for (const entry of rows) {
     if (entry.observedAt > now || entry.collectedAt > now || seen.has(entry.id)) continue;
-    if (entry.source.kind !== source && !(entry.kind === "gap" && entry.source.kind === "local")) continue;
+    if (entry.data.networkId !== undefined && entry.data.networkId !== networkId) continue;
+    const inventory = entry.source.kind === source && entry.source.viewpoint === "eero-cloud";
+    const inventoryGap = entry.source.kind === source && entry.source.viewpoint === undefined;
+    const lifecycle = entry.source.kind === "local" && entry.source.viewpoint === undefined;
+    if (!inventory && !(entry.kind === "gap" && (lifecycle || inventoryGap))) continue;
     seen.add(entry.id);
     if (entry.kind === "gap") {
       const value = gapData.safeParse(entry.data);
-      if (value.success && (!value.data.feed || value.data.feed === associationFeed)
+      if (value.success && (value.data.feed === DEVICE_ASSOCIATION_FEED || (lifecycle && !value.data.feed))
           && (!value.data.deviceId || value.data.deviceId === deviceId)) {
         gaps.push({
           kind: "gap", networkId, deviceId, provenance: entry.source.kind === "local" ? "collector" : provenance,
@@ -74,7 +55,7 @@ export function readAssociationHistory(
       }
       continue;
     }
-    if (entry.kind !== associationFeed || entry.freshness.state === "unavailable") continue;
+    if (entry.kind !== DEVICE_ASSOCIATION_FEED || entry.freshness.state === "unavailable") continue;
     const data = associationData.safeParse(entry.data);
     if (!data.success) continue;
     const slot = coverage.get(entry.observedAt) ?? [];

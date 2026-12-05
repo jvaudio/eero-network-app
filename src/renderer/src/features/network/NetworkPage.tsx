@@ -2,6 +2,7 @@ import { ListTree, Search, Waypoints } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PageProps } from "~/app/routes";
+import { Link, pathFor } from "~/app/router";
 import { onSessionEnded } from "~/app/useCommand";
 import { Button } from "~/components/ui/button";
 import { Segmented } from "~/components/ui/segmented";
@@ -196,10 +197,17 @@ function NetworkWorkspace({ snapshot }: { snapshot: NetworkTopologySnapshot }) {
             {inventoryLoading ? "Loading inventory…" : `${includedIds ? `${shownClients} of ` : ""}${clients.length} ${clients.length === 1 ? "client" : "clients"}`}
           </p>
         </div>
-        <Segmented aria-label="Topology view" value={view} options={VIEWS} size="md" onValueChange={(next) => {
-          closePreview();
-          setView(next);
-        }} />
+        <div className="flex flex-wrap items-center gap-2">
+          {view === "map" && (
+            <Button variant="outline" render={<Link to={pathFor("signal", { section: "surveys" })} />}>
+              Floor-plan surveys
+            </Button>
+          )}
+          <Segmented aria-label="Topology view" value={view} options={VIEWS} size="md" onValueChange={(next) => {
+            closePreview();
+            setView(next);
+          }} />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
