@@ -18,7 +18,7 @@ export type LimiterOptions = {
   maxWaitMs?: number;
 };
 
-type Waiter = { resolve: (release: () => void) => void; reject: (err: unknown) => void };
+type Waiter = { resolve: (release: () => void) => void; removeAbortListener: () => void };
 
 export class RateLimiter {
   readonly perWindow: number;
@@ -44,11 +44,24 @@ export class RateLimiter {
    * Waits for a slot for one HTTP attempt and returns its release function.
    * Fails with `rate_limited` when a 429 pause has more than `maxWaitMs` left.
    */
-  acquire(): Promise<() => void> {
+  acquire(signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const left = this.pausedUntil - Date.now();
     if (left > this.maxWaitMs) return Promise.reject(rateLimited(Math.ceil(left / 1000)));
     return new Promise((resolve, reject) => {
-      this.queue.push({ resolve, reject });
+      const abort = () => {
+        const index = this.queue.indexOf(waiter);
+        if (index < 0) return;
+        this.queue.splice(index, 1);
+        reject(signal?.reason);
+        this.pump();
+      };
+      const waiter: Waiter = {
+        resolve,
+        removeAbortListener: () => signal?.removeEventListener("abort", abort),
+      };
+      signal?.addEventListener("abort", abort, { once: true });
+      this.queue.push(waiter);
       this.pump();
     });
   }
@@ -77,6 +90,7 @@ export class RateLimiter {
 
     while (this.queue.length && this.inFlight < this.maxInFlight && this.started.length < this.perWindow && now >= this.pausedUntil) {
       const waiter = this.queue.shift() as Waiter;
+      waiter.removeAbortListener();
       this.inFlight++;
       this.started.push(now);
       let released = false;

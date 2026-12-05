@@ -48,7 +48,7 @@ import { events } from "./events";
 import { guest } from "./guest";
 import { integrations } from "./integrations";
 import { internet } from "./internet";
-import { network } from "./network";
+import { network, siteOperations } from "./network";
 import { notifications } from "./notifications";
 import { profile } from "./profile";
 import { routing } from "./routing";
@@ -85,7 +85,7 @@ export function createEeroBackend(options: EeroBackendOptions): Backend {
   const built: Partial<Record<AreaName, unknown>> = {};
   for (const [name, factory] of Object.entries(areas) as [AreaName, EeroArea<AreaName>][]) built[name] = factory(ctx);
   // composeBackend wraps each area in partialArea, so unbuilt writes answer "not available yet".
-  const backend = composeBackend("eero", built as Parameters<typeof composeBackend>[1]);
+  const backend = { ...composeBackend("eero", built as Parameters<typeof composeBackend>[1]), siteOperations: siteOperations(ctx) };
   // checkOrigin only admits loopback origins, so an injected origin is the fake server.
   return options.origin === undefined ? backend : { ...backend, fake: true };
 }

@@ -66,6 +66,7 @@ export type RequestSpec = {
    * password changed elsewhere shows on the next reveal. Default true.
    */
   share?: boolean;
+  signal?: AbortSignal;
 };
 
 /** One line per HTTP attempt. Never holds a token, cookie, header or body. */
@@ -115,7 +116,12 @@ type Exchange<T> = { data: T; cookieToken: string | null };
 /** Where an attempt hands its dev tools capture back to the caller (null while not inspecting). */
 type CaptureSlot = { attempt: number; capture: Capture | null };
 
-type SharedRead = { promise: Promise<Exchange<unknown>>; expires: number };
+type SharedRead = {
+  promise: Promise<Exchange<unknown>>;
+  controller?: AbortController;
+  consumers: number;
+  expires: number;
+};
 
 type Attempt = {
   status: number;
@@ -391,6 +397,7 @@ export class EeroClient {
   // Pipeline
 
   private async exchange<T>(spec: RequestSpec): Promise<Exchange<T>> {
+    spec.signal?.throwIfAborted();
     const effect = spec.effect ?? (spec.method === "GET" ? "query" : "write");
     if (effect === "write") {
       // A write may change anything a shared read holds: drop them before and after.
@@ -424,7 +431,14 @@ export class EeroClient {
     // A credential read never takes a finished answer, only one still in flight.
     if (entry && spec.share === false && entry.expires !== Number.POSITIVE_INFINITY) entry = undefined;
     if (!entry) {
-      const fresh: SharedRead = { promise: this.withRetries<unknown>(spec, "query"), expires: Number.POSITIVE_INFINITY };
+      const controller = spec.signal ? new AbortController() : undefined;
+      const request = controller ? { ...spec, signal: controller.signal } : spec;
+      const fresh: SharedRead = {
+        promise: this.withRetries<unknown>(request, "query"),
+        controller,
+        consumers: 0,
+        expires: Number.POSITIVE_INFINITY,
+      };
       entry = fresh;
       this.shared.set(key, fresh);
       fresh.promise.then(
@@ -437,18 +451,30 @@ export class EeroClient {
         },
       );
     }
-    const { data, cookieToken } = await entry.promise;
-    return { data: structuredClone(data) as T, cookieToken };
+    entry.consumers++;
+    try {
+      const { data, cookieToken } = await waitForRead(entry.promise, spec.signal);
+      spec.signal?.throwIfAborted();
+      return { data: structuredClone(data) as T, cookieToken };
+    } finally {
+      entry.consumers--;
+      if (entry.consumers === 0 && entry.expires === Number.POSITIVE_INFINITY && spec.signal?.aborted) {
+        if (this.shared.get(key) === entry) this.shared.delete(key);
+        entry.controller?.abort();
+      }
+    }
   }
 
   private async withRetries<T>(spec: RequestSpec, effect: RequestEffect): Promise<Exchange<T>> {
     const auth = spec.auth ?? "session";
+    const { signal } = spec;
     let retries = 0;
     let refreshed = false;
     let reread = false;
     let attemptNo = 0;
     for (;;) {
-      const token = await this.tokenFor(auth);
+      signal?.throwIfAborted();
+      const token = await waitForRead(this.tokenFor(auth), signal);
       const started = Date.now();
       const slot: CaptureSlot = { attempt: attemptNo++, capture: null };
       const log = (status: number | null, eeroError: string | null, outcome: RequestLogEntry["outcome"], err?: unknown): void =>
@@ -457,13 +483,18 @@ export class EeroClient {
       try {
         res = await this.attempt(spec, token, slot);
       } catch (err) {
+        if (signal?.aborted) {
+          slot.capture?.fail("Request cancelled.");
+          throw signal.reason;
+        }
         const canRetry = effect === "query" && retries < RETRY_BACKOFF_MS.length && err instanceof BackendError && err.code === "network_error";
         log(null, null, canRetry ? "retry" : "error", err);
         if (!canRetry) throw err;
-        await sleep(RETRY_BACKOFF_MS[retries++] ?? 0);
+        await sleep(RETRY_BACKOFF_MS[retries++] ?? 0, signal);
         continue;
       }
 
+      signal?.throwIfAborted();
       if (auth === "session" && res.cookieToken) await this.adopt(res.cookieToken);
 
       const eeroError = res.envelope?.meta?.error ?? null;
@@ -499,13 +530,13 @@ export class EeroClient {
       if (auth === "session" && status === 401 && eeroError && REFRESH_ERRORS.has(eeroError) && !refreshed && token) {
         log(status, eeroError, "refresh");
         refreshed = true;
-        await this.refresh(token);
+        await waitForRead(this.refresh(token), signal);
         continue;
       }
 
       if (effect === "query" && status >= 500 && retries < RETRY_BACKOFF_MS.length) {
         log(status, eeroError, "retry");
-        await sleep(RETRY_BACKOFF_MS[retries++] ?? 0);
+        await sleep(RETRY_BACKOFF_MS[retries++] ?? 0, signal);
         continue;
       }
 
@@ -562,7 +593,7 @@ export class EeroClient {
     if (slot) slot.capture = capture;
     const queuedAt = capture ? Date.now() : 0;
 
-    const release = await this.limiter.acquire();
+    const release = await this.limiter.acquire(spec.signal);
     const sentAt = capture ? Date.now() : 0;
     let headersAt = 0;
     const controller = new AbortController();
@@ -574,10 +605,13 @@ export class EeroClient {
     let response: Response;
     let text: string;
     try {
-      response = await this.fetchFn(url.href, { method: spec.method, headers, body, redirect: "error", signal: controller.signal });
+      const signal = spec.signal ? AbortSignal.any([spec.signal, controller.signal]) : controller.signal;
+      signal.throwIfAborted();
+      response = await this.fetchFn(url.href, { method: spec.method, headers, body, redirect: "error", signal });
       if (capture) headersAt = Date.now();
       text = await readBody(response);
     } catch (err) {
+      spec.signal?.throwIfAborted();
       const e =
         err instanceof BackendError
           ? err
@@ -738,8 +772,24 @@ function requestUrl(spec: RequestSpec, origin: string): URL {
   return url;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function waitForRead<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  let abort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+  return Promise.race([promise, aborted]).finally(() => signal.removeEventListener("abort", abort));
+}
+
+async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  let timer!: ReturnType<typeof setTimeout>;
+  try {
+    await waitForRead(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }), signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Form body: booleans as true/false, arrays as repeated keys, null skipped. */
