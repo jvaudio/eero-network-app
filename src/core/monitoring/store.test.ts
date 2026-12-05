@@ -1,9 +1,12 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import { promisify } from "node:util";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fileMonitoringStore, memoryMonitoringStore } from "./store";
-import type { MonitoringObservation, MonitoringStore } from "./types";
+import type { MonitoringObservation } from "./types";
 
 const DAY_MS = 86_400_000;
 const ROOT_EPOCH = Date.UTC(2026, 0, 1);
@@ -25,7 +28,7 @@ function record(id: string, at = ROOT_EPOCH): MonitoringObservation {
 describe.each(["memory", "file"])("%s monitoring store", (kind) => {
   let root: string;
   let now: number;
-  let store: MonitoringStore;
+  let store: ReturnType<typeof fileMonitoringStore>;
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "mesh-monitoring-"));
@@ -134,7 +137,24 @@ describe.each(["memory", "file"])("%s monitoring store", (kind) => {
     expect((await reader.read(networkId)).preferences.historyRevision).toBe(2);
   });
 
+  it("enumerates only networks with an explicit enabled preference", async () => {
+    expect(await store.enabledNetworkIds()).toEqual([]);
+    await store.update(networkId, (partition) => { partition.preferences.enabled = true; });
+    await store.update(otherNetworkId, (partition) => { partition.preferences.enabled = 1; });
+    expect(await store.enabledNetworkIds()).toEqual([networkId]);
+    await store.clearHistory(networkId);
+    expect(await store.enabledNetworkIds()).toEqual([networkId]);
+    await store.update(networkId, (partition) => { partition.preferences.enabled = false; });
+    expect(await store.enabledNetworkIds()).toEqual([]);
+  });
+
   if (kind === "file") {
+    it("does not create a database for dormant reads", async () => {
+      expect(await store.enabledNetworkIds()).toEqual([]);
+      expect(await store.read(networkId)).toEqual({ observations: [], preferences: {} });
+      expect(await readdir(root)).toEqual([]);
+    });
+
     it("serializes independent store objects in one process and uses private filenames and permissions", async () => {
       const directory = join(root, "monitoring");
       const first = fileMonitoringStore(directory, { now: () => now });
@@ -145,25 +165,53 @@ describe.each(["memory", "file"])("%s monitoring store", (kind) => {
       ]);
       expect((await first.read(networkId)).observations.map(({ id }) => id)).toEqual(["first", "second"]);
       const files = await readdir(directory);
-      expect(files).toEqual([expect.stringMatching(/^[a-f0-9]{64}\.json$/)]);
+      expect(files).toEqual(["monitoring.sqlite"]);
       if (process.platform !== "win32") {
         expect((await stat(directory)).mode & 0o777).toBe(0o700);
         expect((await stat(join(directory, files[0]!))).mode & 0o777).toBe(0o600);
       }
     });
 
-    it.each(["invalid text", '{"version":1,"partition":{}}', '{"version":2,"partition":{"observations":[],"preferences":{}}}'])(
-      "fails closed for invalid or unsupported files (%s)",
-      async (content) => {
-        await store.update(networkId, (partition) => { partition.observations.push(record("original")); });
-        const [filename] = await readdir(root);
-        const file = join(root, filename!);
-        await writeFile(file, content);
+    it("serializes separate Node processes updating the same partition", async () => {
+      const run = promisify(execFile);
+      const storeUrl = new URL("./store.ts", import.meta.url).href;
+      const script = `
+        import { fileMonitoringStore } from ${JSON.stringify(storeUrl)};
+        const [root, networkId] = process.argv.slice(1);
+        const store = fileMonitoringStore(root);
+        for (let run = 0; run < 20; run += 1) {
+          await store.update(networkId, ({ preferences }) => {
+            preferences.count = (preferences.count ?? 0) + 1;
+          });
+        }
+      `;
+      await Promise.all(Array.from({ length: 3 }, () => run(
+        process.execPath, ["--input-type=module", "--eval", script, root, networkId],
+      )));
+      expect((await store.read(networkId)).preferences.count).toBe(60);
+    });
+
+    it.each([
+      "PRAGMA user_version = 2",
+      "UPDATE monitoring_partitions SET observations = 'invalid JSON'",
+      "UPDATE monitoring_partitions SET observations = '[{}]'",
+    ])("fails closed for invalid or unsupported storage (%s)", async (statement) => {
+      await store.update(networkId, (partition) => { partition.observations.push(record("original")); });
+      const database = new DatabaseSync(join(root, "monitoring.sqlite"));
+      try {
+        database.exec(statement);
+        const readOriginal = () => ({
+          version: database.prepare("PRAGMA user_version").get(),
+          partitions: database.prepare("SELECT * FROM monitoring_partitions").all(),
+        });
+        const original = readOriginal();
         await expect(store.read(networkId)).rejects.toThrow("Invalid or unsupported monitoring storage");
         await expect(store.update(networkId, () => {})).rejects.toThrow("Invalid or unsupported monitoring storage");
         await expect(store.clearHistory(networkId)).rejects.toThrow("Invalid or unsupported monitoring storage");
-        expect(await readFile(file, "utf8")).toBe(content);
-      },
-    );
+        expect(readOriginal()).toEqual(original);
+      } finally {
+        database.close();
+      }
+    });
   }
 });

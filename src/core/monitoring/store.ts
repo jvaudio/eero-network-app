@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { closeSync, mkdirSync, openSync, statSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { MonitoringPartition, MonitoringStore } from "./types";
@@ -32,43 +32,34 @@ const partitionSchema = z.strictObject({
   observations: z.array(observation),
   preferences: data,
 });
-const envelopeSchema = z.strictObject({
-  version: z.literal(VERSION),
-  partition: partitionSchema,
-});
 
-type StoreOptions = {
+
+export type StoreOptions = {
   now?: () => number;
   maxAgeMs?: number;
   maxRecords?: number;
 };
 
+type PartitionAccess = {
+  load(networkId: string): MonitoringPartition;
+  save(networkId: string, partition: MonitoringPartition): void;
+};
+
 type Storage = {
-  load(networkId: string): Promise<MonitoringPartition>;
-  save(networkId: string, partition: MonitoringPartition): Promise<void>;
+  access<T>(create: boolean, run: (partitions: PartitionAccess) => T): T;
+  enabledNetworkIds(): string[];
 };
 
 function emptyPartition(): MonitoringPartition {
   return { observations: [], preferences: {} };
 }
 
-// Each pending promise always resolves so a failed operation cannot poison the queue.
-function serialize<T>(pending: Map<string, Promise<void>>, key: string, run: () => Promise<T>): Promise<T> {
-  const result = (pending.get(key) ?? Promise.resolve()).then(run);
-  const tail = result.then(() => undefined, () => undefined);
-  pending.set(key, tail);
-  void tail.then(() => {
-    if (pending.get(key) === tail) pending.delete(key);
-  });
-  return result;
-}
+type EnumerableMonitoringStore = MonitoringStore & { enabledNetworkIds(): Promise<string[]> };
 
 function createStore(
   storage: Storage,
-  pending: Map<string, Promise<void>>,
-  queueKey: (networkId: string) => string,
   { now = Date.now, maxAgeMs = DEFAULT_MAX_AGE_MS, maxRecords = DEFAULT_MAX_RECORDS }: StoreOptions,
-): MonitoringStore {
+): EnumerableMonitoringStore {
   if (!Number.isFinite(maxAgeMs) || maxAgeMs < 0 || !Number.isSafeInteger(maxRecords) || maxRecords < 0) {
     throw new Error("Invalid monitoring retention limit");
   }
@@ -95,18 +86,18 @@ function createStore(
     };
   }
 
-  function access(
+  async function access(
     networkId: string,
     mutate?: (partition: MonitoringPartition) => void,
   ): Promise<MonitoringPartition> {
-    if (!networkId.trim()) return Promise.reject(new Error("Monitoring requires a network ID"));
-    return serialize(pending, queueKey(networkId), async () => {
-      const original = await storage.load(networkId);
+    if (!networkId.trim()) throw new Error("Monitoring requires a network ID");
+    return storage.access(Boolean(mutate), (partitions) => {
+      const original = partitions.load(networkId);
       const at = now();
       const current = retain(structuredClone(original), at);
       if (!mutate) {
         if (JSON.stringify(current) !== JSON.stringify(original)) {
-          await storage.save(networkId, current);
+          partitions.save(networkId, current);
         }
         return structuredClone(current);
       }
@@ -116,7 +107,7 @@ function createStore(
       const validated = partitionSchema.parse(draft);
       validated.observations = validated.observations.map((record) => existing.get(record.id) ?? record);
       const next = retain(validated, at);
-      await storage.save(networkId, next);
+      partitions.save(networkId, next);
       return structuredClone(next);
     });
   }
@@ -124,6 +115,9 @@ function createStore(
   return {
     read: (networkId) => access(networkId),
     update: access,
+    async enabledNetworkIds() {
+      return storage.enabledNetworkIds();
+    },
     async clearHistory(networkId) {
       await access(networkId, (partition) => {
         partition.observations = [];
@@ -135,59 +129,115 @@ function createStore(
   };
 }
 
-export function memoryMonitoringStore(options: StoreOptions = {}): MonitoringStore {
+export function memoryMonitoringStore(options: StoreOptions = {}): EnumerableMonitoringStore {
   const partitions = new Map<string, MonitoringPartition>();
   return createStore({
-    async load(networkId) {
-      return partitions.get(networkId) ?? emptyPartition();
+    access(_create, run) {
+      return run({
+        load: (networkId) => partitions.get(networkId) ?? emptyPartition(),
+        save: (networkId, partition) => { partitions.set(networkId, partition); },
+      });
     },
-    async save(networkId, partition) {
-      partitions.set(networkId, partition);
+    enabledNetworkIds() {
+      return Array.from(partitions)
+        .filter(([, partition]) => partition.preferences.enabled === true)
+        .map(([networkId]) => networkId)
+        .sort();
     },
-  }, new Map(), (networkId) => networkId, options);
+  }, options);
 }
 
-const fileOperations = new Map<string, Promise<void>>();
-
-export function fileMonitoringStore(root: string, options: StoreOptions = {}): MonitoringStore {
+export function fileMonitoringStore(root: string, options: StoreOptions = {}): EnumerableMonitoringStore {
   const directory = resolve(root);
-  const fileFor = (networkId: string) => {
-    const hash = createHash("sha256").update(networkId).digest("hex");
-    return join(directory, `${hash}.json`);
-  };
+  const file = join(directory, "monitoring.sqlite");
 
-  return createStore({
-    async load(networkId) {
-      let text: string;
+  function connect(create: boolean): DatabaseSync | undefined {
+    const sqlite = process.getBuiltinModule?.("node:sqlite") as typeof import("node:sqlite") | undefined;
+    try {
+      statSync(file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!create) return undefined;
+      if (!sqlite) throw new Error("Persistent monitoring requires a runtime with node:sqlite");
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
       try {
-        text = await readFile(fileFor(networkId), "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyPartition();
-        throw error;
+        closeSync(openSync(file, "wx", 0o600));
+      } catch (openError) {
+        if ((openError as NodeJS.ErrnoException).code !== "EEXIST") throw openError;
       }
-      try {
-        const envelope: unknown = JSON.parse(text);
-        return envelopeSchema.parse(envelope).partition;
-      } catch {
+    }
+
+    if (!sqlite) throw new Error("Persistent monitoring requires a runtime with node:sqlite");
+    return new sqlite.DatabaseSync(file);
+  }
+
+  function transaction<T>(db: DatabaseSync, run: () => T): T {
+    try {
+      db.exec("PRAGMA busy_timeout = 3000; PRAGMA synchronous = FULL; BEGIN IMMEDIATE");
+      const version = db.prepare("PRAGMA user_version").get()?.user_version;
+      if (version === 0 && !db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) {
+        db.exec(`
+          CREATE TABLE monitoring_partitions (
+            network_id TEXT PRIMARY KEY NOT NULL,
+            observations TEXT NOT NULL,
+            preferences TEXT NOT NULL
+          );
+          PRAGMA user_version = ${VERSION};
+        `);
+      } else if (version !== VERSION) {
         throw new Error("Invalid or unsupported monitoring storage");
       }
-    },
-    async save(networkId, partition) {
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const file = fileFor(networkId);
-      const temporary = join(directory, `.${randomUUID()}.tmp`);
-      const handle = await open(temporary, "wx", 0o600);
-      try {
-        try {
-          await handle.writeFile(JSON.stringify({ version: VERSION, partition }), "utf8");
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        await rename(temporary, file);
-      } finally {
-        await rm(temporary, { force: true });
+
+      const result = run();
+      db.exec("COMMIT");
+      return result;
+    } finally {
+      // Closing rolls back any transaction that did not commit.
+      db.close();
+    }
+  }
+
+  function decode(row: Record<string, unknown>): MonitoringPartition {
+    try {
+      if (typeof row.observations !== "string" || typeof row.preferences !== "string") throw new Error("Invalid row");
+      return partitionSchema.parse({
+        observations: JSON.parse(row.observations),
+        preferences: JSON.parse(row.preferences),
+      });
+    } catch {
+      throw new Error("Invalid or unsupported monitoring storage");
+    }
+  }
+
+  return createStore({
+    access(create, run) {
+      const db = connect(create);
+      if (!db) {
+        return run({ load: emptyPartition, save: () => { throw new Error("Monitoring storage is missing"); } });
       }
+      return transaction(db, () => run({
+        load(networkId) {
+          const row = db.prepare(
+            "SELECT observations, preferences FROM monitoring_partitions WHERE network_id = ?",
+          ).get(networkId);
+          return row ? decode(row) : emptyPartition();
+        },
+        save(networkId, partition) {
+          db.prepare(`
+            INSERT INTO monitoring_partitions (network_id, observations, preferences) VALUES (?, ?, ?)
+            ON CONFLICT (network_id) DO UPDATE SET observations = excluded.observations, preferences = excluded.preferences
+          `).run(networkId, JSON.stringify(partition.observations), JSON.stringify(partition.preferences));
+        },
+      }));
     },
-  }, fileOperations, fileFor, options);
+    enabledNetworkIds() {
+      const db = connect(false);
+      if (!db) return [];
+      return transaction(db, () => db.prepare(`
+        SELECT network_id FROM monitoring_partitions
+        WHERE json_type(preferences, '$.enabled') = 'true'
+        ORDER BY network_id
+      `).all().map(({ network_id }) => z.string().parse(network_id)));
+    },
+  }, options);
 }
