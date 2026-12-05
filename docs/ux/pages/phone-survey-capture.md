@@ -41,9 +41,9 @@ reviewed tool export.
 
 Review the file for location data, SSIDs, BSSIDs, MAC addresses, credentials,
 floor-plan paths, and photos, including inside free-text fields. Exclude
-all of them from the transfer. Move the reviewed JSON locally and select it
-for one survey pass in the RF-02 desktop flow. RF-02 is the dependency for
-desktop verification. The import applies all samples together after
+all of them from the transfer. In **Signal → Floor-plan surveys**, mark the
+measurement points, place a mesh node, and choose **Import phone capture
+JSON** for one survey pass. The import applies all samples together after
 validation. A rejected sample, including an unknown point ID, rejects the
 whole file.
 

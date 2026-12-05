@@ -1,6 +1,6 @@
 import type { Band, Id } from "../model";
 
-export type RoamingProvenance = "synthetic" | "demo" | "fake" | "provider-snapshot";
+export type RoamingProvenance = "synthetic" | "demo" | "fake" | "provider-snapshot" | "collector";
 
 type CollectorRecord = {
   networkId: Id;
