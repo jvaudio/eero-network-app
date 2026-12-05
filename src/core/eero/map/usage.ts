@@ -7,6 +7,7 @@
  */
 
 import type * as M from "../../model";
+import { withReportedUsageDirections } from "../../usageEvidence";
 import type { RawBreakdownRow, RawProfileUsageRow, RawUsage, RawUsageSeries } from "../raw";
 import { compactMac, idFromUrl } from "../urls";
 
@@ -17,19 +18,29 @@ export function bytes(v: unknown): number {
 
 /** Zips the `download` and `upload` series by `time` into points, oldest first. */
 export function mapUsagePoints(raw: RawUsage | null | undefined): M.UsagePoint[] {
-  const byTime = new Map<number, { down: number; up: number }>();
+  const byTime = new Map<number, {
+    down: number;
+    up: number;
+    reports: { down: number; up: number };
+    exact: boolean;
+  }>();
   for (const s of raw?.series ?? []) {
     const key = s.type === "download" ? "down" : s.type === "upload" ? "up" : null;
     if (!key) continue;
     for (const v of s.values ?? []) {
       const t = typeof v.time === "string" ? Date.parse(v.time) : Number.NaN;
       if (!Number.isFinite(t)) continue;
-      const p = byTime.get(t) ?? { down: 0, up: 0 };
-      p[key] += bytes(v.value);
+      const p = byTime.get(t) ?? { down: 0, up: 0, reports: { down: 0, up: 0 }, exact: true };
+      const value = v.value;
+      p[key] += bytes(value);
+      p.reports[key] += 1;
+      p.exact &&= typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
       byTime.set(t, p);
     }
   }
-  return [...byTime.entries()].sort(([a], [b]) => a - b).map(([t, p]) => ({ at: new Date(t).toISOString(), ...p }));
+  return [...byTime.entries()].sort(([a], [b]) => a - b).map(([t, p]) =>
+    withReportedUsageDirections({ at: new Date(t).toISOString(), down: p.down, up: p.up },
+      p.exact && p.reports.down === 1 && p.reports.up === 1));
 }
 
 /** Down and up totals of a chart: each series' `sum`, or its values added up when `sum` is missing. */

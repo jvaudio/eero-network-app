@@ -1,14 +1,27 @@
 import type { Engine } from "../engine";
 import type { DeviceList, NetworkHealth, NetworkSummary, UsageSeries } from "../model";
-import { tzOffset } from "../demo/backend";
+import { usageWindow } from "../commands/usage";
+import { dayStart, tzOffset } from "../demo/backend";
 import { POLL } from "../poll";
-import { billingPreferences } from "./report";
+import { usageDirectionsReported } from "../usageEvidence";
+import { billingPreferences, dailyUsage } from "./report";
 import { DEVICE_ASSOCIATION_FEED, type DeviceAssociation, type DeviceAssociationObservation, type MonitoringObservation, type MonitoringSource, type MonitoringStore } from "./types";
 
 export const MONITORING_INTERVAL_MS = POLL.network * 1_000;
 /** Observation coverage can tolerate normal cache sharing and minor timer drift. */
 const COVERAGE_MS = MONITORING_INTERVAL_MS * 2;
 const USAGE_RECHECK_MS = 60 * 60 * 1_000;
+
+function usagePoints(result: UsageSeries, sampledAt: number, timezone: string, demo: boolean) {
+  const { from } = usageWindow(result.range, "daily", sampledAt, timezone);
+  const today = dayStart(sampledAt, timezone);
+  return result.points.map((point) => {
+    const { at, down, up } = point;
+    const timestamp = Date.parse(at);
+    const reported = demo || usageDirectionsReported(point);
+    return { at: timestamp, down, up, sampledAt, reported, complete: reported && timestamp >= from && timestamp < today };
+  }).filter(({ at, down, up }) => Number.isFinite(at) && Number.isSafeInteger(down) && Number.isSafeInteger(up) && down >= 0 && up >= 0);
+}
 
 type Signal = "up" | "down" | "unknown";
 export type ReachabilitySample = {
@@ -156,7 +169,7 @@ export function createMonitoringSource({ engine, store, probe, now = Date.now }:
         const standaloneFixture = kind !== "eero-cloud" && !capability.ok && capability.error.code === "unknown_command";
         const allowed = decision?.state === "available" || standaloneFixture;
         const billing = billingPreferences(partition.preferences);
-        if (!allowed && billing.quietStart === null) {
+        if (!allowed && billing.quietStart === null && billing.dailyThresholdBytes === null) {
           gap("usage", provider, decision?.reason ?? "Usage capability is unavailable", USAGE_RECHECK_MS);
           return;
         }
@@ -175,14 +188,15 @@ export function createMonitoringSource({ engine, store, probe, now = Date.now }:
           return;
         }
         const localDay = new Date(collectedAt + tzOffset(collectedAt, timezone)).getUTCDate();
-        // In the first days of a month, the already supported weekly feed can finish the previous month’s final days.
-        const week = billing.billingDay > 1 && localDay < 7 ? await query<UsageSeries>("usage.get", { networkId, range: "week" }) : undefined;
-        const extra = week?.outcome.ok ? week.outcome.result.points.filter((point) => {
-          const at = Date.parse(point.at);
-          return Number.isFinite(at) && new Date(at + tzOffset(at, timezone)).getUTCDate() > 7;
-        }) : [];
-        const points = [...extra, ...month.outcome.result.points].map((row) => ({ at: Date.parse(row.at), down: row.down, up: row.up }))
-          .filter((row) => Number.isFinite(row.at) && Number.isSafeInteger(row.down) && Number.isSafeInteger(row.up) && row.down >= 0 && row.up >= 0);
+        // Reuse the recent-week feed at rollover if the current month cannot confirm yesterday.
+        const rollover = localDay === 1;
+        const yesterday = rollover ? dailyUsage(partition.observations, collectedAt, billing.dailyThresholdBytes) : null;
+        const needsYesterday = yesterday !== null && (yesterday.state !== "complete" || yesterday.timezone !== timezone);
+        const needsRecentWeek = (billing.billingDay > 1 && localDay < 7) || needsYesterday;
+        const week = needsRecentWeek ? await query<UsageSeries>("usage.get", { networkId, range: "week" }) : undefined;
+        const previousMonth = week?.outcome.ok ? usagePoints(week.outcome.result, week.fetchedAt, timezone, kind === "demo").filter(({ at }) =>
+          new Date(at + tzOffset(at, timezone)).getUTCDate() > 7) : [];
+        const points = [...previousMonth, ...usagePoints(month.outcome.result, month.fetchedAt, timezone, kind === "demo")];
         const weekAt = week?.outcome.ok ? week.fetchedAt : 0;
         observations.push({ id: `usage:${month.fetchedAt}:${weekAt}`, kind: "usage", observedAt: Math.max(month.fetchedAt, weekAt), collectedAt,
           source: provider, freshness: { state: "historical" }, data: { timezone, points } });

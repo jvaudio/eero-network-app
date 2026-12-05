@@ -292,9 +292,9 @@ Every command uses the standard network scope. The desktop background collector 
 
 | ID | Effect | Result |
 | --- | --- | --- |
-| `monitoring.get` | Query | Per-network collection settings, watched devices and notes, current and historical outage evidence, scheduled speed results, weekly health and billing allowance. |
+| `monitoring.get` | Query | Per-network collection settings, watched devices and notes, current and historical outage evidence, scheduled speed results, weekly health, billing allowance and previous local calendar day usage with source, coverage and optional threshold result. |
 | `monitoring.zone.get` | Query | Network time zone for billing and quiet hours. |
-| `monitoring.settings.set` | Write | Patch opt-in, retention (1–365 days, defaults to 30), schedule (1–168 hours or null), billing day (1–31), allowance (bytes or null), threshold (1–100 percent), and quiet hours (local hours 0–23 or two nulls). |
+| `monitoring.settings.set` | Write | Patch opt-in, retention (1–365 days, defaults to 30), schedule (1–168 hours or null), billing day (1–31), allowance (bytes or null), allowance alert (1–100 percent), optional `dailyThresholdBytes` (positive whole bytes or null), and quiet hours (local hours 0–23 or two nulls). |
 | `monitoring.device.get` | Query | Watched state, local note, observed connection spans, explicit missing intervals and debounced alerts for the resolved device. |
 | `monitoring.device.set` | Write | Set watched state or save a local note (up to 500 characters). Empty text clears the note. |
 | `monitoring.history.clear` | Destructive | Clear records from the selected network, with `confirm: true`. Keep monitoring settings and notes. |

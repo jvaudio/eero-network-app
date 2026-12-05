@@ -21,12 +21,25 @@ type MonitoringSettings = {
   speedIntervalHours: number | null;
   billingDay: number;
   allowanceBytes: number | null;
+  dailyThresholdBytes: number | null;
   thresholdPercent: number;
   quietStart: number | null;
   quietEnd: number | null;
 };
 
 type Source = { kind: string; viewpoint?: string | null };
+type DailyUsage = {
+  state: "complete" | "partial" | "unavailable";
+  from: number;
+  to: number;
+  timezone: string | null;
+  usedBytes: number | null;
+  thresholdBytes: number | null;
+  thresholdReached: boolean | null;
+  asOf: number | null;
+  source: Source | null;
+  reason: string | null;
+};
 type Interval = { from: number; to: number; state: string; source: Source | null };
 type Outage = Interval & { durationMs: number; attribution: string; reason: string | null };
 type DeviceRecord = { id: string; note: string | null; watched: boolean };
@@ -56,6 +69,7 @@ type MonitoringData = {
     thresholdReached: boolean;
     observedDays: number;
   };
+  dailyUsage: DailyUsage;
   schedule: { nextAt: number | null; status: string | null };
 };
 
@@ -221,6 +235,7 @@ function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () =
             )}
             {data.allowance.reason && <p className={META}>{usageReason(data.allowance.reason)}</p>}
           </Card>
+          <DailyUsageCard usage={data.dailyUsage} enabled={data.settings.enabled} />
         </MonitoringPanel>
       </div>
       <MonitoringPanel title="Outage evidence">
@@ -265,6 +280,36 @@ function MonitoringBody({ data, refresh }: { data: MonitoringData; refresh: () =
         <MonitoringForm networkId={data.networkId} settings={data.settings} refresh={refresh} />
       </MonitoringPanel>
     </div>
+  );
+}
+
+function DailyUsageCard({ usage, enabled }: { usage: DailyUsage; enabled: boolean }) {
+  const clock = networkClock(usage.timezone);
+  return (
+    <Card padded className="grid gap-3">
+      <div className="grid gap-1">
+        <h3 className="font-medium">Daily usage</h3>
+        <p className={META}>{usage.timezone ? "Last finished local day" : "Last finished UTC day"} · {clock.day(usage.from)}{usage.timezone && ` · ${usage.timezone}`}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <Metric label="Observed usage" value={formatBytes(usage.usedBytes)} />
+        <Metric label="Daily threshold" value={usage.thresholdBytes === null ? "Unset" : formatBytes(usage.thresholdBytes)} />
+      </div>
+      <div className="grid gap-1">
+        <p className="text-xs font-medium">{label(usage.state)} evidence</p>
+        <p className={META}>
+          {sourceLabel(usage.source && { kind: usage.source.kind })}{usage.asOf !== null && ` · Recorded ${clock.full(usage.asOf)}`}
+        </p>
+        {!enabled ? <p className={META}>Local monitoring is off.</p> : usage.thresholdBytes === null ? (
+          <p className={META}>Set a daily usage threshold in Monitoring settings.</p>
+        ) : usage.state === "complete" && usage.thresholdReached !== null ? (
+          <p className={META}>{usage.thresholdReached ? "Daily threshold reached" : "Below daily threshold"}</p>
+        ) : (
+          <p className={META}>A complete day of usage evidence is required to evaluate the threshold.</p>
+        )}
+        {usage.reason && <p className={META}>{usageReason(usage.reason)}</p>}
+      </div>
+    </Card>
   );
 }
 
@@ -413,8 +458,9 @@ const NUMBER_FIELDS = [
   { key: "retentionDays", label: "Retention (days)", min: 1, max: 365 },
   { key: "speedIntervalHours", label: "Run a speed test every (hours)", min: 1, max: 168, placeholder: "Off" },
   { key: "billingDay", label: "Billing cycle start day", min: 1, max: 31 },
-  { key: "allowanceBytes", label: "Data allowance (GB)", min: 0.000000001, max: Number.MAX_SAFE_INTEGER / GB, placeholder: "Unset", step: 0.000000001 },
+  { key: "allowanceBytes", label: "Data allowance (GB)", min: 0.000000001, max: Number.MAX_SAFE_INTEGER / GB, placeholder: "Unset", step: 0.000000001, gigabytes: true },
   { key: "thresholdPercent", label: "Allowance alert (%)", min: 1, max: 100 },
+  { key: "dailyThresholdBytes", label: "Daily usage threshold (GB)", min: 0.000000001, max: Number.MAX_SAFE_INTEGER / GB, placeholder: "Unset", step: 0.000000001, gigabytes: true },
   { key: "quietStart", label: "Quiet hours start (0–23)", min: 0, max: 23, placeholder: "Off" },
   { key: "quietEnd", label: "Quiet hours end (0–23)", min: 0, max: 23, placeholder: "Off" },
 ] as const;
@@ -436,7 +482,7 @@ function MonitoringForm({ networkId, settings, refresh }: { networkId: string; s
           const value = draft[field.key];
           if (value === undefined) continue;
           const amount = value === "" ? null : Number(value);
-          Object.assign(changes, { [field.key]: field.key === "allowanceBytes" && amount !== null ? Math.round(amount * GB) : amount });
+          Object.assign(changes, { [field.key]: "gigabytes" in field && amount !== null ? Math.round(amount * GB) : amount });
         }
         const next = { ...settings, ...changes };
         if ((next.quietStart === null) !== (next.quietEnd === null)) {
@@ -467,7 +513,7 @@ function MonitoringForm({ networkId, settings, refresh }: { networkId: string; s
                 <Input
                   id={inputId}
                   type="number"
-                  value={draft[field.key] ?? (field.key === "allowanceBytes" && saved !== null ? saved / GB : saved ?? "")}
+                  value={draft[field.key] ?? ("gigabytes" in field && saved !== null ? saved / GB : saved ?? "")}
                   min={field.min}
                   max={field.max}
                   step={"step" in field ? field.step : 1}
@@ -479,7 +525,10 @@ function MonitoringForm({ networkId, settings, refresh }: { networkId: string; s
             );
           })}
         </div>
-        <p className={META}>Quiet hours use the reported network time zone or UTC when it is unavailable. Leave both quiet-hour fields blank to disable them.</p>
+        <div className="grid gap-1">
+          <p className={META}>Leave the daily usage threshold blank to turn it off.</p>
+          <p className={META}>Quiet hours use the reported network time zone or UTC when it is unavailable. Leave both quiet-hour fields blank to disable them.</p>
+        </div>
         {error && <p role="alert" className="text-destructive">{error}</p>}
         <div><Button size="sm" type="submit" disabled={write.running || (enabled === undefined && Object.keys(draft).length === 0)}>Save settings</Button></div>
       </form>

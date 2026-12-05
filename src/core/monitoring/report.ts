@@ -6,17 +6,20 @@ const DAY = 86_400_000;
 export type BillingPreferences = {
   billingDay: number;
   allowanceBytes: number | null;
+  dailyThresholdBytes: number | null;
   thresholdPercent: number;
   quietStart: number | null;
   quietEnd: number | null;
 };
 
 export function billingPreferences(preferences: MonitoringData): BillingPreferences {
-  const { billingDay, allowanceBytes, thresholdPercent, quietStart, quietEnd } = preferences;
+  const { billingDay, allowanceBytes, dailyThresholdBytes, thresholdPercent, quietStart, quietEnd } = preferences;
+  const bytes = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
   const hour = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 24 ? value : null;
   return {
     billingDay: typeof billingDay === "number" && Number.isInteger(billingDay) && billingDay >= 1 && billingDay <= 31 ? billingDay : 1,
-    allowanceBytes: typeof allowanceBytes === "number" && Number.isSafeInteger(allowanceBytes) && allowanceBytes > 0 ? allowanceBytes : null,
+    allowanceBytes: bytes(allowanceBytes),
+    dailyThresholdBytes: bytes(dailyThresholdBytes),
     thresholdPercent: typeof thresholdPercent === "number" && Number.isInteger(thresholdPercent) && thresholdPercent >= 1 && thresholdPercent <= 100
       ? thresholdPercent : 80,
     quietStart: hour(quietStart),
@@ -24,8 +27,7 @@ export function billingPreferences(preferences: MonitoringData): BillingPreferen
   };
 }
 
-/** Day names and boundaries follow the configured network time zone. */
-export function monitoringTimezone(observations: MonitoringObservation[]): string {
+function recordedTimezone(observations: MonitoringObservation[]): string | null {
   for (const observation of [...observations].reverse()) {
     if ((observation.kind !== "usage" && observation.kind !== "network-zone") || typeof observation.data.timezone !== "string") continue;
     try {
@@ -35,7 +37,12 @@ export function monitoringTimezone(observations: MonitoringObservation[]): strin
       // A damaged or obsolete zone must not prevent history reads.
     }
   }
-  return "UTC";
+  return null;
+}
+
+/** Day names and boundaries follow the configured network time zone. */
+export function monitoringTimezone(observations: MonitoringObservation[]): string {
+  return recordedTimezone(observations) ?? "UTC";
 }
 
 function localDate(now: number, tz: string): Date {
@@ -73,8 +80,17 @@ function dayCount(from: number, to: number, tz: string): number {
   return ordinal(to) - ordinal(from);
 }
 
-function usagePoints(observations: MonitoringObservation[], now: number, tz: string, from: number) {
-  const days = new Map<number, { bytes: number; complete: boolean }>();
+type UsageDay = {
+  bytes: number;
+  complete: boolean;
+  verified: boolean;
+  reported: boolean | null;
+  asOf: number;
+  source: MonitoringObservation["source"];
+};
+
+function usagePoints(observations: MonitoringObservation[], now: number, tz: string, from: number, to: number, preferVerified = false) {
+  const days = new Map<number, UsageDay>();
   const snapshots = observations.filter((row) => row.kind === "usage" && row.data.timezone === tz && row.observedAt <= now)
     .sort((a, b) => a.observedAt - b.observedAt || a.id.localeCompare(b.id));
   for (const snapshot of snapshots) {
@@ -82,10 +98,23 @@ function usagePoints(observations: MonitoringObservation[], now: number, tz: str
     const capturedDay = dayStart(snapshot.observedAt, tz);
     for (const value of snapshot.data.points) {
       if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-      const { at, down, up } = value;
-      if (typeof at !== "number" || !Number.isFinite(at) || at < from || at > snapshot.observedAt || dayStart(at, tz) !== at) continue;
-      if (typeof down !== "number" || typeof up !== "number" || !Number.isSafeInteger(down + up) || down < 0 || up < 0) continue;
-      days.set(at, { bytes: down + up, complete: at < capturedDay });
+      const { at, down, up, sampledAt, complete, reported } = value;
+      if (typeof at !== "number" || !Number.isFinite(at) || at < from || at >= to || at > snapshot.observedAt || dayStart(at, tz) !== at) continue;
+      if (typeof down !== "number" || typeof up !== "number" || !Number.isSafeInteger(down) || !Number.isSafeInteger(up) ||
+        !Number.isSafeInteger(down + up) || down < 0 || up < 0) continue;
+      const stamped = typeof sampledAt === "number" && Number.isFinite(sampledAt) && sampledAt >= at && sampledAt <= snapshot.observedAt;
+      const asOf = stamped ? sampledAt : snapshot.observedAt;
+      const verified = stamped && reported === true && complete === true && at < dayStart(asOf, tz);
+      const previous = days.get(at);
+      if (preferVerified && previous && (previous.verified === verified ? asOf < previous.asOf : previous.verified)) continue;
+      days.set(at, {
+        bytes: down + up,
+        complete: at < capturedDay,
+        verified,
+        reported: typeof reported === "boolean" ? reported : null,
+        asOf,
+        source: snapshot.source,
+      });
     }
   }
   return days;
@@ -95,7 +124,7 @@ export function dataAllowance(observations: MonitoringObservation[], now: number
   const timezone = monitoringTimezone(observations);
   const { from, to } = billingWindow(now, timezone, preferences.billingDay);
   const today = dayStart(now, timezone);
-  const days = usagePoints(observations, now, timezone, from);
+  const days = usagePoints(observations, now, timezone, from, to);
   const elapsedDays = dayCount(from, today, timezone);
   const complete = [...days.values()].filter((day) => day.complete);
   const usedBytes = days.size > 0 ? [...days.values()].reduce((sum, day) => sum + day.bytes, 0) : null;
@@ -116,6 +145,34 @@ export function dataAllowance(observations: MonitoringObservation[], now: number
     allowanceBytes: preferences.allowanceBytes,
     thresholdReached: usedBytes !== null && preferences.allowanceBytes !== null &&
       usedBytes >= preferences.allowanceBytes * preferences.thresholdPercent / 100,
+  } as const;
+}
+
+export function dailyUsage(observations: MonitoringObservation[], now: number, thresholdBytes: number | null) {
+  const timezone = recordedTimezone(observations);
+  const periodZone = timezone ?? "UTC";
+  const to = dayStart(now, periodZone);
+  const from = dayStart(to - 1, periodZone);
+  const day = usagePoints(observations, now, periodZone, from, to, true).get(from);
+  const latestGap = observations.findLast((row) => row.kind === "gap" && row.data.feed === "usage" &&
+    row.observedAt >= to && row.observedAt <= now && row.freshness.state === "unavailable");
+  let reason = null;
+  if (!day?.verified) {
+    if (latestGap?.freshness.state === "unavailable") reason = latestGap.freshness.reason;
+    else if (day?.reported === false) reason = "The sample did not report both usage directions.";
+    else reason = day ? "A complete usage sample is unavailable for this day." : "No usage sample was recorded for this day.";
+  }
+  return {
+    state: day?.verified ? "complete" : day ? "partial" : "unavailable",
+    from,
+    to,
+    timezone,
+    usedBytes: day?.reported === false ? null : day?.bytes ?? null,
+    thresholdBytes,
+    thresholdReached: day?.verified && thresholdBytes !== null ? day.bytes >= thresholdBytes : null,
+    asOf: day?.asOf ?? null,
+    source: day?.source ?? null,
+    reason,
   } as const;
 }
 
