@@ -14,9 +14,5 @@ describe("Application settings copy", () => {
     expect(applicationSummary(true, true)).toBe("Starts in the tray at login. Closing the window keeps it running in the tray.");
     expect(applicationSummary(true, false)).toBe("Opens at login. Closing the window quits it.");
     expect(applicationSummary(false, false)).toBe("Opens only when you start it. Closing the window quits it.");
-    expect(applicationSummary(false, false, true, false)).toBe("Opens only when you start it. Closing the window quits it. Updates automatically.");
-    expect(applicationSummary(true, true, true, true)).toBe("Starts in the tray at login. Closing the window keeps it running in the tray. Updates automatically, betas included.");
-    expect(applicationSummary(true, false, false, true)).toBe("Opens at login. Closing the window quits it. Updates only when you check.");
-    expect(applicationSummary(true, false, null, true)).toBe("Opens at login. Closing the window quits it.");
   });
 });

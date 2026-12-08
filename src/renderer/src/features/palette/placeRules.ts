@@ -11,7 +11,7 @@
  * an unknown place is left out until the data arrives.
  */
 import { useQuery } from "~/app/useCommand";
-import type { Account, GuestNetwork, Network, NetworkSettings, WifiInsights, WifiSettings } from "../../../../core/model";
+import type { Account, AppInfo, GuestNetwork, Network, NetworkSettings, WifiInsights, WifiSettings } from "../../../../core/model";
 
 export type PlaceContext = {
   network: Network | undefined;
@@ -21,6 +21,7 @@ export type PlaceContext = {
   wifi: WifiSettings | undefined;
   /** The Signal page's `wifi.insights`, from the cache only (it reads eero's upgrade report, which can be slow). */
   insights: WifiInsights | undefined;
+  app?: AppInfo;
 };
 
 const known = <T,>(v: T | undefined, f: (v: T) => boolean): boolean | undefined => (v === undefined ? undefined : f(v));
@@ -62,6 +63,7 @@ export const PLACE_RULES = {
   upgradeReport: (c: PlaceContext) => known(c.insights, (i) => i.report),
   /** Owner-only sections (Transfer network). */
   owner: (c: PlaceContext) => known(c.network, (n) => n.role === null || n.role === "owner"),
+  appUpdates: (c: PlaceContext) => known(c.app, (a) => a.update.state !== "unsupported"),
 } as const satisfies Record<string, (c: PlaceContext) => boolean | undefined>;
 
 export type PlaceRule = keyof typeof PLACE_RULES;
@@ -76,6 +78,7 @@ export function usePlaceContext(enabled: boolean): PlaceContext {
   const network = useQuery<Network>("network.get", undefined, { enabled });
   const settings = useQuery<NetworkSettings>("settings.get", undefined, { enabled });
   const account = useQuery<Account>("account.get", undefined, { enabled });
+  const app = useQuery<AppInfo>("app.info", undefined, { enabled });
   const guest = useQuery<GuestNetwork>("guest.get", undefined, { enabled });
   const wifi = useQuery<WifiSettings>("wifi.get", undefined, { enabled });
   // `enabled: false` reads what the Signal page left in the cache without reading eero.
@@ -84,6 +87,7 @@ export function usePlaceContext(enabled: boolean): PlaceContext {
     network: network.data,
     settings: settings.data,
     account: account.data,
+    app: app.data,
     guest: guest.data,
     wifi: wifi.data,
     insights: insights.data,

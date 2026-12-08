@@ -36,6 +36,7 @@ export type TrayMode = {
   active(): boolean;
   /** A real quit is under way (`before-quit`, an update restart, OS shutdown): closing must close. */
   quitting(): void;
+  cancelQuit(): Promise<boolean>;
   /** The window's `close`: true when it hid the window, so the caller prevents the close. */
   close(win: TrayWindow): boolean;
   /** The window's `minimize`: true when it hid the window (never on macOS, where minimize goes to the Dock). */
@@ -57,7 +58,7 @@ export function createTrayMode(d: TrayDeps): TrayMode {
   /** Hides quietly: no "still running" notice, the tray icon says so. */
   const hide = (win: TrayWindow) => win.hide();
 
-  return {
+  const mode: TrayMode = {
     async apply(on) {
       wanted = on;
       const mine = ++generation;
@@ -92,6 +93,10 @@ export function createTrayMode(d: TrayDeps): TrayMode {
       quitting = true;
       remove();
     },
+    cancelQuit() {
+      quitting = false;
+      return mode.apply(wanted);
+    },
     close(win) {
       if (!active()) return false;
       hide(win);
@@ -103,6 +108,7 @@ export function createTrayMode(d: TrayDeps): TrayMode {
       return true;
     },
   };
+  return mode;
 }
 
 /** Runs a command and answers its stdout, or null when it is missing or fails. */

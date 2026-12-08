@@ -48,6 +48,7 @@ export interface IpcMainLike {
 
 export type IpcOptions = {
   engine: Engine;
+  execute?: (...args: Parameters<Engine["execute"]>) => ReturnType<Engine["execute"]>;
   /** True for URLs of the app's own pages. */
   isAppUrl(url: string): boolean;
   /** Sends a host event to every open window. */
@@ -135,7 +136,7 @@ export function registerIpc(ipcMain: IpcMainLike, opts: IpcOptions): () => void 
     // Only the known option crosses: `fresh`, and only as a real boolean.
     const fresh = !!options && typeof options === "object" && (options as { fresh?: unknown }).fresh === true;
     try {
-      return await opts.engine.execute(typeof id === "string" ? id : String(id), params, fresh ? { fresh } : undefined);
+      return await (opts.execute ?? opts.engine.execute)(typeof id === "string" ? id : String(id), params, fresh ? { fresh } : undefined);
     } catch {
       // execute never throws; this guards the IPC boundary anyway.
       return { ok: false, error: { code: "network_error", message: "The app could not run that command." } };

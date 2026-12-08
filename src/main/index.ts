@@ -68,7 +68,7 @@ import { configPaths, resolveConfigDir } from "./paths";
 import { configureProviderHost } from "./provider-host";
 import { createDesktopWakeTransport } from "./wake";
 import { createSecretStore, keychainName } from "./secret-store";
-import { previewUpdate } from "./updater";
+import { previewUpdate, type Updater } from "./updater";
 import { createStartup, openedAtLogin } from "./startup";
 import { createTrayMode, linuxTrayAvailable, type RunText } from "./tray";
 import { fitWindowState, readWindowState, trackWindowState, writeWindowState } from "./window-state";
@@ -127,7 +127,17 @@ let mainWindow: BrowserWindow | null = null;
 let monitoring: ReturnType<typeof startAppMonitoring> | undefined;
 const desktopWanTransport = !isCli && !isDemo && !isFake && !isHeadless && process.platform === "darwin"
   ? createDesktopWanTransport() : undefined;
-let closingMonitoring = false;
+let desktopUpdater: Updater | undefined;
+let quittingForExit = false;
+let checkingQuitUpdate = false;
+let updateHandoff = false;
+let skipUpdateOnQuit = false;
+let startMonitoring: (() => void) | undefined;
+const windowWrites = new Set<Promise<unknown>>();
+
+async function finishWindowWrites(): Promise<void> {
+  while (windowWrites.size) await Promise.allSettled([...windowWrites]);
+}
 
 // ---------------------------------------------------------------------------
 // Paths. Must run before the app is ready.
@@ -222,7 +232,29 @@ function windowActions(settings: SettingsStore, dir: string): HostActions {
     allowUpdates: app.isPackaged && !isDemo && !isFake && !isHeadless && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR,
     exePath: process.execPath,
     env: process.env,
-    settings: () => settings.get(),
+    resourcesPath: process.resourcesPath,
+    quitAppImage: (restart, target) => {
+      if (restart) app.relaunch({ execPath: target, args: [] });
+      app.quit();
+    },
+    settings: () => settings.reload?.() ?? settings.get(),
+    beforeUpdateInstall: async () => {
+      updateHandoff = true;
+      await finishWindowWrites();
+      trayMode.quitting();
+      await monitoring?.stop();
+      monitoring = undefined;
+    },
+    onInstallFailed: () => {
+      updateHandoff = false;
+      if (checkingQuitUpdate) {
+        quittingForExit = true;
+        app.quit();
+      } else {
+        void trayMode.cancelQuit();
+        startMonitoring?.();
+      }
+    },
     onUpdate: (status) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.event, { type: "update.changed", status });
     },
@@ -235,13 +267,16 @@ function windowActions(settings: SettingsStore, dir: string): HostActions {
     ...(isDemo ? { amazonInstantToken: "demo" } : {}),
     amazonParent: () => mainWindow,
   });
-  // An update restart closes every window before before-quit fires: tell tray mode first, or the close is turned into a hide.
-  const update = actions.update;
-  if (update) actions.update = { ...update, install: async () => {
-    trayMode.quitting();
-    await monitoring?.stop();
-    monitoring = undefined;
-    return update.install();
+  desktopUpdater = actions.update;
+  const relaunch = actions.relaunch;
+  if (relaunch) actions.relaunch = { demo: async (enabled) => {
+    skipUpdateOnQuit = true;
+    try {
+      await relaunch.demo(enabled);
+    } catch (err) {
+      skipUpdateOnQuit = false;
+      throw err;
+    }
   } };
   return {
     ...actions,
@@ -763,8 +798,22 @@ if (isCli) {
     const engine = await createAppEngine();
     const saved = await engine.execute<AppSettings>("app.settings.get");
     const runInTray = !isHeadless && saved.ok && saved.result.runInTray;
+    const windowCommands = new Map(engine.commands().map(({ id, effect }) => [id, effect]));
     registerIpc(ipcMain, {
       engine,
+      execute: async (id, params, options) => {
+        if (windowCommands.get(id) === "query" || id === "app.update.install") {
+          return engine.execute(id, params, options);
+        }
+        if (updateHandoff || checkingQuitUpdate) return { ok: false, error: { code: "bad_params", message: "Meshly is closing. Try again when it opens." } };
+        const pending = engine.execute(id, params, options);
+        windowWrites.add(pending);
+        try {
+          return await pending;
+        } finally {
+          windowWrites.delete(pending);
+        }
+      },
       isAppUrl,
       broadcast: (channel, event) => {
         for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, event);
@@ -779,7 +828,8 @@ if (isCli) {
       themes: createOpenVsx((url, init) => fetch(url, init)),
       devtools: { available: !isDemo, openElectron: () => mainWindow?.webContents.openDevTools({ mode: "right" }) },
     });
-    monitoring = startAppMonitoring(engine, isHeadless ? undefined : notifyHost, desktopWanTransport);
+    startMonitoring = () => { monitoring = startAppMonitoring(engine, isHeadless ? undefined : notifyHost, desktopWanTransport); };
+    startMonitoring();
     powerMonitor.on("suspend", () => monitoring?.power(true));
     powerMonitor.on("resume", () => monitoring?.power(false));
     // The tray comes first, so a login launch knows whether it may stay hidden in it.
@@ -798,6 +848,7 @@ if (isCli) {
       });
     }
     powerMonitor.on("shutdown", () => {
+      skipUpdateOnQuit = true;
       trayMode.quitting();
       void monitoring?.stop();
     });
@@ -810,14 +861,25 @@ if (isCli) {
   // Every real quit (tray menu, Cmd+Q, app menu) lets the window close.
   app.on("before-quit", (event) => {
     trayMode.quitting();
-    if (!monitoring) return;
+    if (quittingForExit || desktopUpdater?.isInstalling()) return;
     event.preventDefault();
-    if (closingMonitoring) return;
-    closingMonitoring = true;
-    void monitoring.stop().finally(() => {
-      monitoring = undefined;
-      app.quit();
-    });
+    if (checkingQuitUpdate) return;
+    checkingQuitUpdate = true;
+    void (async () => {
+      await finishWindowWrites();
+      try {
+        if (!skipUpdateOnQuit && await desktopUpdater?.installOnQuit()) return;
+        await monitoring?.stop();
+      } catch (err) {
+        console.error("Meshly could not finish update or monitoring shutdown.", err instanceof Error ? err.name : "Error");
+      }
+      if (!desktopUpdater?.isInstalling()) {
+        monitoring = undefined;
+        desktopUpdater?.stop();
+        quittingForExit = true;
+        app.quit();
+      }
+    })();
   });
 
   app.on("window-all-closed", () => {

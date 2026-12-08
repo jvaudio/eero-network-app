@@ -7,6 +7,8 @@ import { Atom, Check, CodeXml, Copy, Download, FileText, IdCard, LifeBuoy, Monit
 import { type ReactNode, useEffect, useState } from "react";
 
 import { useCommand, useQuery } from "~/app/useCommand";
+import { useWrite } from "~/app/useWrite";
+import { Row, WriteSwitch } from "~/features/advanced/SettingsGroups";
 import { AppIcon } from "~/components/mesh/AppIcon";
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/hero";
@@ -15,7 +17,7 @@ import { Status, type StatusTone } from "~/components/ui/status";
 import { copyText } from "~/lib/clipboard";
 import { cn } from "~/lib/utils";
 import { formatPercent, formatRelative } from "../../../../core/format";
-import type { Account, AppInfo, InstallKind, UpdateStatus } from "../../../../core/model";
+import type { Account, AppInfo, AppSettings, InstallKind, UpdateStatus } from "../../../../core/model";
 
 import { FORK_URL, RELEASES_URL, releaseUrl } from "../../../../shared/release";
 
@@ -38,7 +40,7 @@ export function updateStatusLine(u: UpdateStatus, install: InstallKind, now: num
     case "idle":
       return checked ? { tone: "success", label: `Up to date · ${checked}` } : { tone: "muted", label: "Not checked yet" };
     case "off":
-      return { tone: "muted", label: checked ? `Automatic updates off · ${checked}` : "Automatic updates off" };
+      return { tone: "muted", label: checked ? `Auto-check is off · ${checked}` : "Auto-check is off" };
     case "checking":
       return { tone: "muted", label: "Checking for updates" };
     case "available":
@@ -46,9 +48,13 @@ export function updateStatusLine(u: UpdateStatus, install: InstallKind, now: num
     case "downloading":
       return { tone: "info", label: `Downloading ${u.version ?? "update"} · ${formatPercent((u.progress ?? 0) * 100)}` };
     case "ready":
-      return { tone: "info", label: `Version ${u.version ?? "-"} is ready` };
+      return u.error
+        ? { tone: "warning", label: u.error }
+        : { tone: "info", label: `Version ${u.version ?? "-"} is ready` };
     case "error":
       return { tone: "warning", label: u.error ?? "Update check failed." };
+    case "channel-empty":
+      return { tone: "muted", label: u.channel === "latest" ? "No stable release published yet" : "No release published for the beta channel yet" };
     case "unsupported":
       return { tone: "muted", label: unsupportedLine(install) };
   }
@@ -59,14 +65,24 @@ export function SettingsHero({ id }: { id?: string }) {
   const account = useQuery<Account>("account.get", undefined, { poll: true });
   const check = useCommand<Record<string, never>, UpdateStatus>("app.update.check");
   const install = useCommand("app.update.install");
+  const download = useCommand<Record<string, never>, UpdateStatus>("app.update.download");
+  const preferences = useQuery<AppSettings>("app.settings.get");
+  const write = useWrite<Partial<Pick<AppSettings, "autoCheckUpdates" | "installUpdatesOnQuit" | "updateChannel">>, AppSettings>("app.settings.set", { failure: "Couldn't save update preferences" });
   const showLog = useCommand("app.log.show");
 
   const app = info.data;
   const update = app?.update;
   const updates = update !== undefined && update.state !== "unsupported";
+  const canInstall = update?.canInstall === true;
+  const installOnQuit = preferences.data?.installUpdatesOnQuit === true && canInstall;
+  const manualReason = app?.install === "deb" || app?.install === "rpm" ? "Managed by your package manager."
+    : app?.install === "mac" ? "Install a Developer ID–signed build to turn on Auto-update."
+    : app?.install === "appimage" ? "Auto-update requires a writable AppImage and a trusted update signing key."
+    : app?.install === "nsis" ? "Install a signed Meshly build to turn on Auto-update."
+    : "Portable copies are replaced using a fresh download.";
   const busy = update?.state === "checking" || update?.state === "downloading";
   const line = app && update ? updateStatusLine(update, app.install, Date.now()) : null;
-  const error = check.error ?? install.error ?? showLog.error;
+  const error = check.error ?? download.error ?? install.error ?? showLog.error;
 
   return (
     <PageHeader
@@ -79,7 +95,7 @@ export function SettingsHero({ id }: { id?: string }) {
       status={
         line ? (
           <>
-            <Status tone={line.tone}>{line.label}</Status>
+            <span role="status"><Status tone={line.tone}>{line.label}</Status></span>
             {error && <span className="text-destructive-foreground">{error.message}</span>}
             {/* Its own line under the update status, in that line's colour but not bold. */}
             <span className={cn("basis-full", line.tone === "muted" ? "text-muted-foreground" : "text-foreground/80")}>
@@ -97,37 +113,49 @@ export function SettingsHero({ id }: { id?: string }) {
           <ExternalLink href={FORK_URL} icon={<CodeXml />}>Source and issues</ExternalLink>
         </div>
       }
-      actions={
-        // Only where this copy updates itself (or can download a new version); a dev or package build has no buttons.
-        (updates || update?.state === "available") && (
-          <div className="flex flex-col gap-4">
-            {update?.state === "downloading" && <Meter value={(update.progress ?? 0) * 100} label="Update download" className="w-64" />}
-            {update?.state === "available" && (
-              <p className="max-w-md text-muted-foreground text-xs">This copy is not signed, so Meshly cannot install updates itself. Download the new version and replace the app.</p>
+      actions={updates && (
+        <div className="flex w-full max-w-lg flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={busy || check.running} onClick={() => void check.run({})}>
+              <RefreshCw className={cn(update.state === "checking" && "animate-spin motion-reduce:animate-none")} />
+              Check for updates
+            </Button>
+            {update.state === "ready" && (
+              <Button variant="outline" disabled={install.running} onClick={() => void install.run({})}>
+                <RotateCw />
+                Restart to update
+              </Button>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              {update?.state === "ready" && (
-                <Button variant="outline" disabled={install.running} onClick={() => void install.run({})}>
-                  <RotateCw />
-                  Restart to update
-                </Button>
-              )}
-              {update?.state === "available" && (
-                <Button variant="outline" render={<a href={releaseUrl(update.version)} target="_blank" rel="noreferrer" />}>
-                  <Download />
-                  Download from GitHub
-                </Button>
-              )}
-              {updates && update.state !== "ready" && (
-                <Button variant="outline" disabled={busy || check.running} onClick={() => void check.run({})}>
-                  <RefreshCw className={cn(busy && "animate-spin motion-reduce:animate-none")} />
-                  Check for updates
-                </Button>
-              )}
-            </div>
+            {update.state === "available" && (canInstall ? (
+              <Button variant="outline" disabled={download.running} onClick={() => void download.run({})}>
+                <Download />
+                Download update
+              </Button>
+            ) : (
+              <Button variant="outline" render={<a href={update.downloadUrl ?? releaseUrl(update.version)} target="_blank" rel="noreferrer" />}>
+                <Download />
+                Download from GitHub
+              </Button>
+            ))}
           </div>
-        )
-      }
+          {update.state === "downloading" && <Meter value={(update.progress ?? 0) * 100} label="Update download" className="w-64 max-w-full" />}
+          {update.checkedAt && update.state !== "idle" && (
+            <p className="text-muted-foreground text-xs">Last successful check {formatRelative(update.checkedAt, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
+          )}
+          {installOnQuit && update.state === "ready" && <p className="text-muted-foreground text-xs">This update will install when you quit Meshly.</p>}
+          <div className="divide-y rounded-md border" aria-label="Update preferences">
+            <Row title="Auto-check for updates" when="appUpdates" description="Check after launch and about every six hours while Meshly is running." control={
+              <WriteSwitch label="Auto-check for updates" on={preferences.data?.autoCheckUpdates} busy={write.running} gate={{ allowed: true, reason: null }} onToggle={(autoCheckUpdates) => void write.run({ autoCheckUpdates })} />
+            } />
+            <Row title="Auto-update" when="appUpdates" description={canInstall ? "Download verified updates and install them when you quit Meshly." : manualReason} control={
+              <WriteSwitch label="Auto-update" on={installOnQuit} busy={write.running} gate={{ allowed: canInstall && Boolean(preferences.data), reason: canInstall ? null : manualReason }} onToggle={(installUpdatesOnQuit) => void write.run({ installUpdatesOnQuit })} />
+            } />
+            <Row title="Beta updates" when="appUpdates" description="Include prereleases when checking for updates." control={
+              <WriteSwitch label="Beta updates" on={preferences.data ? preferences.data.updateChannel === "beta" : undefined} busy={write.running} gate={{ allowed: true, reason: null }} onToggle={(enabled) => void write.run({ updateChannel: enabled ? "beta" : "latest" })} />
+            } />
+          </div>
+        </div>
+      )}
       aside={
         // eero details: what belongs to the eero side, not this copy of Meshly, under a title like Signal's Signal spread.
         <div data-slot="eero-details" className="flex w-64 flex-col gap-2">

@@ -110,6 +110,7 @@ function fakeActions(update: UpdateStatus = READY) {
 const HOST_ONLY_IDS: [string, unknown][] = [
   ["app.cli.install", {}],
   ["app.update.check", {}],
+  ["app.update.download", {}],
   ["app.update.install", {}],
   ["app.demo.set", { enabled: true }],
   ["app.log.show", {}],
@@ -127,6 +128,12 @@ describe("app.info with host actions", () => {
     const engine = createEngine({ backend: createDemoBackend(), host });
     expect(await engine.execute("app.settings.set", { updateChannel: "beta" })).toMatchObject({ ok: true });
     expect(await engine.execute<AppInfo>("app.info")).toMatchObject({ ok: true, result: { update: { state: "unsupported", channel: "beta" } } });
+  });
+
+  it("only accepts opting into installs in the app window", async () => {
+    const engine = createEngine({ backend: createDemoBackend(), host });
+    expect(await engine.execute("app.settings.set", { installUpdatesOnQuit: true })).toMatchObject({ ok: false, error: { code: "bad_params" } });
+    expect(await engine.execute("app.settings.get")).toMatchObject({ ok: true, result: { installUpdatesOnQuit: false } });
   });
 
   it("polls every 60 s, as app.audit.list does", () => {

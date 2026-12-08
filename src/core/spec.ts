@@ -52,7 +52,11 @@ export type HostActions = {
     status(): Promise<UpdateStatus>;
     /** Checks now and answers with the state after the check starts or ends. */
     check(): Promise<UpdateStatus>;
-    /** Quits and installs a downloaded update (state `ready`). Only on request, never on its own. */
+    /** Downloads the current channel's available update when requested in About. */
+    download?(): Promise<UpdateStatus>;
+    /** Responds when the update policy or channel changes. */
+    preferencesChanged?(): Promise<void>;
+    /** Quits and installs a downloaded update (state `ready`). */
     install(): Promise<void>;
   };
   cli?: {

@@ -41,6 +41,8 @@ const settingsPatch = z.object({
   userAgent: z.string().trim().min(1).max(300).nullable().optional().describe("User-Agent sent to eero; null for the default. Applies on the next launch."),
   openOnLaunch: z.string().trim().min(1).nullable().optional().describe("Network id to open on launch; null for the last used one."),
   autoUpdate: z.boolean().optional().describe("Check for updates 10 s after launch and every 6 hours."),
+  autoCheckUpdates: z.boolean().optional().describe("Check for Meshly updates automatically."),
+  installUpdatesOnQuit: z.boolean().optional().describe("Download verified Meshly updates and install them when you quit. Window only."),
   updateChannel: z.enum(["latest", "beta"]).optional().describe("Update channel: latest, or beta for pre-releases."),
   runInTray: z
     .boolean()
@@ -106,9 +108,13 @@ export const commands: AnyCommand[] = [
     run: async (ctx, p): Promise<AppSettings> => {
       const patch = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Partial<AppSettings>;
       if (Object.keys(patch).length === 0) throw new CommandError("bad_params", "Give at least one setting to change.");
+      if (patch.installUpdatesOnQuit !== undefined) action(ctx, "update");
       const next = await ctx.settings.update(patch);
       // The window shows or removes its tray icon at once; other hosts pick it up on the next launch.
       if (patch.runInTray !== undefined) await ctx.host.actions?.tray?.apply(next.runInTray);
+      if (patch.autoUpdate !== undefined || patch.autoCheckUpdates !== undefined || patch.installUpdatesOnQuit !== undefined || patch.updateChannel !== undefined) {
+        await ctx.host.actions?.update?.preferencesChanged?.();
+      }
       return publicSettings(next);
     },
   }),
@@ -191,6 +197,22 @@ export const commands: AnyCommand[] = [
     gate: { area: null },
     scope: "app",
     run: (ctx): Promise<UpdateStatus> => action(ctx, "update").check(),
+  }),
+
+  defineCommand({
+    id: "app.update.download",
+    label: "Download update",
+    description: "Download the available Meshly update. Only in the Meshly window.",
+    icon: "download",
+    params: z.object({}),
+    effect: "write",
+    gate: { area: null },
+    scope: "app",
+    run: (ctx): Promise<UpdateStatus> => {
+      const update = action(ctx, "update");
+      if (!update.download) throw new CommandError("bad_params", "Downloads are unavailable for this copy of Meshly.");
+      return update.download();
+    },
   }),
 
   defineCommand({

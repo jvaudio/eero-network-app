@@ -485,6 +485,13 @@ describe("fileSettings", () => {
       await writeFile(path, JSON.stringify({ planMbps: {} }));
       expect((await fileSettings(path, plan).get()).planMbps).toEqual({});
       expect((await fileSettings(join(dir, "other.json")).get()).planMbps).toEqual({});
+      const legacy = join(dir, "legacy.json");
+      await writeFile(legacy, JSON.stringify({ autoUpdate: false, updateChannel: "beta" }));
+      const store = fileSettings(legacy);
+      expect(await store.get()).toMatchObject({ autoCheckUpdates: false, autoUpdate: false, installUpdatesOnQuit: false, updateChannel: "beta" });
+      await store.update({ installUpdatesOnQuit: true });
+      await store.update({ autoUpdate: true });
+      expect(await fileSettings(legacy).get()).toMatchObject({ autoCheckUpdates: true, autoUpdate: true, installUpdatesOnQuit: true, updateChannel: "beta" });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -1,27 +1,4 @@
-/**
- * Settings, Application settings (docs/ux/pages/settings.md, Layout 2): four
- * settings rows (four switches and a color menu) in one card, as on Advanced networking. Keep running in the
- * tray comes first, because what Start at login does depends on it; the
- * update switches follow.
- *
- * - **Keep running in the tray** (`app.settings.set {runInTray}`): closing
- *   the window hides it to the tray so desktop alerts keep arriving
- *   (src/main/tray.ts). On a Linux desktop with no tray it can only be
- *   turned off.
- * - **Start at login** (`app.startup.set`): the OS login item, read back
- *   from the OS through `app.info.startup`, so a change made in system
- *   settings shows here too. A development build cannot register one.
- * - **Automatic updates** (`app.settings.set {autoUpdate}`) and **Beta
- *   updates** (`app.settings.set {updateChannel}`): the updater in
- *   src/main/updater.ts. Install kinds that cannot update themselves (deb,
- *   rpm, portable, dev) show both switches disabled, as Start at login does.
- *
- * - **Download and upload colors**: blue and purple, or green and red
- *   (lib/trafficColors.ts); view state saved on this computer, no command.
- *
- * With both on, a login launch always starts hidden in the tray; with the
- * tray off it opens the window, and Start at login's description says which.
- */
+/** Preferences for how this copy of Meshly opens and stays running. */
 import { useQuery } from "~/app/useCommand";
 import { useWrite } from "~/app/useWrite";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/components/ui/select";
@@ -32,31 +9,24 @@ import type { AppInfo, AppSettings, StartupStatus } from "../../../../core/model
 import { applicationSummary, startAtLoginDetail } from "./startupCopy";
 
 const ALLOWED = { allowed: true, reason: null };
-const NO_UPDATES = { allowed: false, reason: "This copy of Meshly does not update itself" };
 
 export function ApplicationSettings({ id }: { id?: string }) {
   const info = useQuery<AppInfo>("app.info", undefined, { poll: true });
   const settings = useQuery<AppSettings>("app.settings.get");
   const startupWrite = useWrite<{ enabled: boolean }, StartupStatus>("app.startup.set", { failure: "Couldn't change start at login" });
   const trayWrite = useWrite<{ runInTray: boolean }, AppSettings>("app.settings.set", { failure: "Couldn't change keep running in the tray" });
-  const autoWrite = useWrite<{ autoUpdate: boolean }, AppSettings>("app.settings.set", { failure: "Couldn't change automatic updates" });
-  const betaWrite = useWrite<{ updateChannel: AppSettings["updateChannel"] }, AppSettings>("app.settings.set", { failure: "Couldn't change beta updates" });
 
   const startup = info.data?.startup ?? undefined;
   const tray = info.data?.tray;
   const inTray = settings.data?.runInTray;
   const noTray = tray === false;
-  const update = info.data?.update;
-  const updates = update === undefined ? undefined : update.state !== "unsupported";
-  const autoUpdate = settings.data?.autoUpdate;
   const trafficColors = useTrafficColors();
-  const beta = settings.data ? settings.data.updateChannel === "beta" : undefined;
 
   return (
     <Group
       id={id}
       title="Application settings"
-      description={applicationSummary(startup?.supported ? startup.enabled : startup ? false : undefined, inTray, updates === false ? null : autoUpdate, beta)}
+      description={applicationSummary(startup?.supported ? startup.enabled : startup ? false : undefined, inTray)}
     >
       <Row
         title="Keep running in the tray"
@@ -94,46 +64,6 @@ export function ApplicationSettings({ id }: { id?: string }) {
               void startupWrite.run(
                 { enabled },
                 { success: enabled ? "Meshly will open at login" : "Meshly won't open at login", undo: { id: "app.startup.set", params: { enabled: !enabled } } },
-              )
-            }
-          />
-        }
-      />
-      <Row
-        title="Automatic updates"
-        description={
-          updates === false
-            ? "This copy of Meshly does not update itself. Install new versions manually or through your package manager."
-            : "Check for new versions at launch and every 6 hours, and download them in the background."
-        }
-        control={
-          <WriteSwitch
-            on={updates === false ? false : autoUpdate}
-            label="Automatic updates"
-            gate={updates === false ? NO_UPDATES : ALLOWED}
-            busy={autoWrite.running}
-            onToggle={(next) =>
-              void autoWrite.run(
-                { autoUpdate: next },
-                { success: next ? "Meshly will check for updates" : "Automatic updates are off", undo: { id: "app.settings.set", params: { autoUpdate: !next } } },
-              )
-            }
-          />
-        }
-      />
-      <Row
-        title="Beta updates"
-        description="Also get pre-releases, to try new features before they are released."
-        control={
-          <WriteSwitch
-            on={updates === false ? false : beta}
-            label="Beta updates"
-            gate={updates === false ? NO_UPDATES : ALLOWED}
-            busy={betaWrite.running}
-            onToggle={(next) =>
-              void betaWrite.run(
-                { updateChannel: next ? "beta" : "latest" },
-                { success: next ? "Meshly will get beta updates" : "Meshly will get releases only", undo: { id: "app.settings.set", params: { updateChannel: next ? "latest" : "beta" } } },
               )
             }
           />

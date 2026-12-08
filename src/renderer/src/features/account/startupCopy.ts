@@ -7,14 +7,10 @@ export function startAtLoginDetail(supported: boolean | undefined, startsInTray:
   return "Open the Meshly window when you sign in to this computer. Turn on Keep running in the tray to start hidden in the tray instead.";
 }
 
-/**
- * The section's description from the settings: what happens at login, when the window closes and how
- * updates arrive. `autoUpdate` is null where this copy does not update itself, so updates go unmentioned.
- */
-export function applicationSummary(startAtLogin: boolean | undefined, inTray: boolean | undefined, autoUpdate?: boolean | null, beta?: boolean): string {
-  if (startAtLogin === undefined || inTray === undefined) return "How Meshly starts, stops and updates on this computer.";
+/** Summarizes login and tray preferences. */
+export function applicationSummary(startAtLogin: boolean | undefined, inTray: boolean | undefined): string {
+  if (startAtLogin === undefined || inTray === undefined) return "How Meshly starts and stops on this computer.";
   const login = startAtLogin ? (inTray ? "Starts in the tray at login" : "Opens at login") : "Opens only when you start it";
   const close = inTray ? "Closing the window keeps it running in the tray." : "Closing the window quits it.";
-  const updates = autoUpdate == null ? "" : autoUpdate ? (beta ? " Updates automatically, betas included." : " Updates automatically.") : " Updates only when you check.";
-  return `${login}. ${close}${updates}`;
+  return `${login}. ${close}`;
 }

@@ -1047,8 +1047,7 @@ export type InstallKind = "dev" | "mac" | "nsis" | "portable" | "appimage" | "de
 
 export type UpdateChannel = "latest" | "beta";
 
-/** `available`: a newer version exists but this copy cannot install it itself (an unsigned macOS build); download it by hand. */
-export type UpdateState = "off" | "idle" | "checking" | "available" | "downloading" | "ready" | "error" | "unsupported";
+export type UpdateState = "off" | "idle" | "checking" | "available" | "downloading" | "ready" | "error" | "unsupported" | "channel-empty";
 
 /** The auto-updater's state (docs/platform/build-and-release.md#auto-update). */
 export type UpdateStatus = {
@@ -1062,6 +1061,10 @@ export type UpdateStatus = {
   progress: number | null;
   /** One line when `state` is `error`. */
   error: string | null;
+  /** Whether the running copy can verify and install an update. */
+  canInstall?: boolean;
+  /** A specific release asset for check-only packages. */
+  downloadUrl?: string;
 };
 
 /** The `meshly` command on PATH (docs/platform/build-and-release.md#cli-launcher). */
@@ -1124,8 +1127,12 @@ export type AppSettings = {
   planEffectiveFrom?: Record<Id, { at: number; down: number; up: number }>;
   desktopNotifications: Record<string, boolean>;
   openOnLaunch: Id | null;
-  /** Check for updates 10 s after launch and every 6 h (default true). */
+  /** Legacy settings/CLI alias for autoCheckUpdates. */
   autoUpdate: boolean;
+  /** Check for updates after launch and periodically (default true). */
+  autoCheckUpdates: boolean;
+  /** Download verified updates and install at the next real quit (default false). */
+  installUpdatesOnQuit: boolean;
   /** Default `latest`. */
   updateChannel: UpdateChannel;
   /** Closing (and on Windows and Linux minimizing) hides the window to the system tray, so desktop alerts keep arriving (default false). */

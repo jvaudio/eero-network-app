@@ -105,6 +105,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   desktopNotifications: {},
   openOnLaunch: null,
   autoUpdate: true,
+  autoCheckUpdates: true,
+  installUpdatesOnQuit: false,
   updateChannel: "latest",
   runInTray: false,
   cliAccess: "full",
@@ -112,12 +114,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   revealSecrets: false,
 };
 
+function updatePreferences(patch: Partial<AppSettings>): Partial<AppSettings> {
+  const autoCheck = typeof patch.autoCheckUpdates === "boolean" ? patch.autoCheckUpdates : patch.autoUpdate;
+  return typeof autoCheck === "boolean" ? { ...patch, autoCheckUpdates: autoCheck, autoUpdate: autoCheck } : patch;
+}
+
 export function memorySettings(initial: Partial<AppSettings> = {}): SettingsStore {
-  let current: AppSettings = { ...DEFAULT_SETTINGS, ...initial };
+  let current: AppSettings = { ...DEFAULT_SETTINGS, ...updatePreferences(initial) };
   return {
     get: async () => current,
     update: async (patch) => {
-      current = { ...current, ...patch };
+      current = { ...current, ...updatePreferences(patch) };
       return current;
     },
   };
@@ -147,7 +154,8 @@ export function fileSettings(path: string, initial: Partial<AppSettings> = {}): 
   /** The file over the defaults; without a file, what this process last had. */
   const load = async (): Promise<AppSettings> => {
     const disk = await readFileSettings();
-    last = disk ? { ...DEFAULT_SETTINGS, ...initial, ...disk } : (last ?? { ...DEFAULT_SETTINGS, ...initial });
+    const defaults = { ...DEFAULT_SETTINGS, ...updatePreferences(initial) };
+    last = disk ? { ...defaults, ...updatePreferences(disk), installUpdatesOnQuit: disk.installUpdatesOnQuit === true } : (last ?? defaults);
     return last;
   };
   const save = async (s: AppSettings) => {
@@ -159,14 +167,14 @@ export function fileSettings(path: string, initial: Partial<AppSettings> = {}): 
   return {
     get: () => (current ??= load()),
     reload: () => {
-      const next = load();
+      const next = writing.then(load);
       current = next;
       return next;
     },
     update: (patch) => {
       // One update at a time, each on a fresh read, so none is lost.
       const run = writing.then(async () => {
-        const next = { ...(await load()), ...patch };
+        const next = { ...(await load()), ...updatePreferences(patch) };
         last = next;
         current = Promise.resolve(next);
         await save(next).catch(() => undefined);

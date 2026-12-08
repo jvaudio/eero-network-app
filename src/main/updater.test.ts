@@ -11,6 +11,9 @@ class FakeBackend implements UpdaterBackend {
   autoDownload = false;
   autoInstallOnAppQuit = true;
   allowPrerelease = false;
+  allowDowngrade = true;
+  downloads = 0;
+  private finishDownload: (() => void) | undefined;
   checks: { allowPrerelease: boolean }[] = [];
   installs: [boolean | undefined, boolean | undefined][] = [];
   next: { found: string | null; downloadError?: Error } | { error: Error } = { found: null };
@@ -36,22 +39,25 @@ class FakeBackend implements UpdaterBackend {
       return null;
     }
     this.fire("update-available", { version: next.found });
-    const failure = next.downloadError;
-    // Like electron-updater: the download emits `error`, then its promise rejects.
-    const downloadPromise = failure
-      ? Promise.resolve().then(() => {
-          this.fire("error", failure);
-          throw failure;
-        })
-      : null;
-    return { downloadPromise };
+    return null;
+  }
+  downloadUpdate(): Promise<unknown> {
+    this.downloads += 1;
+    const next = this.next;
+    if ("error" in next) return Promise.reject(next.error);
+    if (next.downloadError) return Promise.reject(next.downloadError);
+    return new Promise<void>((resolve) => { this.finishDownload = resolve; });
+  }
+  settle(version: string) {
+    this.fire("update-downloaded", { version });
+    this.finishDownload?.();
   }
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean) {
     this.installs.push([isSilent, isForceRunAfter]);
   }
 }
 
-let settings: Pick<AppSettings, "autoUpdate" | "updateChannel">;
+let settings: Pick<AppSettings, "autoCheckUpdates" | "updateChannel" | "installUpdatesOnQuit">;
 let fake: FakeBackend;
 let events: UpdateStatus[];
 let loads: number;
@@ -81,7 +87,7 @@ async function advance(ms: number) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-14T12:00:00Z"));
-  settings = { autoUpdate: true, updateChannel: "latest" };
+  settings = { autoCheckUpdates: true, updateChannel: "latest", installUpdatesOnQuit: false };
   fake = new FakeBackend();
   events = [];
   loads = 0;
@@ -128,7 +134,7 @@ describe("updater schedule", () => {
   });
 
   it("makes no scheduled checks with autoUpdate off, but Check now still runs", async () => {
-    settings = { autoUpdate: false, updateChannel: "latest" };
+    settings = { autoCheckUpdates: false, updateChannel: "latest", installUpdatesOnQuit: false };
     const u = make();
     await advance(FIRST_CHECK_MS + 3 * CHECK_EVERY_MS);
     expect(fake.checks).toHaveLength(0);
@@ -140,16 +146,16 @@ describe("updater schedule", () => {
   });
 
   it("picks the schedule back up when autoUpdate is turned on again", async () => {
-    settings = { autoUpdate: false, updateChannel: "latest" };
+    settings = { autoCheckUpdates: false, updateChannel: "latest", installUpdatesOnQuit: false };
     make();
     await advance(FIRST_CHECK_MS);
-    settings = { autoUpdate: true, updateChannel: "latest" };
+    settings = { autoCheckUpdates: true, updateChannel: "latest", installUpdatesOnQuit: false };
     await advance(CHECK_EVERY_MS);
     expect(fake.checks).toHaveLength(1);
   });
 
-  it.each(["dev", "deb", "rpm", "portable"] as const)("never checks or loads electron-updater for %s", async (install) => {
-    const u = make(install);
+  it("never checks or loads electron-updater for development builds", async () => {
+    const u = make("dev");
     await advance(FIRST_CHECK_MS + 2 * CHECK_EVERY_MS);
     const manual = await u.check();
     expect(fake.checks).toHaveLength(0);
@@ -158,7 +164,7 @@ describe("updater schedule", () => {
     await expect(u.install()).rejects.toMatchObject({ code: "bad_params" });
   });
 
-  it.each(["mac", "nsis", "appimage"] as const)("checks for %s", async (install) => {
+  it.each(["mac", "nsis", "appimage", "deb", "rpm", "portable"] as const)("checks for %s", async (install) => {
     make(install);
     await advance(FIRST_CHECK_MS);
     expect(fake.checks).toHaveLength(1);
@@ -176,26 +182,27 @@ describe("updater channel", () => {
   it("turns on pre-releases for the beta channel, read before each check", async () => {
     const u = make();
     await u.check();
-    settings = { autoUpdate: true, updateChannel: "beta" };
+    settings = { autoCheckUpdates: true, updateChannel: "beta", installUpdatesOnQuit: false };
     await u.check();
-    settings = { autoUpdate: true, updateChannel: "latest" };
+    settings = { autoCheckUpdates: true, updateChannel: "latest", installUpdatesOnQuit: false };
     await u.check();
     expect(fake.checks.map((c) => c.allowPrerelease)).toEqual([false, true, false]);
     expect((await u.status()).channel).toBe("latest");
   });
 
-  it("downloads in the background and never installs on quit", async () => {
+  it("keeps electron-updater's autonomous behavior off so Meshly owns the policy", async () => {
     const u = make();
     await u.check();
-    expect(fake.autoDownload).toBe(true);
+    expect(fake.autoDownload).toBe(false);
     expect(fake.autoInstallOnAppQuit).toBe(false);
+    expect(fake.allowDowngrade).toBe(false);
   });
 });
 
 describe("updater states", () => {
   it("goes idle with a check time when up to date", async () => {
     const u = make();
-    expect(await u.status()).toEqual({ state: "idle", version: null, channel: "latest", checkedAt: null, progress: null, error: null });
+    expect(await u.status()).toMatchObject({ state: "idle", version: null, channel: "latest", checkedAt: null, progress: null, error: null });
     const s = await u.check();
     expect(s).toMatchObject({ state: "idle", checkedAt: "2026-11-14T12:00:00.000Z" });
   });
@@ -203,16 +210,18 @@ describe("updater states", () => {
   it("downloads, reports progress, and on ready emits update.changed without installing", async () => {
     fake.next = { found: "0.6.1" };
     const u = make();
-    const s = await u.check();
+    expect(await u.check()).toMatchObject({ state: "available", version: "0.6.1" });
+    expect(fake.downloads).toBe(0);
+    const s = await u.download!();
     expect(s).toMatchObject({ state: "downloading", version: "0.6.1", progress: 0 });
 
     fake.fire("download-progress", { percent: 42.7 });
     fake.fire("download-progress", { percent: 42.9 }); // same whole percent: no new event
-    fake.fire("update-downloaded", { version: "0.6.1" });
+    fake.settle("0.6.1");
     await advance(0);
 
-    expect(events.map((e) => e.state)).toEqual(["checking", "downloading", "downloading", "ready"]);
-    expect(events[2]?.progress).toBe(0.42);
+    expect(events.map((e) => e.state)).toEqual(["checking", "available", "downloading", "downloading", "ready"]);
+    expect(events[3]?.progress).toBe(0.42);
     expect(events.at(-1)).toMatchObject({ state: "ready", version: "0.6.1", progress: null });
     expect(fake.installs).toHaveLength(0);
 
@@ -231,7 +240,8 @@ describe("updater states", () => {
     expect(early).toMatchObject({ ok: false, error: { code: "bad_params" } });
 
     await u.check();
-    fake.fire("update-downloaded", { version: "0.6.1" });
+    await u.download!();
+    fake.settle("0.6.1");
     await advance(0);
     const info = await engine.execute<{ update: UpdateStatus }>("app.info", {});
     expect(info.ok && info.result.update.state).toBe("ready");
@@ -258,6 +268,7 @@ describe("updater states", () => {
   });
 
   it("handles a failed background download as state error, with no unhandled rejection", async () => {
+    settings.installUpdatesOnQuit = true;
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on("unhandledRejection", onUnhandled);
@@ -327,9 +338,10 @@ describe("unsigned macOS build (Squirrel.Mac cannot install it)", () => {
   it("downloads and installs as usual when signed with a Developer ID", async () => {
     fake.next = { found: "0.6.1" };
     const u = make("mac", { selfInstall: async () => true });
-    await expect(u.check()).resolves.toMatchObject({ state: "downloading" });
-    expect(fake.autoDownload).toBe(true);
-    fake.fire("update-downloaded", { version: "0.6.1" });
+    await expect(u.check()).resolves.toMatchObject({ state: "available" });
+    await u.download!();
+    expect(fake.downloads).toBe(1);
+    fake.settle("0.6.1");
     await advance(0);
     await u.install();
     expect(fake.installs).toHaveLength(1);
@@ -355,6 +367,48 @@ describe("unsigned macOS build (Squirrel.Mac cannot install it)", () => {
     const failing = ((_f: string, _a: string[], cb: (err: Error | null, stdout: string, stderr: string) => void) =>
       cb(new Error("exit 1"), "", "")) as unknown as Parameters<typeof macSignedForUpdates>[1];
     await expect(macSignedForUpdates("/Applications/Meshly.app/Contents/MacOS/Meshly", failing)).resolves.toBe(false);
+  });
+});
+
+describe("automatic install policy", () => {
+  it("can stage from a manual check with scheduled checks disabled and install only on quit", async () => {
+    settings.autoCheckUpdates = false;
+    settings.installUpdatesOnQuit = true;
+    fake.next = { found: "1.1.0" };
+    const u = make("nsis");
+    await advance(FIRST_CHECK_MS);
+    expect(fake.checks).toHaveLength(0);
+    expect(await u.check()).toMatchObject({ state: "downloading" });
+    fake.settle("1.1.0");
+    expect(await u.installOnQuit()).toBe(true);
+    expect(fake.installs).toEqual([[true, false]]);
+  });
+
+  it.each(["off", "channel"] as const)("refuses a staged update after a %s change during shutdown", async (change) => {
+    settings.installUpdatesOnQuit = true;
+    fake.next = { found: "1.1.0" };
+    const u = make("nsis", { beforeInstall: async () => {
+      if (change === "off") settings.installUpdatesOnQuit = false;
+      else settings.updateChannel = "beta";
+    } });
+    await u.check();
+    fake.settle("1.1.0");
+    expect(await u.installOnQuit()).toBe(false);
+    expect(fake.installs).toEqual([]);
+  });
+
+  it.each(["deb", "rpm", "portable"] as const)("checks %s without downloading or handing off to an installer", async (kind) => {
+    settings.installUpdatesOnQuit = true;
+    fake.next = { found: "1.1.0" };
+    const u = make(kind, { downloadUrl: () => "https://github.com/jvaudio/eero-network-app/releases" });
+    expect(await u.check()).toMatchObject({ state: "available", canInstall: false, downloadUrl: expect.any(String) });
+    expect(fake.downloads).toBe(0);
+    expect(await u.installOnQuit()).toBe(false);
+  });
+
+  it("shows when a selected release channel is empty", async () => {
+    fake.next = { error: Object.assign(new Error("404: no latest release"), { code: "ERR_UPDATER_LATEST_VERSION_NOT_FOUND" }) };
+    expect(await make().check()).toMatchObject({ state: "channel-empty", error: null });
   });
 });
 
