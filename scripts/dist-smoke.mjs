@@ -195,12 +195,18 @@ function stop(child) {
 
 async function mcpSmoke(bin) {
   const client = new Client({ name: "package-smoke", version: "1.0.0" });
+  const cliArgs = [...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"];
+  // Use the packaged Windows launcher's Node relay with pipes for all three
+  // streams. Invoke the relay directly so no cmd.exe argument rewriting occurs.
+  const windows = process.platform === "win32";
   const transport = new StdioClientTransport({
     command: bin,
-    args: ["--cli", ...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"],
-    env,
-    stderr: "inherit",
+    args: windows ? [join(dirname(bin), "resources", "cli-relay.js"), ...cliArgs] : ["--cli", ...cliArgs],
+    env: windows ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env,
+    stderr: "pipe",
   });
+  transport.stderr.pipe(process.stderr, { end: false });
+  client.onerror = (error) => process.stderr.write(`[dist-smoke] MCP transport: ${error.message}\n`);
   const request = { timeout: 10_000 };
   try {
     await client.connect(transport, request);
