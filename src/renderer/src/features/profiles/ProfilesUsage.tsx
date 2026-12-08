@@ -46,7 +46,7 @@ export function ProfilesUsage({ profiles, colorOf, timezone }: Props) {
   const fade = usage.fading ? "opacity-40 transition-opacity" : "transition-opacity";
 
   return (
-    <div data-slot="profiles-usage" className="flex w-[28rem] flex-col gap-2">
+    <div data-slot="profiles-usage" className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h2 className="whitespace-nowrap font-semibold text-base text-foreground leading-7">Usage by profile</h2>

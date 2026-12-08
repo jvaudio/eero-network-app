@@ -57,7 +57,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "auth.status",
     label: "Session status",
-    description: "Whether Mesh UI is signed in to eero, where the session is kept, and which backend is active. Never returns the token.",
+    description: "Whether Meshly is signed in to eero, where the session is kept, and which backend is active. Never returns the token.",
     icon: "key-round",
     params: z.object({}),
     effect: "query",
@@ -139,7 +139,7 @@ export const commands: AnyCommand[] = [
     id: "auth.login.amazon",
     label: "Sign in with Amazon",
     description:
-      "Opens Amazon’s sign-in in a private window, then signs in to eero with the linked account. Only in the Mesh UI window. Does not create an eero account.",
+      "Opens Amazon’s sign-in in a private window, then signs in to eero with the linked account. Only in the Meshly window. Does not create an eero account.",
     icon: "shopping-bag",
     params: z.object({}),
     effect: "write",

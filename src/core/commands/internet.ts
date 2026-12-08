@@ -417,7 +417,7 @@ export const commands: AnyCommand[] = [
     id: "internet.plan.set",
     label: "Set internet plan",
     description:
-      "Saves the plan speed you pay for (download and up Mbps, optional name) for this network, or `clear: true` removes it. Stored in Mesh UI's settings, not on eero; gauges, meters and speed test ratings compare against it. Returns the plan, or null after clear.",
+      "Saves the plan speed you pay for (download and up Mbps, optional name) for this network, or `clear: true` removes it. Stored in Meshly's settings, not on eero; gauges, meters and speed test ratings compare against it. Returns the plan, or null after clear.",
     icon: "gauge",
     params: z.object({
       down: mbps("download"),

@@ -336,8 +336,8 @@ describe("unsigned macOS build (Squirrel.Mac cannot install it)", () => {
   });
 
   it("tells a Developer ID signature from an ad-hoc one", () => {
-    const devId = "Executable=/Applications/Mesh UI.app/Contents/MacOS/Mesh UI\nIdentifier=io.github.pkkid.meshui\nAuthority=Developer ID Application: Example (ABCDE12345)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=ABCDE12345";
-    const adhoc = "Executable=/Applications/Mesh UI.app/Contents/MacOS/Mesh UI\nIdentifier=io.github.pkkid.meshui\nSignature=adhoc\nTeamIdentifier=not set";
+    const devId = "Executable=/Applications/Meshly.app/Contents/MacOS/Meshly\nIdentifier=io.github.pkkid.meshui\nAuthority=Developer ID Application: Example (ABCDE12345)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=ABCDE12345";
+    const adhoc = "Executable=/Applications/Meshly.app/Contents/MacOS/Meshly\nIdentifier=io.github.pkkid.meshui\nSignature=adhoc\nTeamIdentifier=not set";
     expect(isDeveloperIdSigned(devId)).toBe(true);
     expect(isDeveloperIdSigned(adhoc)).toBe(false);
     expect(isDeveloperIdSigned("code object is not signed at all")).toBe(false);
@@ -349,12 +349,12 @@ describe("unsigned macOS build (Squirrel.Mac cannot install it)", () => {
       calls.push([file, ...args]);
       cb(null, "", "Authority=Developer ID Application: Example (ABCDE12345)\n");
     }) as unknown as Parameters<typeof macSignedForUpdates>[1];
-    await expect(macSignedForUpdates("/Applications/Mesh UI.app/Contents/MacOS/Mesh UI", run)).resolves.toBe(true);
-    expect(calls[0]).toEqual(["/usr/bin/codesign", "-dv", "--verbose=2", "/Applications/Mesh UI.app"]);
+    await expect(macSignedForUpdates("/Applications/Meshly.app/Contents/MacOS/Meshly", run)).resolves.toBe(true);
+    expect(calls[0]).toEqual(["/usr/bin/codesign", "-dv", "--verbose=2", "/Applications/Meshly.app"]);
 
     const failing = ((_f: string, _a: string[], cb: (err: Error | null, stdout: string, stderr: string) => void) =>
       cb(new Error("exit 1"), "", "")) as unknown as Parameters<typeof macSignedForUpdates>[1];
-    await expect(macSignedForUpdates("/Applications/Mesh UI.app/Contents/MacOS/Mesh UI", failing)).resolves.toBe(false);
+    await expect(macSignedForUpdates("/Applications/Meshly.app/Contents/MacOS/Meshly", failing)).resolves.toBe(false);
   });
 });
 

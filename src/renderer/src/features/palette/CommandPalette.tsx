@@ -56,6 +56,8 @@ import PLACES from "virtual:places";
 import { revealPlace } from "~/lib/places";
 import { copyText } from "~/lib/clipboard";
 import { useShortcut } from "~/lib/shortcuts";
+import { useHelp } from "~/features/help/guidance";
+import { useTourAction } from "~/features/help/TourHost";
 
 // ---------------------------------------------------------------------------
 // Open state, shared with the titlebar button
@@ -124,6 +126,9 @@ export function CommandPalette() {
 const STALE_MS = 60_000;
 
 function PaletteBody({ close }: { close: () => void }) {
+  const help = useHelp();
+  const tour = useTourAction();
+  const tourLabel = tour?.label ?? "Take the tour";
   const [query, setQuery] = useState(memory.query);
   const [scope, setScope] = useState<Scope>(memory.scope);
   const [selected, setSelected] = useState<string | null>(memory.selected);
@@ -166,14 +171,19 @@ function PaletteBody({ close }: { close: () => void }) {
     return {
       commands: commandItems(cmds, ctx),
       // Places: the pages, then every section and settings row the page would show now (placeRules.ts).
-      pages: signedIn ? [...pageItems(ROUTES), ...placeItems(PLACES, ROUTES, (rule) => placeShown(rule, placeCtx))] : [],
+      pages: signedIn ? [
+        ...pageItems(ROUTES),
+        ...placeItems(PLACES, ROUTES, (rule) => placeShown(rule, placeCtx)),
+        { kind: "page" as const, key: "help:screen", label: "Help for this screen", path: "", routeId: "overview", action: "help" as const, keywords: "Article documentation" },
+        { kind: "page" as const, key: "help:tour", label: tourLabel, path: "", routeId: "overview", action: "tour" as const, keywords: "Take the tour onboarding walkthrough replay" },
+      ] : [],
       eeros: signedIn ? eeroItems(eeros.data ?? null) : [],
       devices: signedIn ? deviceItems(devices.data?.devices ?? [], profiles.data ?? null, eeros.data ?? null) : [],
       profiles: signedIn ? profileItems(profiles.data ?? null) : [],
       recent,
     };
     // accessKey stands for access, a new object each render.
-  }, [registry, signedIn, permissions.data, network.data, devices.data, profiles.data, eeros.data, placeCtx, accessKey]);
+  }, [registry, signedIn, permissions.data, network.data, devices.data, profiles.data, eeros.data, placeCtx, accessKey, tourLabel]);
 
   const result = useMemo(() => search(query, sources, scope), [query, sources, scope]);
   const hit = result.flat.find((h) => h.item.key === selected) ?? result.flat[0] ?? null;
@@ -228,7 +238,8 @@ function PaletteBody({ close }: { close: () => void }) {
           (missing.length > 0 ? `Set ${missing.join(", ")} first` : Object.keys(errors).length > 0 ? "Fix the params first" : null));
 
   // A change asks first (a confirm), so its button ends in an ellipsis; a query runs at once.
-  const runLabel = !item || item.kind === "command" ? (item && item.info.effect !== "query" ? "Run command\u2026" : "Run command") : `Go to ${item.label}`;
+  const runLabel = item?.kind === "page" && item.action ? item.label
+    : !item || item.kind === "command" ? (item && item.info.effect !== "query" ? "Run command\u2026" : "Run command") : `Go to ${item.label}`;
 
   // Writes: one useWrite for whatever is selected. Its confirm is a dialog
   // nested over the palette, so focus and Esc stay with it.
@@ -248,6 +259,8 @@ function PaletteBody({ close }: { close: () => void }) {
     if (!target) return;
     if (target.kind === "page") {
       close();
+      if (target.action === "help") return help.setOpen(true);
+      if (target.action === "tour") return tour?.start();
       navigate(target.path);
       // A section or setting: scroll to it once its page draws it, and ring it briefly.
       if (target.anchor) revealPlace(target.anchor);

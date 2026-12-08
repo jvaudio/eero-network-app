@@ -164,7 +164,7 @@ describe('alert delivery', () => {
       const index = received.indexOf(' ')
       const message = received.subarray(index + 1)
       expect(Number(received.subarray(0, index).toString())).toBe(message.length)
-      expect(message.toString()).toMatch(/^<134>1 - - mesh-ui - alert - /)
+      expect(message.toString()).toMatch(/^<134>1 - - meshly - alert - /)
       expect(message.toString()).toContain('"kind":"recovery"')
       expect(message.toString()).not.toContain('private-')
     } finally {

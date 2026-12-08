@@ -12,7 +12,7 @@
  * hookup lines; with both off the row is only this week's list.
  *
  * Left: the Command line and Add MCP server lines to copy, or **Install CLI**
- * (`app.cli.install`) when this install kind can put `eero-network-app` on PATH and
+ * (`app.cli.install`) when this install kind can put `meshly` on PATH and
  * has not, and the PATH line when the launcher's folder is not on PATH.
  * Right: this week's CLI and agent commands from the audit log
  * (`app.audit.list`): a count, a sparkline per day and the latest 100
@@ -38,12 +38,12 @@ import { cn } from "~/lib/utils";
 import { formatRelative } from "../../../../core/format";
 import type { AccessLevel, AppInfo, AppSettings, AuditList, CliStatus } from "../../../../core/model";
 
-const CLI_EXAMPLE = "eero-network-app run device.list";
+const CLI_EXAMPLE = "meshly run device.list";
 /** The command that adds the MCP server, for each agent CLI. */
 const MCP_ADD = [
-  { agent: "Claude Code", text: "claude mcp add eero-network-app -- eero-network-app mcp" },
-  { agent: "Codex", text: "codex mcp add eero-network-app -- eero-network-app mcp" },
-  { agent: "Antigravity", text: "agy mcp add eero-network-app eero-network-app mcp" },
+  { agent: "Claude Code", text: "claude mcp add meshly -- meshly mcp" },
+  { agent: "Codex", text: "codex mcp add meshly -- meshly mcp" },
+  { agent: "Antigravity", text: "agy mcp add meshly meshly mcp" },
 ];
 /** The levels, least to most; the row's description says what the chosen one allows. */
 const ACCESS_OPTIONS: ReadonlyArray<{ value: AccessLevel; label: string }> = [
@@ -59,8 +59,8 @@ const ACCESS_DETAIL: Record<AccessLevel, string> = {
   full: "Can run every command, including ones that cannot be undone, such as removing an eero.",
 };
 const ACCESS_SURFACE = {
-  cli: { title: "Command line", lead: "The eero-network-app command in a terminal or script.", setting: "cliAccess" },
-  mcp: { title: "MCP server", lead: "AI agents connected with eero-network-app mcp.", setting: "mcpAccess" },
+  cli: { title: "Command line", lead: "The meshly command in a terminal or script.", setting: "cliAccess" },
+  mcp: { title: "MCP server", lead: "AI agents connected with meshly mcp.", setting: "mcpAccess" },
 } as const;
 
 /** Latest commands listed beside the sparkline, in a list that scrolls past about eight. */
@@ -97,22 +97,22 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-/** Install CLI (or Reinstall) where Eero Network App can put the launcher on PATH itself. */
+/** Install CLI (or Reinstall) where Meshly can put the launcher on PATH itself. */
 function InstallCli({ cli }: { cli: CliStatus }) {
   const install = useCommand<Record<string, never>, CliStatus>("app.cli.install");
   const run = async () => {
     const res = await install.run({});
     if (!res.ok) toast.error("Couldn't install the command line tool", { detail: res.error.message });
-    else if (res.result.installed && !res.result.reinstall) toast.success(res.result.onPath ? "eero-network-app is on PATH" : "Installed eero-network-app");
+    else if (res.result.installed && !res.result.reinstall) toast.success(res.result.onPath ? "meshly is on PATH" : "Installed meshly");
   };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-3">
         <Terminal className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1 text-xs">
-          <div className="font-medium text-foreground">{cli.reinstall ? "The command line tool points at an old copy" : "Use Eero Network App from a terminal"}</div>
+          <div className="font-medium text-foreground">{cli.reinstall ? "The command line tool points at an old copy" : "Use Meshly from a terminal"}</div>
           <div className="mt-0.5 text-muted-foreground">
-            {cli.reinstall ? "Eero Network App moved since the eero-network-app command was installed." : "Puts the eero-network-app command on your PATH for scripts and AI agents."}
+            {cli.reinstall ? "Meshly moved since the meshly command was installed." : "Puts the meshly command on your PATH for scripts and AI agents."}
           </div>
         </div>
         <Button size="sm" variant="outline" disabled={install.running} onClick={() => void run()}>
@@ -147,7 +147,7 @@ function CommandLines({ cli, showCli, showMcp }: { cli: CliStatus | null; showCl
       {cli?.installed && cli.pathLine && (
         <Labelled label="Not on PATH yet">
           <p className="text-muted-foreground text-xs" title={cli.path ?? undefined}>
-            eero-network-app is installed, but its folder is not on your PATH. Add this line to your shell profile:
+            meshly is installed, but its folder is not on your PATH. Add this line to your shell profile:
           </p>
           <CodeLine text={cli.pathLine} label="the PATH line" prompt={false} />
         </Labelled>
@@ -192,7 +192,7 @@ function ThisWeek({ audit, now }: { audit: AuditList | undefined; now: number })
           ))}
         </ul>
       ) : (
-        !loading && <p className="mt-1 text-muted-foreground text-xs">Commands run with eero-network-app or by an AI agent show here.</p>
+        !loading && <p className="mt-1 text-muted-foreground text-xs">Commands run with meshly or by an AI agent show here.</p>
       )}
     </div>
   );

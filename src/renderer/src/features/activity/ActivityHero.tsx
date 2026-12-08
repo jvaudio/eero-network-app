@@ -53,9 +53,9 @@ export function ActivityHero({
   return (
     <PageHeader
       flat
+      equalColumns
       data-slot="activity-hero"
-      // 56px between the facts and Events over time, as Devices and Profiles do beside their charts.
-      className={cn("transition-opacity [&>div:first-child]:gap-14", fading && "opacity-40")}
+      className={cn("transition-opacity", fading && "opacity-40")}
       title={s ? `${formatCount(s.total)} ${s.total === 1 ? "event" : "events"}` : "Activity"}
       status={
         <>

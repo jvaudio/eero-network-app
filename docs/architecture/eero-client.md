@@ -1,7 +1,7 @@
 # eero client
 
 The one HTTP client for eero's cloud API. It lives in `src/core/eero/` and is
-the only code in Mesh UI that talks to eero. Commands reach it through the
+the only code in Meshly that talks to eero. Commands reach it through the
 `eero` backend; the `demo` backend replaces it with fixtures. Raw endpoint and
 field references are in [eero-api/endpoints.md](../eero-api/endpoints.md) and
 [eero-api/data-model.md](../eero-api/data-model.md).

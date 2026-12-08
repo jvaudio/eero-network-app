@@ -71,8 +71,8 @@ Topbar: title "Internet", nothing after it (freshness is in the Refresh tooltip)
 4. **Data usage** section. Description under the title: the monthly pace,
    the last 7 days' daily average times 30 ("On pace for 14.0 TB a month"),
    for anyone watching an ISP data cap; `-` until it loads. Range dropdown (`Select`, tool size):
-   "Last 24 hours" or "Last 7 days". Two cards side by side:
-   - **Per hour** (wide): title with the window and total under it ("24
+   "Last 24 hours" or "Last 7 days". Two equal-width cards on wide screens, stacked in narrow windows:
+   - **Per hour**: title with the window and total under it ("24
      hours, 463 GB"), like Per day's, and the legend with totals (Download
      351 GB, Upload 61 GB) on the right, the hourly area chart filling the space so it ends
      level with the Per day chart, rule, then stats like Per day's: **Busiest

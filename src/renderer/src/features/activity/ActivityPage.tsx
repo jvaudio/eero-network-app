@@ -163,7 +163,7 @@ export function ActivityPage(_props: PageProps) {
   ) : null;
   const note =
     rows && rows.length > 0 && !lastPage?.nextCursor ? (
-      <Footnote>eero shares only its last 15 minutes; newer events are added while Eero Network App is open.</Footnote>
+      <Footnote>eero shares only its last 15 minutes; newer events are added while Meshly is open.</Footnote>
     ) : null;
 
   // "50 events loaded, newest first, filtered": what the stream holds now, then what narrows it.

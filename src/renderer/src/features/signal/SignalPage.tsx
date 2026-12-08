@@ -8,7 +8,7 @@
  * (Worth a look).
  *
  * Data: `wifi.health` (polled with the device list), `wifi.insights` (the
- * upgrade report joined in, on load), `wifi.history` (samples Mesh UI keeps
+ * upgrade report joined in, on load), `wifi.history` (samples Meshly keeps
  * while running), `coverage.scan` and `eero.list`. The page only lays out
  * what those commands say; the rules behind the advice live in core.
  */
@@ -38,6 +38,7 @@ import { Airwaves, BAND_WORD, dotColor, GENERATION_WORD, GenerationFlow, History
 import { PlacementCell, PlacementRating, QualityCells, unsupported, usePlacementTest } from "./Coverage";
 
 const QUALITIES: SignalQuality[] = ["excellent", "good", "fair", "weak"];
+const QUALITY_BARS: Record<SignalQuality, number> = { excellent: 4, good: 3, fair: 2, weak: 1 };
 
 const QUALITY_LEGEND: Record<SignalQuality, string> = {
   excellent: `Excellent (${SIGNAL_DBM.excellent} dBm or better)`,
@@ -128,8 +129,9 @@ function Hero({ health: h, insights, names, fading }: { health: WifiHealth | und
   return (
     <PageHeader
       flat
+      equalColumns
       data-slot="signal-hero"
-      className={cn("transition-opacity [&>div:first-child]:gap-14", fading && "opacity-40")}
+      className={cn("transition-opacity", fading && "opacity-40")}
       title={h ? plural(h.devices, "wireless device") : "Signal"}
       status={
         h ? (
@@ -147,7 +149,7 @@ function Hero({ health: h, insights, names, fading }: { health: WifiHealth | und
         ) : null
       }
       facts={
-        <div className="grid grid-cols-2 gap-x-10 gap-y-3">
+        <div className="grid w-full grid-cols-2 gap-x-4 gap-y-3 xl:gap-x-10">
           <Metric label="Median signal" value={h?.medianDbm != null ? <>{dbm(h.medianDbm)}{muted(QUALITY_WORD[signalQuality(h.medianDbm)].toLowerCase())}</> : null} />
           <Metric label="Weakest mesh link" value={h ? weakestLink ? <>{weakestLink.eero}{muted(`${weakestLink.meshBars} of 5 bars`)}</> : "All wired" : null} />
           <Metric label="Busiest radio" value={h?.busiest ? <>{h.busiest.eero}{muted(`${BAND_WORD[h.busiest.band]} · ${formatPercent(h.busiest.utilization)}`)}</> : null} />
@@ -158,7 +160,7 @@ function Hero({ health: h, insights, names, fading }: { health: WifiHealth | und
         </div>
       }
       aside={
-        <div className="flex w-[26rem] flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <div className="min-w-0">
             <h2 className="whitespace-nowrap font-semibold text-base text-foreground leading-7">Signal by eero</h2>
             <p className="truncate text-muted-foreground text-xs">A line per device in its band's colour, the tall line the median</p>
@@ -273,8 +275,7 @@ function MeshSection({ health: h, eeros, colors, loading }: { health: WifiHealth
         ? `Scanned ${formatRelative(scan.scannedAt, now)}`
         : "Not scanned yet";
   return (
-    // The map and the list side by side as two sections, each titled, as Signal and speed beside Weakest connections.
-    <div className={cn("grid items-start gap-x-5 gap-y-14 transition-opacity lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", loading && "opacity-40")}>
+    <div className={cn("grid gap-x-5 gap-y-14 transition-opacity lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", loading && "opacity-40")}>
       <Section title="Mesh map" description={description} className="gap-[15px]">
         <MeshMap health={h} eeros={eeros} colors={colors} />
       </Section>
@@ -291,8 +292,8 @@ function MeshSection({ health: h, eeros, colors, loading }: { health: WifiHealth
           ) : null
         }
       >
-        <div className="flex flex-col gap-3">
-          <Card className="flex flex-col" data-coverage>
+        <div className="flex flex-1 flex-col gap-3">
+          <Card className="flex flex-1 flex-col" data-coverage>
             {rescan.error && <div className="border-b px-4 py-2 text-destructive-foreground text-xs">Couldn't scan again: {rescan.error.message}</div>}
             {hasCoverage && scan?.advice.length ? (
               <div className="border-border/60 border-b px-4 py-3 text-xs">
@@ -301,14 +302,14 @@ function MeshSection({ health: h, eeros, colors, loading }: { health: WifiHealth
                 ))}
               </div>
             ) : null}
-            <div className="divide-y divide-border/50">
+            <div className="grid flex-1 auto-rows-fr divide-y divide-border/50">
               {mesh.map((n) => {
                 const room = scan?.rooms.find((r) => r.eeroId === n.eeroId);
                 const eero = eeros?.find((e) => e.id === n.eeroId);
                 const up = n.upstream ? mesh.find((m) => m.eeroId === n.upstream)?.eero : null;
                 const how = n.isGateway ? "Gateway" : n.backhaul === "wired" ? `Wired to ${up ?? "the mesh"}` : `Wi-Fi to ${up ?? "the mesh"}`;
                 return (
-                  <div key={n.eeroId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors hover:bg-muted/50">
+                  <div key={n.eeroId} className="grid grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors hover:bg-muted/50">
                     <span className="flex min-w-0 items-center gap-2 font-medium text-[13px]">
                       <Square round color={colors[n.eeroId] ?? "currentColor"} />
                       <Link to={pathFor("eero", { eeroId: n.eeroId })} className="truncate outline-none hover:underline focus-visible:underline">
@@ -411,7 +412,7 @@ function SpeedSection({ health: h, names, loading }: { health: WifiHealth | unde
           {weakest.map((p) => {
             const Icon = deviceIcon(byId.get(p.deviceId));
             return (
-              <div key={p.deviceId} className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2 transition-colors hover:bg-muted/50">
+              <div key={p.deviceId} data-tour-weakest={p === weakest[0] || undefined} className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2 transition-colors hover:bg-muted/50">
                 <Square round color={dotColor(p.quality)} />
                 <Icon aria-hidden className="size-4 text-muted-foreground" />
                 <span className="min-w-0">
@@ -424,7 +425,7 @@ function SpeedSection({ health: h, names, loading }: { health: WifiHealth | unde
                 </span>
                 <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] tabular-nums">
                   {dbm(p.dbm)}
-                  <SignalBars bars={p.bars ?? 0} />
+                  <SignalBars bars={QUALITY_BARS[p.quality]} />
                 </span>
               </div>
             );

@@ -1,4 +1,7 @@
-export const MAX_DOMAIN_LIST_TEXT_LENGTH = 256_000
+import { isIP } from 'node:net'
+import { PLUS_DOMAIN_MAX_TEXT_LENGTH } from './plus'
+
+export const MAX_DOMAIN_LIST_TEXT_LENGTH = PLUS_DOMAIN_MAX_TEXT_LENGTH
 export const MAX_DOMAIN_LIST_ROWS = 1_000
 const MAX_REFERENCE_ROWS = 10_000
 const MAX_RAW_DOMAIN_LENGTH = 1_024
@@ -8,7 +11,7 @@ export type DomainListPreviewRow = {
   line: number
   input: string
   domain: string | null
-  disposition: 'add' | 'duplicate' | 'existing' | 'conflict' | 'invalid'
+  disposition: 'add' | 'duplicate' | 'existing' | 'conflict' | 'invalid' | 'ignored'
   reason: string
 }
 
@@ -47,14 +50,28 @@ function normalizedDomains(inputs: readonly string[]): Set<string> {
   return domains
 }
 
+function importEntries(input: string, importRules: boolean): string[] {
+  if (!importRules) return [input]
+  const value = input.trim()
+  if (/^[#!;]/.test(value) || /^\[Adblock(?: Plus)?(?:\s+[^\]]+)?\]$/i.test(value)) return []
+  const hostFields = value.replace(/\s+#.*$/, '').split(/\s+/)
+  if (hostFields[0] && isIP(hostFields[0])) return hostFields.slice(1).filter((host) => !/^localhost(?:\.(?:localdomain|local))?\.?$/i.test(host))
+  // A bare DNS suffix rule is safe to review as an FQDN. Exceptions, paths,
+  // modifiers and cosmetic filters can change its meaning and are unsupported.
+  const simpleRule = /^\|\|([^|^/$*\s]+)\^$/.exec(value)
+  return [simpleRule?.[1] ?? value]
+}
+
 export function previewDomainList({
   text,
   existing = [],
   opposite = [],
+  importRules = false,
 }: {
   text: string
   existing?: readonly string[]
   opposite?: readonly string[]
+  importRules?: boolean
 }): DomainListPreview {
   if (text.length > MAX_DOMAIN_LIST_TEXT_LENGTH) {
     return { rows: [], error: `Use at most ${MAX_DOMAIN_LIST_TEXT_LENGTH} characters.` }
@@ -70,28 +87,34 @@ export function previewDomainList({
 
   for (const [index, input] of text.split(/\r\n?|\n/).entries()) {
     if (input.trim() === '') continue
-    if (rows.length === MAX_DOMAIN_LIST_ROWS) {
-      return { rows: [], error: `Use at most ${MAX_DOMAIN_LIST_ROWS} nonblank lines.` }
+    const entries = importEntries(input, importRules)
+    if (rows.length + Math.max(1, entries.length) > MAX_DOMAIN_LIST_ROWS) {
+      return { rows: [], error: importRules
+        ? `Use at most ${MAX_DOMAIN_LIST_ROWS} entries per preview.`
+        : `Use at most ${MAX_DOMAIN_LIST_ROWS} nonblank lines.` }
     }
-
-    const domain = normalizeDomain(input)
-    const row = { line: index + 1, input, domain }
-    if (!domain) {
-      rows.push({ ...row, disposition: 'invalid', reason: 'Enter a plain domain such as example.com.' })
-      continue
-    }
-    if (seen.has(domain)) {
-      rows.push({ ...row, disposition: 'duplicate', reason: 'Already entered above.' })
-      continue
-    }
-
-    seen.add(domain)
-    if (oppositeDomains.has(domain)) {
-      rows.push({ ...row, disposition: 'conflict', reason: 'Already on the opposite list.' })
-    } else if (existingDomains.has(domain)) {
-      rows.push({ ...row, disposition: 'existing', reason: 'Already on this list.' })
-    } else {
-      rows.push({ ...row, disposition: 'add', reason: 'Ready to add.' })
+    if (!entries.length) rows.push({ line: index + 1, input, domain: null, disposition: 'ignored', reason: 'Skipped comment, header or local host entry.' })
+    for (const entry of entries) {
+      const domain = normalizeDomain(entry)
+      const row = { line: index + 1, input: entries.length === 1 ? input : entry, domain }
+      if (!domain) {
+        rows.push({ ...row, disposition: 'invalid', reason: importRules
+          ? 'Unsupported rule. Use a domain, hosts entry or simple ad-block rule.'
+          : 'Enter a plain domain such as example.com.' })
+        continue
+      }
+      if (seen.has(domain)) {
+        rows.push({ ...row, disposition: 'duplicate', reason: 'Already entered above.' })
+        continue
+      }
+      seen.add(domain)
+      if (oppositeDomains.has(domain)) {
+        rows.push({ ...row, disposition: 'conflict', reason: 'Already on the opposite list.' })
+      } else if (existingDomains.has(domain)) {
+        rows.push({ ...row, disposition: 'existing', reason: 'Already on this list.' })
+      } else {
+        rows.push({ ...row, disposition: 'add', reason: 'Ready to add.' })
+      }
     }
   }
 

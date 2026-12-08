@@ -32,7 +32,7 @@ import type { AppInfo, AppSettings, StartupStatus } from "../../../../core/model
 import { applicationSummary, startAtLoginDetail } from "./startupCopy";
 
 const ALLOWED = { allowed: true, reason: null };
-const NO_UPDATES = { allowed: false, reason: "This copy of Eero Network App does not update itself" };
+const NO_UPDATES = { allowed: false, reason: "This copy of Meshly does not update itself" };
 
 export function ApplicationSettings({ id }: { id?: string }) {
   const info = useQuery<AppInfo>("app.info", undefined, { poll: true });
@@ -62,8 +62,8 @@ export function ApplicationSettings({ id }: { id?: string }) {
         title="Keep running in the tray"
         description={
           noTray
-            ? "This desktop shows no tray icons, so closing the window quits Eero Network App. On GNOME, add the AppIndicator extension."
-            : "Closing the window keeps Eero Network App running in the system tray (the menu bar on macOS), so desktop alerts keep arriving. Quit from the tray icon."
+            ? "This desktop shows no tray icons, so closing the window quits Meshly. On GNOME, add the AppIndicator extension."
+            : "Closing the window keeps Meshly running in the system tray (the menu bar on macOS), so desktop alerts keep arriving. Quit from the tray icon."
         }
         control={
           <WriteSwitch
@@ -75,7 +75,7 @@ export function ApplicationSettings({ id }: { id?: string }) {
             onToggle={(runInTray) =>
               void trayWrite.run(
                 { runInTray },
-                { success: runInTray ? "Eero Network App will keep running in the tray" : "Closing the window quits Eero Network App", undo: { id: "app.settings.set", params: { runInTray: !runInTray } } },
+                { success: runInTray ? "Meshly will keep running in the tray" : "Closing the window quits Meshly", undo: { id: "app.settings.set", params: { runInTray: !runInTray } } },
               )
             }
           />
@@ -88,12 +88,12 @@ export function ApplicationSettings({ id }: { id?: string }) {
           <WriteSwitch
             on={startup ? startup.supported && startup.enabled : undefined}
             label="Start at login"
-            gate={startup && !startup.supported ? { allowed: false, reason: "Only in an installed copy of Eero Network App" } : ALLOWED}
+            gate={startup && !startup.supported ? { allowed: false, reason: "Only in an installed copy of Meshly" } : ALLOWED}
             busy={startupWrite.running}
             onToggle={(enabled) =>
               void startupWrite.run(
                 { enabled },
-                { success: enabled ? "Eero Network App will open at login" : "Eero Network App won't open at login", undo: { id: "app.startup.set", params: { enabled: !enabled } } },
+                { success: enabled ? "Meshly will open at login" : "Meshly won't open at login", undo: { id: "app.startup.set", params: { enabled: !enabled } } },
               )
             }
           />
@@ -103,7 +103,7 @@ export function ApplicationSettings({ id }: { id?: string }) {
         title="Automatic updates"
         description={
           updates === false
-            ? "This copy of Eero Network App does not update itself. Install new versions manually or through your package manager."
+            ? "This copy of Meshly does not update itself. Install new versions manually or through your package manager."
             : "Check for new versions at launch and every 6 hours, and download them in the background."
         }
         control={
@@ -115,7 +115,7 @@ export function ApplicationSettings({ id }: { id?: string }) {
             onToggle={(next) =>
               void autoWrite.run(
                 { autoUpdate: next },
-                { success: next ? "Eero Network App will check for updates" : "Automatic updates are off", undo: { id: "app.settings.set", params: { autoUpdate: !next } } },
+                { success: next ? "Meshly will check for updates" : "Automatic updates are off", undo: { id: "app.settings.set", params: { autoUpdate: !next } } },
               )
             }
           />
@@ -133,7 +133,7 @@ export function ApplicationSettings({ id }: { id?: string }) {
             onToggle={(next) =>
               void betaWrite.run(
                 { updateChannel: next ? "beta" : "latest" },
-                { success: next ? "Eero Network App will get beta updates" : "Eero Network App will get releases only", undo: { id: "app.settings.set", params: { updateChannel: next ? "latest" : "beta" } } },
+                { success: next ? "Meshly will get beta updates" : "Meshly will get releases only", undo: { id: "app.settings.set", params: { updateChannel: next ? "latest" : "beta" } } },
               )
             }
           />

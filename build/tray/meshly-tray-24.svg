@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="27 27 202 202">
+  <style>.ColorScheme-Text { color:#55595c; } .ColorScheme-NeutralText { color:#a06307; } .ColorScheme-NegativeText { color:#bf3548; }</style>
+  <g class="ColorScheme-Text">
+  <path d="M52 187V83L128 156L204 83V187M83 112L128 66L173 112" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="187" r="22" fill="currentColor"/>
+  <circle cx="128" cy="66" r="19" fill="currentColor"/>
+  <circle cx="204" cy="187" r="22" fill="currentColor"/>
+  </g>
+</svg>

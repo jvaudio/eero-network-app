@@ -1,5 +1,6 @@
 import type { Band } from "../../../../core/model";
 import { type NetworkTopologySnapshot, topologyNodeId } from "../../../../core/networkTopology";
+import { lastKnownWired } from "./networkLinkHealth";
 
 export type ClientFilter = "all" | "connected" | "offline" | "guest" | Band;
 
@@ -15,7 +16,7 @@ export function filterTopology(snapshot: NetworkTopologySnapshot, search: string
         (clientFilter === "connected" && device.connected) ||
         (clientFilter === "offline" && !device.connected) ||
         (clientFilter === "guest" && device.ssid === "guest") ||
-        (clientFilter === "wired" && node.link.kind === "wired") ||
+        (clientFilter === "wired" && (node.link.kind === "wired" || lastKnownWired(node))) ||
         (clientFilter !== "wired" && device.connected && clientFilter === device.band);
       if (!matchesFilter) continue;
       const eeroId = node.attachedEeroId ?? node.historicalEeroId;

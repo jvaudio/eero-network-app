@@ -1,6 +1,6 @@
 // Local static preview. Configure a fork-owned destination before any deployment.
 {
-  "name": "eero-network-app-preview",
+  "name": "meshly-preview",
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,

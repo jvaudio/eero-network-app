@@ -2,7 +2,7 @@
  * Theme previews for the Application theme picker, ported from T3 Code
  * (apps/web/src/components/settings/ThemePreviewCircles.tsx and
  * ThemeWireframe.tsx, MIT). A circle is a soft blend of a theme's canvas,
- * accent and action colours; a wireframe is a tiny Mesh UI window. Both draw
+ * accent and action colours; a wireframe is a tiny Meshly window. Both draw
  * the theme's own colours, which is why they set inline styles.
  */
 import type { CSSProperties } from "react";

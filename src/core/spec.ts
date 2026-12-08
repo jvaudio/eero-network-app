@@ -34,7 +34,7 @@ export interface SettingsStore {
 }
 
 /**
- * What only the Mesh UI window can do: the updater, putting the CLI on PATH
+ * What only the Meshly window can do: the updater, putting the CLI on PATH
  * and relaunching. The Electron host gives them to the window's engine
  * (src/main/host-actions.ts); the CLI and MCP hosts give none, so the
  * commands that need them answer `bad_params` there (`HOST_ONLY`).
@@ -60,7 +60,7 @@ export type HostActions = {
     install(): Promise<CliStatus>;
   };
   relaunch?: {
-    /** Restarts Mesh UI in or out of demo mode. */
+    /** Restarts Meshly in or out of demo mode. */
     demo(enabled: boolean): Promise<void>;
   };
   logs?: {
@@ -82,14 +82,14 @@ export type HostActions = {
     apply(on: boolean): Promise<boolean>;
   };
   startup?: {
-    /** Whether the OS opens Mesh UI at login now (macOS and Windows login items, a Linux XDG autostart entry). */
+    /** Whether the OS opens Meshly at login now (macOS and Windows login items, a Linux XDG autostart entry). */
     status(): Promise<StartupStatus>;
     /** Adds or removes the login item, then answers the status. */
     set(enabled: boolean): Promise<StartupStatus>;
   };
 };
 
-export const HOST_ONLY = "Only in the Mesh UI window.";
+export const HOST_ONLY = "Only in the Meshly window.";
 
 /** What the host tells the engine about itself, for app.info. */
 export type HostInfo = {

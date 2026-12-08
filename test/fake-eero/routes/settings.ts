@@ -16,7 +16,7 @@
  *
  * M5.3: `band_steering` and `timezone{value}` on `PUT {net}/settings`
  * (the zone is validated and then kept as it was, answering 200, as a real
- * network did in the M5 review; Mesh UI no longer sends it, M6.9); JSON
+ * network did in the M5 review; Meshly no longer sends it, M6.9); JSON
  * `PUT {net}/fast_transition`, `{net}/mlo_mode` (400 on a network without
  * it), `{net}/power_saving` (`enable`, `power_saving_schedule_enabled`),
  * `{net}/auto_setup_mode` (`{mode}`: DEFAULT, ZTS, LTS or OFF; DEFAULT is

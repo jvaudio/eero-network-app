@@ -1,6 +1,7 @@
 /**
  * Where the app keeps its files, per OS (docs/platform/cross-platform.md#paths).
- * The config dir is `<appData>/eero-network-app` (lowercase on every OS) unless a
+ * Keep `<appData>/eero-network-app` across the Meshly rename so existing
+ * preferences and history remain available. Use that directory unless a
  * throwaway dir is given with `--user-data-dir` or `MESH_UI_USER_DATA_DIR`,
  * which every automated run and screenshot uses.
  */

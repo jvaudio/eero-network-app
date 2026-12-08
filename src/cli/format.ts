@@ -1,5 +1,5 @@
 /**
- * Output for `mesh-ui`: JSON (exactly what `engine.execute` returned) and
+ * Output for `meshly`: JSON (exactly what `engine.execute` returned) and
  * tables for people at a terminal. Values use the shared formatters in
  * src/core/format.ts so a quantity reads the same as in the app. See
  * docs/architecture/cli.md#output-formats.

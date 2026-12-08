@@ -1,5 +1,5 @@
 // Adapted from T3 Code's components/ui/dialog.tsx and dialog-styles.ts (MIT).
-// Trimmed to what Mesh UI uses: a modal popup over a dimmed backdrop, with a
+// Trimmed to what Meshly uses: a modal popup over a dimmed backdrop, with a
 // title, description and close. Base UI handles focus trapping and Esc. A
 // click on the backdrop never closes a modal: Esc and Cancel do
 // (docs/design/design-system.md#behaviour).
@@ -25,12 +25,14 @@ function DialogClose(props: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+const DialogTrigger = DialogPrimitive.Trigger;
+
 /**
  * The dialog box with its backdrop. Every confirm and sheet opens with its top
  * edge at `--dialog-top` (clear of the titlebar, `index.css`) and grows
  * downward, so it never re-centres and a nested confirm opens at the same
  * height as its sheet. `placement="palette"` is the command palette's own,
- * higher position, the one documented exception. A box taller than the
+ * higher position. `placement="fullscreen"` fills the app window. A standard box taller than the
  * window stops `--dialog-bottom` (60px) above the bottom edge and scrolls inside
  * (docs/design/design-system.md#modals-and-popups).
  */
@@ -40,7 +42,7 @@ function DialogPopup({
   showCloseButton = true,
   placement = "standard",
   ...props
-}: DialogPrimitive.Popup.Props & { showCloseButton?: boolean; placement?: "standard" | "palette" }) {
+}: DialogPrimitive.Popup.Props & { showCloseButton?: boolean; placement?: "standard" | "palette" | "fullscreen" }) {
   // Reset the control sizes: a dialog opened from a page or section header keeps its own sizes.
   return (
     <ButtonSizeContext value={undefined}>
@@ -49,13 +51,15 @@ function DialogPopup({
           <DialogPrimitive.Backdrop forceRender className={BACKDROP_CLASS} data-slot="dialog-backdrop" />
           <DialogPrimitive.Viewport
             className={cn(
-              "fixed inset-0 z-50 flex flex-col items-center p-4 pb-(--dialog-bottom)",
-              placement === "standard" ? "pt-(--dialog-top)" : "pt-10",
+              "fixed inset-0 z-50 flex flex-col items-center",
+              placement !== "fullscreen" && "p-4 pb-(--dialog-bottom)",
+              placement === "standard" && "pt-(--dialog-top)",
+              placement === "palette" && "pt-10",
             )}
             data-slot="dialog-viewport"
           >
             <DialogPrimitive.Popup
-              className={cn(POPUP_CLASS, "max-h-full", placement === "standard" && "max-w-lg", className)}
+              className={cn(POPUP_CLASS, "max-h-full", placement === "standard" && "max-w-lg", placement === "fullscreen" && "h-full rounded-none border-0", className)}
               data-slot="dialog-popup"
               {...props}
             >
@@ -97,4 +101,19 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
-export { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle };
+/** A full-window modal with a visible title and a close control supplied in its content. */
+function FullscreenDialog({ title, children, showCloseButton = false }: { title: string; children: React.ReactNode; showCloseButton?: boolean }) {
+  return (
+    <DialogPopup placement="fullscreen" showCloseButton={showCloseButton} className="gap-3 bg-background p-3 sm:p-5">
+      <DialogTitle className={showCloseButton ? "pe-10" : undefined}>{title}</DialogTitle>
+      {children}
+    </DialogPopup>
+  );
+}
+
+/** Narrow-window Help uses the normal modal focus management and an independently scrolling article. */
+function HelpDialog(props: DialogPrimitive.Popup.Props) {
+  return <DialogPopup {...props} showCloseButton={false} className="h-[min(40rem,100%)] overflow-hidden" />;
+}
+
+export { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle, DialogTrigger, FullscreenDialog, HelpDialog };

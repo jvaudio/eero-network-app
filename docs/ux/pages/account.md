@@ -50,7 +50,7 @@ without leaving the page.
 | Network row | `network.select` `{network}` | write (app local) | no | Switches the current network |
 | Sign out | `auth.logout` | write | no | Session removed from the keychain; app returns to sign in |
 | Delete account | `account.delete` `{acknowledge: true}` | destructive | checkbox, then dialog with type the email; sends `confirm: true` | Account closed; app returns to sign in |
-| Leave demo mode (demo only) | `app.demo.set` `{enabled: false}` | write (app local) | no | Relaunches Mesh UI without `--demo` |
+| Leave demo mode (demo only) | `app.demo.set` `{enabled: false}` | write (app local) | no | Relaunches Meshly without `--demo` |
 
 ## States
 
@@ -70,5 +70,5 @@ without leaving the page.
 - Notification choices have one editor, the bell's Notification settings sheet; this page only summarises them in the Notifications row (#279 replaced the old section of instant-save switches).
 - The hero's code sheet (`CodeDialog.tsx`, on `Sheet`: the lead as its muted line, Save name, Send code or Verify in the footer, and Later in place of Cancel once a code is pending) takes the new address or number, then the 6 digit code; a wrong code shows under the field and keeps the change pending. An unverified address or number opens it at the code step (the button reads Verify email or Verify mobile; Add mobile when there is none). Edit name has Undo; email and mobile changes do not (they need a code).
 - Desktop notifications are raised by the main process from the same `notifications.list` poll that feeds the bell; one poll, both surfaces.
-- Mesh UI does not offer **Switch to Amazon login** (it is permanent and needs Amazon sign in), so the Account section has no login row.
+- Meshly does not offer **Switch to Amazon login** (it is permanent and needs Amazon sign in), so the Account section has no login row.
 - Support ID is the account `log_id`; it shows on Application (the hero) and Troubleshooting (Get help). Network ID, the id in the network URL, is on Troubleshooting (Get help), under the Support ID.

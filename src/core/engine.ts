@@ -85,7 +85,7 @@ export interface Engine {
   readonly monitoring: MonitoringStore;
   readonly operations?: SiteOperations;
   execute<R = unknown>(id: string, params?: unknown, options?: ExecuteOptions): Promise<ExecuteResult<R>>;
-  /** The registry as JSON, for window.mesh.commands(), `mesh-ui commands` and MCP. */
+  /** The registry as JSON, for window.mesh.commands(), `meshly commands` and MCP. */
   commands(): CommandInfo[];
   /** Host events (session.changed, network.selected). Returns an unsubscribe. */
   onEvent(listener: (event: HostEvent) => void): () => void;

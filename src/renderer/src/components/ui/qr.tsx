@@ -15,7 +15,7 @@
  * inverted code: the Save QR PNG here, and the printed card, which passes
  * `bg-white text-black` to `QrCode`.
  *
- * The Mesh UI glyph (the three nodes from build/icon.svg) sits in a cleared
+ * The Meshly mark sits in a cleared
  * square in the middle, in the modules' colour. The code is encoded at error
  * correction level H (30% recoverable) so the hidden modules, about 7% of
  * the code, never stop it scanning.
@@ -27,6 +27,7 @@
  * finder patterns rounded squares (`qrDotsPaths`): scanners find a code by
  * those corners, so they keep their square-ring shape, only softened.
  */
+import { MESHLY_MARK } from "@shared/brand";
 import { Check, Copy, ImageDown } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { encode } from "uqr";
@@ -39,20 +40,6 @@ import { Button, ButtonSizeContext, QR_BUTTON_SIZE } from "./button";
 const SCREEN_QUIET = 2;
 const PNG_QUIET = 4;
 const PNG_MODULE_PX = 10;
-
-/**
- * The Mesh UI glyph from build/icon.svg: a triangle of three nodes with a
- * hub, in that file's 256 coordinates. `GLYPH_BOX` is its square bounds.
- */
-const GLYPH_LINES = "M128 68.46 70.96 182.54 185.04 182.54ZM128 68.46 128 146.58M70.96 182.54 128 146.58 185.04 182.54";
-const GLYPH_STROKE = 11.16;
-const GLYPH_NODES: [cx: number, cy: number, r: number][] = [
-  [128, 68.46, 24.8],
-  [70.96, 182.54, 24.8],
-  [185.04, 182.54, 24.8],
-  [128, 146.58, 16.12],
-];
-const GLYPH_BOX = { x: 46.16, y: 43.66, size: 163.68 };
 
 /** The code's dark modules, row by row, or null when there is nothing to draw. */
 export function qrModules(value: string | null | undefined, plain = false): boolean[][] | null {
@@ -151,9 +138,9 @@ function glyphRect(n: number, quiet: number): { x: number; size: number } {
 /** The glyph as SVG, filling the given square, in `currentColor`. */
 function QrGlyph({ x, size }: { x: number; size: number }) {
   return (
-    <svg x={x} y={x} width={size} height={size} viewBox={`${GLYPH_BOX.x} ${GLYPH_BOX.y} ${GLYPH_BOX.size} ${GLYPH_BOX.size}`} shapeRendering="geometricPrecision">
-      <path d={GLYPH_LINES} fill="none" stroke="currentColor" strokeWidth={GLYPH_STROKE} strokeLinecap="round" strokeLinejoin="round" />
-      {GLYPH_NODES.map(([cx, cy, r]) => (
+    <svg x={x} y={x} width={size} height={size} viewBox={`${MESHLY_MARK.bounds.x} ${MESHLY_MARK.bounds.y} ${MESHLY_MARK.bounds.size} ${MESHLY_MARK.bounds.size}`} shapeRendering="geometricPrecision">
+      <path d={MESHLY_MARK.path} fill="none" stroke="currentColor" strokeWidth={MESHLY_MARK.stroke} strokeLinecap="round" strokeLinejoin="round" />
+      {MESHLY_MARK.nodes.map(([cx, cy, r]) => (
         <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={r} fill="currentColor" />
       ))}
     </svg>
@@ -191,17 +178,17 @@ export function qrPngDataUrl(modules: boolean[][], plain = false): string | null
     return canvas.toDataURL("image/png");
   }
   const g = glyphRect(modules.length, PNG_QUIET);
-  const scale = (g.size * PNG_MODULE_PX) / GLYPH_BOX.size;
+  const scale = (g.size * PNG_MODULE_PX) / MESHLY_MARK.bounds.size;
   ctx.save();
   ctx.translate(g.x * PNG_MODULE_PX, g.x * PNG_MODULE_PX);
   ctx.scale(scale, scale);
-  ctx.translate(-GLYPH_BOX.x, -GLYPH_BOX.y);
+  ctx.translate(-MESHLY_MARK.bounds.x, -MESHLY_MARK.bounds.y);
   ctx.strokeStyle = "#000";
-  ctx.lineWidth = GLYPH_STROKE;
+  ctx.lineWidth = MESHLY_MARK.stroke;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.stroke(new Path2D(GLYPH_LINES));
-  for (const [cx, cy, r] of GLYPH_NODES) {
+  ctx.stroke(new Path2D(MESHLY_MARK.path));
+  for (const [cx, cy, r] of MESHLY_MARK.nodes) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();

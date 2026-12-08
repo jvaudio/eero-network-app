@@ -258,7 +258,7 @@ function CommandPreview({
 
 function EntityPreview({ item, run, details }: { item: Exclude<Item, { kind: "command" }>; run: RunState; details: { cli: boolean; mcp: boolean } }) {
   const what =
-    item.kind === "page" ? (item.place === "section" ? "Section" : item.place === "setting" ? "Setting" : "Page") : item.kind === "eero" ? "eero" : item.kind === "device" ? "Device" : "Profile";
+    item.kind === "page" ? (item.action ? "Guidance" : item.place === "section" ? "Section" : item.place === "setting" ? "Setting" : "Page") : item.kind === "eero" ? "eero" : item.kind === "device" ? "Device" : "Profile";
   return (
     <>
       <div className="flex items-start gap-3">
@@ -273,13 +273,15 @@ function EntityPreview({ item, run, details }: { item: Exclude<Item, { kind: "co
           <div className="mt-1 truncate text-muted-foreground text-xs">
             {what}
             {"context" in item && item.context ? ` · ${item.context}` : ""}
-            {item.kind === "page" && !item.anchor ? ` · ${item.path}` : ""}
+            {item.kind === "page" && !item.anchor && item.path ? ` · ${item.path}` : ""}
           </div>
         </div>
       </div>
       <p className="text-[13px] text-muted-foreground">
         {item.kind === "page"
-          ? item.anchor
+          ? item.action === "help" ? "Opens the article for your current screen."
+            : item.action === "tour" ? "Learn to trace a device, read usage, and find weak Wi-Fi."
+            : item.anchor
             ? `Opens ${item.context} at ${item.label}.`
             : `Opens the ${item.label} page.`
           : `Opens ${item.label} in its ${what.toLowerCase()} page.`}

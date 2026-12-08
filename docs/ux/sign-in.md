@@ -2,15 +2,16 @@
 
 First launch and signed-out flow: passwordless eero login with a one-time
 code, then straight to the dashboard on the last used network. The steps
-are Welcome, Verification code, then the dashboard. There is no network
-chooser and no first-run screen: switching is the sidebar's network
-switcher, and the Overview sections show their own loading fade.
+are Welcome, Verification code, then the dashboard. Network switching is in
+the sidebar. The titlebar Help button covers each sign-in step, and a fresh
+profile is offered the optional tour after Overview has loaded. See
+[Help and first-launch tour](overview.md#help-and-first-launch-tour).
 
 Mockup: [../mockups/18-sign-in.html](../mockups/18-sign-in.html)
 
 The mockup shows four frames of a 460 x 640 window side by side. In the app
 this is one small window (no sidebar, no topbar beyond a titlebar with the
-app icon at 18px, the "Mesh UI" wordmark and window controls) that steps through the first two frames, then
+app icon at 18px, the "Meshly" wordmark and window controls) that steps through the first two frames, then
 grows into the main window. Shell rules are in [overview.md](overview.md).
 
 ## Layout
@@ -52,8 +53,8 @@ faint shift in tone.
   every link on these screens: underlined, neutral, never an accent color) and the app version
   (`v0.1.0`) on the right. In demo the line reads "Exploring sample
   networks. **Leave demo mode**". While the app relaunches it reads
-  "Restarting Mesh UI...". If the host cannot relaunch, it falls back to
-  "Start Mesh UI with `--demo` to explore sample networks."
+  "Restarting Meshly...". If the host cannot relaunch, it falls back to
+  "Start Meshly with `--demo` to explore sample networks."
 
 ### 2. Verification code
 
@@ -112,7 +113,7 @@ real storage state (see States).
 | Email / Phone toggle | - (view state) | - | No | Switches field type |
 | Send code | `auth.login.start {login}` | write | No | Moves to step 2; starts the 60 s resend timer |
 | Sign in with Amazon | `auth.login.amazon` | write | No | Host-only: private Amazon window, then eero session; opens the dashboard like verify |
-| Try demo mode | `app.demo.set {enabled: true}` | write (app local) | No | Relaunches Mesh UI with `--demo` (same user data dir, settings kept in memory, the saved session untouched; under `pnpm dev` the new instance starts as a child of the old one instead, so electron-vite and its dev server stay up, see `src/main/demo-switch.ts`); demo networks appear |
+| Try demo mode | `app.demo.set {enabled: true}` | write (app local) | No | Relaunches Meshly with `--demo` (same user data dir, settings kept in memory, the saved session untouched; under `pnpm dev` the new instance starts as a child of the old one instead, so electron-vite and its dev server stay up, see `src/main/demo-switch.ts`); demo networks appear |
 | Leave demo mode (in demo) | `app.demo.set {enabled: false}` | write (app local) | No | Relaunches without `--demo` (and without `MESH_UI_DEMO`); the real sign-in page or account returns |
 | Back | - | - | No | Back to step 1, pending login discarded |
 | Verify (or sixth digit) | `auth.login.verify {code}` | write | No | `ok`: selects the last used or first network and opens the dashboard (step 3). Error: wrong-code state |
@@ -162,7 +163,7 @@ real storage state (see States).
   message "Can't reach eero. Check your internet connection." under the
   button.
 - **No keychain (Linux `basic_text`, or keychain locked).** Welcome footer
-  says "No system keychain found. You'll stay signed in only until Mesh UI
+  says "No system keychain found. You'll stay signed in only until Meshly
   closes." instead of "Session token kept in the system keychain". The flow
   is otherwise identical (see `AGENTS.md`, Security).
 - **Session expired later.** Any `not_signed_in` from a page returns here at
@@ -179,7 +180,7 @@ real storage state (see States).
   `SecretStore`.
 - The CLI runs through the Electron binary in headless mode and shares the
   same `SecretStore` and session, so signing in here also signs in
-  `mesh-ui` on the command line, and `auth.logout` from either signs out
+  `meshly` on the command line, and `auth.logout` from either signs out
   both.
 - eero rate-limits resend to about once per 60 s; the countdown matches.
 - The mockup step captions show the catalogue ids, `auth.login.start` and

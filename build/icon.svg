@@ -1,24 +1,9 @@
-<svg width="256" height="256" version="1.1" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="linearGradient31" x1=".5002" x2=".5002" y2="1" gradientTransform="matrix(244,0,0,228,5.986,12)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ebdbb2" stop-opacity=".2" offset="0"/>
-      <stop stop-color="#ebdbb2" stop-opacity=".05" offset=".1"/>
-      <stop stop-opacity="0" offset=".7036"/>
-      <stop stop-opacity=".1" offset=".8975"/>
-      <stop stop-opacity=".2" offset="1"/>
-    </linearGradient>
-    <linearGradient id="linearGradient6" x1="140" x2="140" y1="12" y2="240" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#504945" offset="0"/>
-      <stop stop-color="#3c3836" offset="1"/>
-    </linearGradient>
-    <mask id="lip" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
-      <path d="M128 68.46 70.96 182.54 185.04 182.54ZM128 68.46 128 146.58M70.96 182.54 128 146.58 185.04 182.54" fill="none" stroke="#fff" stroke-width="11.16" stroke-linecap="round" stroke-linejoin="round"/><g fill="#fff"><circle cx="128" cy="68.46" r="24.8"/><circle cx="70.96" cy="182.54" r="24.8"/><circle cx="185.04" cy="182.54" r="24.8"/><circle cx="128" cy="146.58" r="16.12"/></g>
-      <path d="M128 72.46 70.96 186.54 185.04 186.54ZM128 72.46 128 150.58M70.96 186.54 128 150.58 185.04 186.54" fill="none" stroke="#000" stroke-width="11.16" stroke-linecap="round" stroke-linejoin="round"/><g fill="#000"><circle cx="128" cy="72.46" r="24.8"/><circle cx="70.96" cy="186.54" r="24.8"/><circle cx="185.04" cy="186.54" r="24.8"/><circle cx="128" cy="150.58" r="16.12"/></g>
-    </mask>
-  </defs>
-  <path d="m165 12c72 0 85 15 85 87v56c0 70-13 85-85 85h-74c-72 0-85-15-85-85v-56c0-72 13-87 85-87z" fill="url(#linearGradient6)" style="isolation:isolate"/>
-  <g opacity=".3" style="isolation:isolate"><path d="M128 73.46 70.96 187.54 185.04 187.54ZM128 73.46 128 151.58M70.96 187.54 128 151.58 185.04 187.54" fill="none" stroke="#282828" stroke-width="11.16" stroke-linecap="round" stroke-linejoin="round"/><g fill="#282828"><circle cx="128" cy="73.46" r="24.8"/><circle cx="70.96" cy="187.54" r="24.8"/><circle cx="185.04" cy="187.54" r="24.8"/><circle cx="128" cy="151.58" r="16.12"/></g></g>
-  <g style="isolation:isolate"><path d="M128 68.46 70.96 182.54 185.04 182.54ZM128 68.46 128 146.58M70.96 182.54 128 146.58 185.04 182.54" fill="none" stroke="#ebdbb2" stroke-width="11.16" stroke-linecap="round" stroke-linejoin="round"/><g fill="#ebdbb2"><circle cx="128" cy="68.46" r="24.8"/><circle cx="70.96" cy="182.54" r="24.8"/><circle cx="185.04" cy="182.54" r="24.8"/><circle cx="128" cy="146.58" r="16.12"/></g></g>
-  <rect width="256" height="256" fill="#fbf1c7" opacity=".6" mask="url(#lip)" style="isolation:isolate"/>
-  <path d="m91 12c-72 0-85 15-85 87v56c0 70 13 85 85 85h74c72 0 85-15 85-85v-56c0-72-13-87-85-87zm0 4h74c68 0 80 15 80 83v56c0 66-12 81-80 81h-74c-68 0-80-15-80-81v-56c0-68 12-83 80-83z" fill="url(#linearGradient31)" style="isolation:isolate"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="7" y="7" width="242" height="242" rx="54" fill="#212528"/>
+  <g color="#78F0AF">
+  <path d="M52 187V83L128 156L204 83V187M83 112L128 66L173 112" fill="none" stroke="currentColor" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="187" r="22" fill="currentColor"/>
+  <circle cx="128" cy="66" r="19" fill="currentColor"/>
+  <circle cx="204" cy="187" r="22" fill="currentColor"/>
+  </g>
 </svg>

@@ -13,7 +13,7 @@ type RenameSheetProps = {
   onClose: () => void;
   /** "Rename Kitchen Echo". */
   title: string;
-  /** What the name is for: "Shown everywhere in Mesh UI and the eero app". */
+  /** What the name is for: "Shown everywhere in Meshly and the eero app". */
   subtitle?: string;
   label?: string;
   /** The name now ("" for none). */

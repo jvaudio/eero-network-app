@@ -50,7 +50,7 @@ const TOKEN_ERROR_NAMES = new Set([
 ]);
 
 export type AmazonNativeAttemptOptions = {
-  /** Mesh UI version, used in the token-exchange User-Agent. */
+  /** Meshly version, used in the token-exchange User-Agent. */
   appVersion: string;
   /** Optional platform label for the User-Agent, e.g. Windows. */
   platform?: string;
@@ -135,7 +135,7 @@ export function parseUniqueQuery(query: string): Record<string, string> {
     if (!item) continue;
     const eq = item.indexOf("=");
     const key = decodeURIComponent((eq < 0 ? item : item.slice(0, eq)).replace(/\+/g, " "));
-    if (Object.hasOwn(result, key)) throw new BackendError("eero_error", "Amazon returned a sign-in response Mesh UI could not use. Close the window and try again.");
+    if (Object.hasOwn(result, key)) throw new BackendError("eero_error", "Amazon returned a sign-in response Meshly could not use. Close the window and try again.");
     result[key] = eq < 0 ? "" : decodeURIComponent(item.slice(eq + 1).replace(/\+/g, " "));
   }
   return result;

@@ -2,7 +2,7 @@
 
 The eero session token grants full control of the user's network: it can read
 Wi-Fi passwords, cut devices off, reboot every eero, change DNS and delete the
-network. This page is how Mesh UI protects it, and what else it guards, on
+network. This page is how Meshly protects it, and what else it guards, on
 macOS, Windows and Linux alike. The short rules are in `AGENTS.md`; this page
 explains them and adds detail.
 
@@ -38,7 +38,7 @@ explains them and adds detail.
 ### Out of scope
 
 - Malware running as the same OS user with keychain access. It can ask the
-  keychain for the key just as Mesh UI does. Mesh UI does not try to defend
+  keychain for the key just as Meshly does. Meshly does not try to defend
   against code that already runs as the user.
 - A compromised eero cloud or a malicious eero firmware.
 - Physical access to an unlocked session.
@@ -136,7 +136,7 @@ The renderer can write a file only through `window.mesh.saveFile`: text only,
 with a text extension, to a path the user picks in the native save dialog.
 The path stays in main; the renderer gets back only the file name.
 
-Besides eero (and Amazon sign-in), the only host Mesh UI contacts is
+Besides eero (and Amazon sign-in), the only host Meshly contacts is
 `https://open-vsx.org`, and only when the user searches for or adds a
 theme on the Application page. Main does the fetching (`src/main/open-vsx.ts`),
 so the renderer's CSP (`default-src 'self'`) and the window lockdown are
@@ -206,7 +206,7 @@ secrets** switch shared by both (`revealSecrets`, below):
   `access: "full"`: Read only and Changes refuse it whatever the effect.
   Reveal secrets does not apply to it.
 
-`mesh-ui mcp --read-only` and `--allow` still work and can only narrow what
+`meshly mcp --read-only` and `--allow` still work and can only narrow what
 the level allows.
 
 ## Sensitive results
@@ -267,7 +267,7 @@ line each, so a user can attach it to a bug report:
 - Fields: `time`, `surface`, `method`, `path` (ids and MAC-like segments
   replaced by `:id`, no query string), HTTP `status` (null when eero was not
   reached), eero's `meta.error`, `ms`, `outcome` (`ok`, `retry`, `refresh`,
-  `error`), and on failure Mesh UI's error `code` and `message`.
+  `error`), and on failure Meshly's error `code` and `message`.
 - Live rates notes (`outcome: "note"`, no request behind them, #254): after a
   burst, `rates.nextBurstSec` (eero's `next_burst` from the POST) and
   `rates.dueSec`; after each device list read while a burst is known,

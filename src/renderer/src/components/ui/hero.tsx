@@ -29,6 +29,8 @@ type PageHeaderProps = Omit<React.ComponentProps<"div">, "title"> & {
    * aside scrolls inside (Updates & admins' What's new).
    */
   asideFit?: string;
+  /** Split the header into equal columns on wide screens and stack them on narrow screens. */
+  equalColumns?: boolean;
   /** No card: the header sits on the page, divided from what follows by a bottom rule. */
   flat?: boolean;
 };
@@ -38,7 +40,7 @@ function isIcon(icon: unknown): icon is LucideIcon {
   return typeof icon === "function" || (typeof icon === "object" && icon !== null && "render" in icon);
 }
 
-function PageHeader({ title, icon, status, facts, actions, aside, asideFit, flat = false, className, ...props }: PageHeaderProps) {
+function PageHeader({ title, icon, status, facts, actions, aside, asideFit, equalColumns = false, flat = false, className, ...props }: PageHeaderProps) {
   const Icon = isIcon(icon) ? icon : null;
   return (
     <ButtonSizeContext value={HERO_BUTTON_SIZE}>
@@ -47,7 +49,7 @@ function PageHeader({ title, icon, status, facts, actions, aside, asideFit, flat
         className={cn(flat ? "mb-7 border-b" : "rounded-(--hero-radius) border border-border/60 bg-card/40 shadow-xs/5", className)}
         {...props}
       >
-        <div className={cn("flex items-start gap-7", flat ? "pt-6 pb-10" : "px-6 py-[22px]")}>
+        <div className={cn("items-start gap-7", equalColumns && aside ? "grid lg:grid-cols-2" : "flex", flat ? "pt-6 pb-10" : "px-6 py-[22px]")}>
           <div className="flex min-w-0 flex-1 items-start gap-4">
             {Icon ? <IconTile icon={Icon} size="xl" /> : (icon as React.ReactNode)}
             <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -69,7 +71,7 @@ function PageHeader({ title, icon, status, facts, actions, aside, asideFit, flat
                 <div className="absolute inset-0">{aside}</div>
               </div>
             ) : (
-              <div className="flex shrink-0 items-center gap-7">{aside}</div>
+              <div className={equalColumns ? "min-w-0" : "flex shrink-0 items-center gap-7"}>{aside}</div>
             ))}
         </div>
       </div>

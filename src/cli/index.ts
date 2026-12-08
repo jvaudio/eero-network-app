@@ -1,5 +1,5 @@
 /**
- * The `mesh-ui` CLI entry. The Electron host calls `runCli(argv, io, host)`
+ * The `meshly` CLI entry. The Electron host calls `runCli(argv, io, host)`
  * for `--cli` (no window) and exits with the code it returns; `cliMain` does
  * that for a whole process. See docs/architecture/cli.md.
  *
@@ -125,7 +125,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo, host: CliHos
   const args = parseArgs(argv);
   const { flags } = args;
   if (args.error) {
-    io.stderr(`${args.error} See mesh-ui --help.\n`);
+    io.stderr(`${args.error} See meshly --help.\n`);
     return EXIT.usage;
   }
   const name = args.positionals[0];
@@ -143,11 +143,11 @@ export async function runCli(argv: string[], io: CliIo = defaultIo, host: CliHos
   }
   const run = subcommands[name];
   if (!run) {
-    io.stderr(`Unknown command "${name}". See mesh-ui --help.\n`);
+    io.stderr(`Unknown command "${name}". See meshly --help.\n`);
     return EXIT.usage;
   }
   if (STRICT.has(name) && args.unknown.length) {
-    io.stderr(`Unknown option ${args.unknown[0]}. See mesh-ui --help.\n`);
+    io.stderr(`Unknown option ${args.unknown[0]}. See meshly --help.\n`);
     return EXIT.usage;
   }
   if (flags.help && STRICT.has(name) && name !== "help") {
@@ -230,7 +230,7 @@ export function nodeHost(opts: NodeHostOptions = {}): CliHost {
         const backend = createEeroBackend({ secrets: memorySecrets(), origin });
         return createEngine({ backend, commands: opts.commands, settings, surface, host });
       }
-      throw new Error("This build has no live backend. Use --demo, or run mesh-ui through the app.");
+      throw new Error("This build has no live backend. Use --demo, or run meshly through the app.");
     },
     async readStdin() {
       const chunks: Buffer[] = [];

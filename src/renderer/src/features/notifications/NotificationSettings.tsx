@@ -10,7 +10,7 @@
  * `notifications.settings.get` returns, never an eero Plus one; New device
  * joins shows this week's device events), the account's phone alerts
  * (Network goes offline, An eero goes offline; `account.push.set`) and the
- * desktop alert choices kept in Mesh UI's settings. Nothing saves until
+ * desktop alert choices kept in Meshly's settings. Nothing saves until
  * Save: one `notifications.settings.set` with only the changed eero and
  * desktop keys, then `account.push.set` with the changed push keys. The
  * "Saved notification settings" toast's Undo puts every changed key back.

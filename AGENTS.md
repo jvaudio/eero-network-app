@@ -1,10 +1,10 @@
-# Eero Network App
+# Meshly
 
 Use the assigned `EERO-*` Jira key in worktree names, handoffs, and verification.
 The upstream Mesh UI repository remains a reference for inherited behavior and patches. See
 [upstream and distribution](docs/platform/upstream.md) for the exact baseline and sync procedure.
 
-Eero Network App is an Electron desktop app for managing eero mesh networks. It inherits Mesh UI's
+Meshly is an Electron desktop app for managing eero mesh networks. It inherits Mesh UI's
 sidebar, custom titlebar, semantic theme tokens, command engine, and supported platforms.
 
 **Docs** live in [docs/](docs/README.md). Read the relevant architecture, command catalog,
@@ -34,13 +34,13 @@ contract in the same change.
 
 ## Architecture: everything is a command
 
-Mesh UI follows the command model of the Craft apps (Dalica, LightCraft,
+Meshly follows the command model of the Craft apps (Dalica, LightCraft,
 PhotoCraft): every action is a command in one registry, and the UI, CLI and
 MCP server are thin surfaces that all call the same `execute`. Anything a
 person can do in the window, a script or an AI agent can do headless.
 
 ```text
-surfaces   renderer (React UI) · cli (eero-network-app) · mcp (inside the CLI)
+surfaces   renderer (React UI) · cli (meshly) · mcp (inside the CLI)
 host       main (Electron: window, IPC, keychain)  ·  cli (Node host)
 engine     src/core: command registry, execute, session, backends
 backends   eero (live cloud API) · demo (fixtures)
@@ -56,7 +56,7 @@ backends   eero (live cloud API) · demo (fixtures)
     (`network.list`, `device.pause`, `eero.reboot`, `settings.dns.set`).
   - `label`: the English UI label.
   - `params`: a zod schema. It validates input and generates the JSON Schema
-    shown by `eero-network-app commands` and the MCP tool, so it is the params doc.
+    shown by `meshly commands` and the MCP tool, so it is the params doc.
   - `effect`: `query` (reads only) | `write` (changes something, reversible,
     no device goes offline) | `disruptive` (devices go offline, but it can be
     reversed: they come back on their own, as after a restart, a DNS change or
@@ -90,8 +90,8 @@ backends   eero (live cloud API) · demo (fixtures)
   | Surface | How it reaches `engine.execute` |
   | --- | --- |
   | UI | `window.mesh.execute(id, params)` over one IPC channel; `window.mesh.commands()` lists the registry |
-  | CLI | `eero-network-app commands` (registry as JSON), `eero-network-app run <id> --params '{...}' [--confirm]`, `eero-network-app run script.jsonl` (one `{ "id", "params" }` per line, prints each result) |
-  | MCP | `eero-network-app mcp`: one tool per command, named from the id; hints derived from `effect` (`query` is read-only and idempotent, `disruptive` and `destructive` are destructive) |
+  | CLI | `meshly commands` (registry as JSON), `meshly run <id> --params '{...}' [--confirm]`, `meshly run script.jsonl` (one `{ "id", "params" }` per line, prints each result) |
+  | MCP | `meshly mcp`: one tool per command, named from the id; hints derived from `effect` (`query` is read-only and idempotent, `disruptive` and `destructive` are destructive) |
 
   Every surface accepts `--demo` or the inherited `MESH_UI_DEMO=1` flag to run against fixtures.
 - **The UI is thin.** Renderer code never builds eero requests, holds tokens
@@ -157,9 +157,9 @@ of which must hold on macOS, Windows, and Linux:
 - Reuse the primitives in `components/ui/`. When you need a new one, port it
   from T3 Code's `apps/web/src/components/ui/` and trim what we do not use.
 - Dense UI: 14px base, `text-xs` and `text-2xs` for metadata, 8px control radius.
-- Page content is at most 1000px wide on every page, set once by the
-  content column in `RouterOutlet`; pages never set or override their own
-  max width. See `docs/design/design-system.md#page-width`.
+- The content column in `RouterOutlet` fills the main pane inside its
+  shared gutters. Keep pages fluid within that column. See
+  `docs/design/design-system.md#page-width`.
 - The top strip of each pane is the window titlebar (`drag-region`). Interactive
   elements inside it need `no-drag`. Respect `--titlebar-inset-left/right`
   for native window controls.
@@ -278,7 +278,7 @@ building a new chart; port from them rather than inventing a style.
 
 - Run `pnpm check` (typecheck, test, build) locally before calling work done.
   CI runs the same checks for integration changes. The separate package workflow runs on demand.
-- Check behaviour headless first (`eero-network-app run --demo ...`); the window is for
+- Check behaviour headless first (`meshly run --demo ...`); the window is for
   checking looks.
 - UI checks and screenshots run invisibly with `pnpm ui:shot` (demo fixtures,
   or `--fake` for the real eero client against the local fake eero server; no

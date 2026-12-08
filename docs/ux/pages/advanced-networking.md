@@ -82,12 +82,25 @@ The flat page header (`AdvancedHero.tsx`). Title: `Advanced networking`. Status 
 
 ### eero Plus and usage
 
-Open this panel to check the selected network's eligibility, including
-Advanced Security and Ad Blocking, DDNS, Hotspot Backup configuration,
-historical radio analytics, and extended usage. The panel identifies
-demo data and displays the source and range for current WAN usage.
-Network settings are read-only on the provider backend. Eligible demo
-networks can exercise the two security controls independently.
+Open this panel to see the selected network's current WAN usage and the
+configured **Advanced Security** and **Ad Blocking** status reported by eero.
+The security settings are read-only on live networks. Eligible demo networks
+can exercise both controls independently. **Dynamic DNS** and **Hotspot
+Backup** show the configured enabled or disabled state when eero confirms
+it. Backup status reports configuration. Reachability and failover are
+outside the scope of these reads.
+
+Open **Extended data usage** on an eligible network and pick 30 or 90 days
+for the entire network or one profile. The chart uses completed dates in the
+network's time zone. It shows reported download and upload totals alongside
+coverage. Open **Daily readings** for exact values. Unavailable readings are
+shown separately from zero bytes. Demo readings are labeled.
+
+Open **Historical Wi-Fi radio analytics** on an eligible network and choose
+6 or 24 hours, an eero, and a radio band. The chart shows channel busyness
+with 5- or 15-minute averages, average and peak readings, channel numbers,
+and the count of intervals with data. Empty intervals are unavailable.
+The chart uses the network time zone and labels demo readings.
 
 ### Danger zone (subtitle `Restart or delete Maple Street`)
 

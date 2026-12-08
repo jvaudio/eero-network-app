@@ -7,7 +7,7 @@ import type { Eero } from "../../../../core/model";
  * really be plugged into that other eero: eero
  * reports wired devices plugged into it as wired to the gateway, because the
  * eero passes its spare Ethernet ports straight through to the backhaul cable
- * (docs/eero-api/data-model.md, Device). Mesh UI shows it as eero reports it.
+ * (docs/eero-api/data-model.md, Device). Meshly shows it as eero reports it.
  */
 export function WiredBackhaulNote({ eeros, wiredOnGateway }: { eeros: ReadonlyArray<Eero>; wiredOnGateway: number }) {
   if (wiredOnGateway === 0 || !eeros.some((e) => !e.isGateway && e.backhaul === "wired")) return null;

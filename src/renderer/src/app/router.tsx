@@ -83,6 +83,9 @@ function saveLastPath(path: string) {
 
 const currentPath = () => window.location.hash.replace(/^#/, "") || "/";
 
+/** Capture first-run signals before the router records its fallback route. */
+export const launchHome = currentPath() === "/" || currentPath() === "/overview";
+export const newViewProfile = readLastPath() === null;
 let location: Location = resolve();
 
 /** The location for the current hash, redirecting unknown paths. */
@@ -320,14 +323,16 @@ export function RouterOutlet() {
 
   const Page = PAGES[shown.route.id];
   return (
-    <div ref={wrapper} className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={wrapper} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div ref={scroller} data-page-scroll className="topbar-scroll-fade min-h-0 flex-1 overflow-y-auto">
         <div
           key={shown.path}
           ref={page}
+          data-page-content
           aria-busy={switching}
           className={cn(
-            "mx-auto flex max-w-[1056px] flex-col gap-7 px-7 pt-[22px] pb-[100px] transition-opacity",
+            "flex w-full min-w-0 flex-col gap-7 px-7 pt-[22px] transition-opacity",
+            shown.route.id === "network" ? "min-h-full pb-6 [&:has(>[data-fill-network-pane])]:h-full" : "pb-[100px]",
             // In over 300 ms easing both ends (ease-out alone reads as a pop). The fade out is the copy's.
             phase === "in" ? "opacity-100 duration-300 ease-in-out" : "pointer-events-none opacity-0 duration-0",
           )}

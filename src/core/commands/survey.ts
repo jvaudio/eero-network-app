@@ -2,8 +2,8 @@ import { z } from "zod";
 import { CommandError } from "../errors";
 import { POLL } from "../poll";
 import { inspectFloorPlan, maxFloorPlanBytes } from "../rf/floorPlan";
-import { readAssociationHistory } from "../rf/monitoring";
-import { inferRoamingHistory, type RoamingHistoryEvent, type RoamingObservation } from "../rf/roaming";
+import { readAssociationData } from "../rf/monitoring";
+import { projectAssociationHistory, type AssociationTimelineEntry, type RoamingHistoryEvent, type RoamingObservation } from "../rf/roaming";
 import { compareSurveys, exportSurveyComparison, parsePhoneSurveyCapture, surveyRunSchema } from "../rf/survey";
 import { defineCommand, type AnyCommand } from "../spec";
 
@@ -11,9 +11,42 @@ export type DeviceRoamingResult =
   | { status: "available"; events: RoamingHistoryEvent[] }
   | { status: "no-observations" };
 
+export type DeviceAssociationTimeline = { entries: AssociationTimelineEntry[]; events: RoamingHistoryEvent[] };
+
 const demoRoamingDevice = "024d55100001";
 const demoRoamingNetwork = "4821907";
 const minute = 60_000;
+const hour = 60 * minute;
+const day = 1_440 * minute;
+const deviceId = z.string().min(1).max(200);
+
+function demoAssociationData(networkId: string, deviceId: string, now: number) {
+  if (networkId !== demoRoamingNetwork || deviceId !== demoRoamingDevice) return null;
+  // Keep generated sample timestamps stable across routine timeline refreshes.
+  const base = Math.floor(now / hour) * hour - 9 * minute;
+  const scope = { networkId, deviceId, provenance: "demo" } as const;
+  const readings = (offset: number, fields: Partial<RoamingObservation> = {}): RoamingObservation => ({
+    ...scope,
+    kind: "observation",
+    atMs: base + offset * minute,
+    status: "connected",
+    apId: "80011",
+    band: "5",
+    signalDbm: -76,
+    rxMbps: 360,
+    txMbps: 290,
+    ...fields,
+  });
+  const office = { apId: "80012", band: "6", signalDbm: -55, rxMbps: 720, txMbps: 600 } as const;
+  return projectAssociationHistory([
+    readings(0),
+    readings(1, office),
+    readings(2, { status: "offline" }),
+    readings(3, office),
+    { ...scope, kind: "gap", fromMs: base + 4 * minute, toMs: base + 6 * minute, reason: "Demo collector paused" },
+    readings(6, office),
+  ], { ...scope, maxIntervalMs: 2 * minute });
+}
 
 function inspectSurveyPng(base64: string) {
   try {
@@ -82,44 +115,36 @@ export const commands: AnyCommand[] = [
     id: "device.roaming.history",
     label: "Read device roaming history",
     description: "Shows snapshot bounds for inferred roaming and identifies unobserved intervals.",
-    params: z.object({ device: z.string().min(1).max(200) }),
+    params: z.object({ device: deviceId }),
     effect: "query",
     poll: POLL.network,
     run: async (ctx, { device }): Promise<DeviceRoamingResult> => {
       const source = ctx.backend.kind === "demo" ? "demo" : ctx.backend.fake ? "fake" : "eero-cloud";
       const { observations } = await ctx.monitoring.read(ctx.net);
-      const events = readAssociationHistory(observations, {
-        networkId: ctx.net, deviceId: device, source, now: ctx.now(),
-      });
-      if (events) return { status: "available", events };
+      const now = ctx.now();
+      const association = readAssociationData(observations, { networkId: ctx.net, deviceId: device, source, now });
+      if (association) return { status: "available", events: association.history };
       if (source !== "demo") return { status: "no-observations" };
-      if (ctx.net !== demoRoamingNetwork || device !== demoRoamingDevice) return { status: "available", events: [] };
-      const base = Math.floor(ctx.now() / minute) * minute - 9 * minute;
-      const scope = { networkId: ctx.net, deviceId: device, provenance: "demo" } as const;
-      const readings = (offset: number, fields: Partial<RoamingObservation> = {}): RoamingObservation => ({
-        ...scope,
-        kind: "observation",
-        atMs: base + offset * minute,
-        status: "connected",
-        apId: "80011",
-        band: "5",
-        signalDbm: -76,
-        rxMbps: 360,
-        txMbps: 290,
-        ...fields,
-      });
-      const office = { apId: "80012", band: "6", signalDbm: -55, rxMbps: 720, txMbps: 600 } as const;
-      return {
-        status: "available",
-        events: inferRoamingHistory([
-          readings(0),
-          readings(1, office),
-          readings(2, { status: "offline" }),
-          readings(3, office),
-          { ...scope, kind: "gap", fromMs: base + 4 * minute, toMs: base + 6 * minute, reason: "Demo collector paused" },
-          readings(6, office),
-        ], { ...scope, maxIntervalMs: 2 * minute }),
-      };
+      return { status: "available", events: demoAssociationData(ctx.net, device, now)?.history ?? [] };
+    },
+  }),
+  defineCommand({
+    id: "device.association.timeline",
+    label: "Read client connection history",
+    description: "Reads client association samples and collection gaps from the selected network's local monitoring history.",
+    params: z.object({ device: deviceId, range: z.enum(["day", "week"]).optional() }),
+    effect: "query",
+    poll: POLL.network,
+    run: async (ctx, { device, range }): Promise<DeviceAssociationTimeline> => {
+      const source = ctx.backend.kind === "demo" ? "demo" : ctx.backend.fake ? "fake" : "eero-cloud";
+      const { observations } = await ctx.monitoring.read(ctx.net);
+      const now = ctx.now();
+      const from = now - (range === "week" ? 7 : 1) * day;
+      const association = readAssociationData(observations, { networkId: ctx.net, deviceId: device, source, now })
+        ?? (source === "demo" ? demoAssociationData(ctx.net, device, now) : null);
+      const entries = association?.timeline.filter((entry) => entry.kind === "sample" ? entry.sample.atMs >= from : entry.endMs > from) ?? [];
+      const events = association?.history.filter(({ kind, endMs }) => kind === "gap" ? endMs > from : endMs >= from) ?? [];
+      return { entries, events };
     },
   }),
 ];

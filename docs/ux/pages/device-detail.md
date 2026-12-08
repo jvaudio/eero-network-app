@@ -97,7 +97,7 @@ and next device in the Devices table's order. Sidebar item Devices stays active.
    spacing), the two columns 28px apart.
 5. **Icon sheet** (from the icon in the hero), a clean
    sheet (no divider lines): header the current icon, "Icon", "The icon for
-   Kitchen Echo, shown everywhere in Mesh UI and the eero app". Body: only
+   Kitchen Echo, shown everywhere in Meshly and the eero app". Body: only
    the device type grid of 32 icons in 8 columns (no field label; the picked
    tile is marked). Footer: Cancel, Save (`device.type.set`, toast with
    Undo).
@@ -156,7 +156,7 @@ cause of a transition are unknown between snapshots.
 | Reservations & ports → | - | - | No | Reservations & ports |
 | Trash on a forward | `forward.remove {forward}` | write | Yes, UI inline ("Remove Web dev server? Port 8080 closes.") | Row removed; toast with Undo (`forward.add` with the same fields) |
 | Switch on a disabled forward | `forward.update {forward, enabled}` | write | No | Row enabled or disabled |
-| Open a port… | `forward.add {device, description, externalPort, protocol}` (creates the reservation first if needed) | write | No | Sheet with name, port or range, protocol; if the device has no reservation, the sheet says "Port forwards need a reserved address. Mesh UI will reserve 192.168.4.23." and runs both |
+| Open a port… | `forward.add {device, description, externalPort, protocol}` (creates the reservation first if needed) | write | No | Sheet with name, port or range, protocol; if the device has no reservation, the sheet says "Port forwards need a reserved address. Meshly will reserve 192.168.4.23." and runs both |
 
 ## States
 

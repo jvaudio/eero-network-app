@@ -6,7 +6,7 @@
  *   node scripts/appimage-update-info.mjs <dir>
  *
  * For every *.AppImage directly in <dir>:
- * 1. Writes `gh-releases-zsync|<owner>|<repo>|latest|Eero-Network-App-*-<arch>.AppImage.zsync`
+ * 1. Writes `gh-releases-zsync|<owner>|<repo>|latest|Meshly-*-<arch>.AppImage.zsync`
  *    into the runtime's empty 1 KB `.upd_info` ELF section, in place, so the
  *    file size does not change.
  * 2. Swaps the AppImage's old sha512 for the new one in the latest*.yml and
@@ -81,9 +81,9 @@ const updateFiles = readdirSync(dir).filter((n) => /^(latest|beta).*\.yml$/.test
 
 for (const name of files) {
   const file = join(dir, name);
-  const arch = /^Eero-Network-App-.+-([^-]+)\.AppImage$/.exec(name)?.[1];
+  const arch = /^Meshly-.+-([^-]+)\.AppImage$/.exec(name)?.[1];
   if (!arch) throw new Error(`unexpected AppImage name ${name}`);
-  const info = `gh-releases-zsync|${owner}|${repo}|latest|Eero-Network-App-*-${arch}.AppImage.zsync`;
+  const info = `gh-releases-zsync|${owner}|${repo}|latest|Meshly-*-${arch}.AppImage.zsync`;
 
   const fd = openSync(file, "r+");
   try {

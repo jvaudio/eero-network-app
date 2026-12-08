@@ -201,7 +201,7 @@ page too, with what eero reports for it:
 - Port actions come only from the port's `actions[]` in
   `eero.ports.get`; never offer one that is not listed. They can cut power
   or data to wired gear, hence disruptive.
-- `eero.remove` resets the eero and cannot be undone from Mesh UI; adding it
+- `eero.remove` resets the eero and cannot be undone from Meshly; adding it
   back needs the mobile app.
 - Location presets mirror the eero app's room list; Custom opens the input
   with the text selected.
@@ -234,7 +234,7 @@ page too, with what eero reports for it:
 - MANUAL: remove an eero only if one is spare and can be re-added with the
   eero app | eero detail, Remove, type the name, Remove from network | the
   eero leaves the network and resets | destructive: cannot be undone from
-  Mesh UI; re-adding needs the eero app.
+  Meshly; re-adding needs the eero app.
 - Nightlight on a non-Beacon fails `bad_params` in core ("Office has no
   nightlight. Only eero Beacon has one."), before any request. Its write
   shape is from the open source clients (every captured eero has

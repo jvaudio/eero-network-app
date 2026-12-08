@@ -1,6 +1,6 @@
 # Build and release
 
-Eero Network App builds with electron-vite and packages with electron-builder. The builder version is pinned in the `dist` and `dist:dir` package scripts. Both scripts pass `--publish never`.
+Meshly builds with electron-vite and packages with electron-builder. The builder version is pinned in the `dist` and `dist:dir` package scripts. Both scripts pass `--publish never`.
 
 ## Local checks
 
@@ -19,9 +19,9 @@ The package smoke uses a throwaway user-data directory with demo data for the CL
 
 | OS | Architectures | Artifacts |
 | --- | --- | --- |
-| macOS | Universal, Apple silicon and Intel | `Eero-Network-App-<v>-universal.dmg`, `Eero-Network-App-<v>-universal-mac.zip` |
-| Windows | x64 and arm64 | `Eero-Network-App-Setup-<v>-<arch>.exe`, `Eero-Network-App-<v>-<arch>-portable.zip` |
-| Linux | x64 and arm64 | `Eero-Network-App-<v>-<arch>.AppImage`, `eero-network-app_<v>_<arch>.deb`, `eero-network-app-<v>.<arch>.rpm` |
+| macOS | Universal, Apple silicon and Intel | `Meshly-<v>-universal.dmg`, `Meshly-<v>-universal-mac.zip` |
+| Windows | x64 and arm64 | `Meshly-Setup-<v>-<arch>.exe`, `Meshly-<v>-<arch>-portable.zip` |
+| Linux | x64 and arm64 | `Meshly-<v>-<arch>.AppImage`, `meshly_<v>_<arch>.deb`, `meshly-<v>.<arch>.rpm` |
 
 ## Identity
 
@@ -45,17 +45,17 @@ Linux deb and rpm include keyring support through their dependencies. Package si
 
 | Package | Launcher |
 | --- | --- |
-| macOS | `Contents/Resources/bin/eero-network-app` or use **Install CLI** to create the symlink in `/usr/local/bin` |
-| Windows installer | `bin/eero-network-app.cmd`, added to the user PATH |
-| Windows portable | Run `bin/eero-network-app.cmd` from the unpacked folder |
-| Linux deb and rpm | `/usr/bin/eero-network-app` |
-| Linux AppImage | **Install CLI** creates `~/.local/bin/eero-network-app` |
+| macOS | `Contents/Resources/bin/meshly` or use **Install CLI** to create the symlink in `/usr/local/bin` |
+| Windows installer | `bin/meshly.cmd`, added to the user PATH |
+| Windows portable | Run `bin/meshly.cmd` from the unpacked folder |
+| Linux deb and rpm | `/usr/bin/meshly` |
+| Linux AppImage | **Install CLI** creates `~/.local/bin/meshly` |
 
 ## CI
 
 The `CI` workflow uses the frozen lockfile, typecheck, tests, and production build on Linux, macOS, and Windows for pull requests to `eero/integration` and commits on that branch. Use those three successful jobs as required checks when the approved repository is set up. The repository owner must apply the branch ruleset and require review before enabling remote integration. The coordinating chat serializes local integration in the meantime.
 
-The separate **Package verification** workflow is manual. It builds an unpacked package, runs the synthetic CLI, MCP, and renderer smoke, takes a headless demo Overview screenshot, and builds the installers. Linux runs on x64 and arm64 and includes the keychainless fixture. CI grants read-only repository access. By default, builds and screenshots stay on the runners. On the approved public fork, an authorized maintainer can opt in to uploading installer and update metadata as workflow artifacts. This workflow has no GitHub Release job.
+The separate **Package verification** workflow runs on release branches and can also be dispatched manually. It builds an unpacked package, runs the synthetic CLI, MCP, and renderer smoke, takes a headless demo Overview screenshot, and builds the installers. Linux runs on x64 and arm64 and includes the keychainless fixture. CI grants read-only repository access. On the approved public fork, release branch runs upload installers and update metadata as workflow artifacts. Manual runs upload them when the maintainer opts in. This workflow has no GitHub Release job.
 
 The Windows x64 job builds the NSIS installers and portable ZIPs for both Windows architectures.
 The separate `win-arm64` job uses `windows-11-arm` to run the same synthetic smoke checks and

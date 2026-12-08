@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("public fork update provider", () => {
   it.each([
     ["missing metadata", null, false, stable, "latest"],
-    ["upstream metadata", "provider: github\nowner: pkkid\nrepo: mesh-ui\nprivate: true\n", true, beta, "beta"],
+    ["upstream metadata", "provider: github\nowner: pkkid\nrepo: meshly\nprivate: true\n", true, beta, "beta"],
     ["different host metadata", "provider: github\nhost: elsewhere.invalid\nowner: other\nrepo: other\n", false, stable, "latest"],
   ] as const)("%s only checks the authorized fork", async (_name, metadata, allowPrerelease, version, channel) => {
     const dir = await mkdtemp(path.join(tmpdir(), "eero-update-feed-"));
@@ -28,7 +28,7 @@ describe("public fork update provider", () => {
       vi.stubEnv("GITHUB_TOKEN", "synthetic-github-token");
       const app = {
         version: "1.1.0-beta.3",
-        name: "Eero Network App",
+        name: "Meshly",
         isPackaged: true,
         appUpdateConfigPath,
         userDataPath: dir,

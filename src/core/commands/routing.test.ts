@@ -655,7 +655,7 @@ describe("routing writes (fake eero server)", () => {
     expect(fake.writes.length).toBe(before);
   });
 
-  /** Removes rows from the fake as the eero app would, behind Mesh UI's back. */
+  /** Removes rows from the fake as the eero app would, behind Meshly's back. */
   const removeElsewhere = (fake: ReturnType<typeof createFakeEero>, kind: "reservations" | "forwards" | "pinholes", id: string) => {
     const routing = fake.state.networks.get("100001")?.routing;
     const list = routing?.[kind];

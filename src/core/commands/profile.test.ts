@@ -709,7 +709,7 @@ describe("scheduled pauses (demo)", () => {
 
   it("still edits schedules eero already has under one name, by id; the name alone is ambiguous", async () => {
     const { backend, engine } = demo();
-    // Made outside Mesh UI (the eero app allows it), straight on the backend.
+    // Made outside Meshly (the eero app allows it), straight on the backend.
     const twin = await backend.profile.addSchedule("4821907", "9103", { name: "Bedtime", days: ["SAT"], start: "10:00", end: "11:00", enabled: true });
     expect(await engine.execute("profile.schedule.update", { profile: "Mia", schedule: twin.id, enabled: false })).toMatchObject({ ok: true, result: { id: twin.id, enabled: false } });
     expect(issue(await engine.execute("profile.schedule.update", { profile: "Mia", schedule: "Bedtime", enabled: false }))?.detail?.issues?.[0]?.path).toBe("schedule");
@@ -775,6 +775,11 @@ describe("scheduled pauses (fake eero server)", () => {
   });
 
   it("updates with PUT {profile}/schedules/{id}, sending every field with days as Monday..Sunday even when eero stored lowercase names", async () => {
+    // Use a Wednesday so this request-shape test never enables a schedule that applies now.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-18T12:00:00-05:00") });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { fake, engine } = start();
     // Mia's Homework (id 2) is stored as ["monday", "friday"] on the fake.
     const r = await engine.execute<M.Schedule>("profile.schedule.update", { profile: "Mia", schedule: "Homework", enabled: true, end: "18:30" });

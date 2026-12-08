@@ -47,7 +47,7 @@ export function EerosList() {
     : "-";
 
   return (
-    <Section title="eeros" description={description} className="gap-[15px]" tools={<SectionLink to={pathFor("eeros")}>View topology</SectionLink>}>
+    <Section title="eeros" description={description} className="gap-[15px]" tools={<SectionLink to={pathFor("network")}>View topology</SectionLink>}>
       {eeros.error && !eeros.data ? (
         <SectionError what="eeros" error={eeros.error} onRetry={() => void eeros.refetch()} />
       ) : !eeros.data ? (

@@ -1,6 +1,6 @@
 # Commands
 
-Everything a person can do in Mesh UI is a command. The UI, the CLI and the
+Everything a person can do in Meshly is a command. The UI, the CLI and the
 MCP server list the same registry and call the same `engine.execute`. This
 page defines the command spec and lists every command. Endpoint details come
 from [../eero-api/endpoints.md](../eero-api/endpoints.md) (the research copy is
@@ -16,7 +16,7 @@ type Effect = "query" | "write" | "disruptive" | "destructive";
 type CommandSpec<P extends z.ZodTypeAny, R> = {
   id: string;                 // "device.pause"
   label: string;              // "Pause device", English UI label
-  description?: string;       // one or two sentences for the palette, `mesh-ui commands` and the MCP tool
+  description?: string;       // one or two sentences for the palette, `meshly commands` and the MCP tool
   icon?: string;              // lucide icon name for the palette and menus ("pause")
   params: P;                  // zod schema, also the JSON Schema for CLI and MCP
   effect: Effect;
@@ -37,7 +37,7 @@ Field notes (this is the one place they are defined):
 
 - `description`: plain English, says what happens and to whom ("Pauses
   internet for the device. It stays connected to Wi-Fi."). It becomes the
-  MCP tool description and the `mesh-ui commands` help. For `disruptive` and
+  MCP tool description and the `meshly commands` help. For `disruptive` and
   `destructive` commands it names the outage or loss.
 - `icon`: a lucide icon name. Core stores only the string; the renderer maps
   it to the component. Optional; the palette falls back to the area icon.
@@ -58,7 +58,7 @@ Field notes (this is the one place they are defined):
   that must be true. Every write, disruptive and destructive command declares
   one (`{ area: null }` when nothing limits it, as for sign-in and app-local
   settings); `src/core/spec.test.ts` fails otherwise. The registry lists it
-  as `gate` (defaults filled in, `null` for queries) in `mesh-ui commands`,
+  as `gate` (defaults filled in, `null` for queries) in `meshly commands`,
   the MCP tool list and `window.mesh.commands()`, and the palette and pages
   dim from it ([ui.md](ui.md), Gates). Destructive commands are also owner
   only. The engine and eero still have the last word.
@@ -263,15 +263,22 @@ so each stays out of the eero backend until one is found (M6.7).
 
 | id | params | effect | notes |
 | --- | --- | --- | --- |
+| `plus.network.get` | `{}` | q | Resolve feature grants and read configured Advanced Security, Ad Blocking, Dynamic DNS, and Hotspot Backup. Uses the eero entitlement, DNS policy, and password-free backup status endpoints when supported. The DDNS hostname and backup device credentials are excluded. |
+| `plus.radio.history` | `{ hours?: 6 or 24 }` | q | Read `GET {net}/channel_utilization` for an eligible routed network. Returns channel busyness by eero and radio, with average, peak, channel numbers, and 5- or 15-minute averages. Missing intervals are null. No background poll. |
 | `plus.profile.get` | `{ profile: Ref }` | q | Read independent category and domain list availability, with policy values when readable. |
-| `plus.profile.preview` | `{ profile: Ref, list: "allow" or "block", text: string }` | q | Inspect up to 1,000 nonblank domain rows. Validates and normalizes domains, classifies duplicates and known conflicts, and returns pasteable current list text when readable. |
-| `plus.categories.set` | `{ profile: Ref, categories: string[] }` | w | Demo. Replace the selected categories and verify the resulting policy. |
-| `plus.domains.apply` | `{ profile: Ref, list: "allow" or "block", text: string }` | w | Demo. Revalidate and compare current lists, apply at most 50 adds serially, and return the verified additions and pending domains. Reapplying the remaining text is safe after interrupted verification. |
-| `plus.domains.remove` | `{ profile: Ref, list: "allow" or "block", domain: string }` | w | Demo. Remove an entry and verify its absence. |
+| `plus.profile.preview` | `{ profile: Ref, list: "allow" or "block", text: string, importRules?: boolean }` | q | Inspect up to 1,000 rows. Validates and normalizes domains, classifies duplicates and known conflicts, and returns pasteable current list text when readable. Opt into parsing hosts entries and simple ad-block domain rules. |
+| `plus.domains.export` | `{ profile: Ref, list: "allow" or "block" }` | q | Export the current readable profile list as normalized text. |
+| `plus.categories.set` | `{ profile: Ref, categories: string[], expected?: string[] }` | w | Compare the optional baseline, send each changed provider field separately, and read back the resulting category selection. |
+| `plus.domains.apply` | `{ profile: Ref, list: "allow" or "block", text: string }` | w | Revalidate and compare current lists, apply at most 50 adds serially, and return the verified additions and pending domains. Reapplying the remaining text is safe after interrupted verification. |
+| `plus.domains.remove` | `{ profile: Ref, list: "allow" or "block", domain: string }` | w | Remove one profile-scoped entry and verify its absence. |
+| `plus.domains.remove_batch` | `{ profile: Ref, list: "allow" or "block", domains: string[] }` | w | Re-read the list, remove up to 50 selected entries serially, and return verified removals and pending entries. A retry skips entries already absent. |
 | `plus.security.set` | `{ feature: "advancedSecurity" or "adBlocking", enabled: boolean }` | w | Demo. Change one control and verify the resulting state. |
 
-The provider registry exposes the queries. The Plus evidence matrix records
-the prerequisites for enabling further operations.
+Live profile writes require a routed network, applicable feature flags, an
+active provider entitlement, and current owner permissions. The domain writer
+checks the combined list for scope and keeps shared rules in place. Network
+security changes remain demo-only. The Plus evidence matrix records the
+prerequisites for other operations.
 [Capability evidence](../eero-api/plus-capability-evidence.md)
 
 ### Site inventory (`commands/ops.ts`)
@@ -284,6 +291,7 @@ the prerequisites for enabling further operations.
 
 | id | label | params | effect | eero endpoint(s) | notes |
 | --- | --- | --- | --- | --- | --- |
+| `usage.extended` | Extended data usage | `{ days?: 30 or 90, profile?: Ref }` | q | `GET {net}/data_usage` or `GET {net}/data_usage/profiles/{id}` | Daily eero Plus WAN usage for the entire network or one authorized profile. Returns completed local calendar dates with separate download and upload byte counts. Missing or conflicting readings are null. A recoverable window failure can return partial coverage. No background poll. |
 | `internet.get` | Internet connection | `{ format?: "json" \| "text" }` | q | `GET {net}` (`geo_ip`, `ip_settings`, `lease`, `wan_type`, `gateway_ip`, `connection`, `ipv6_lease`, `dns`, `speed`), gateway from `GET {net}/eeros` | `Internet` model: ISP, public IPs, WAN type, lease renew time (`lease.dhcp.renews_on`, else `expires_on`; field unverified), double NAT, DNS in use, gateway port speed, plan speed from app settings, and the hero `verdict` built in core from status, last test and plan (`down` "... is down", `steady` "... is fast and steady" or just the ISP name ("Internet" if unknown) without a test or plan, `slow` "... is slower than your plan"). `format: "text"` returns the plain-text block for "Copy details". |
 | `speedtest.run` | Run speed test | `{}` | w | `POST {net}/speedtest` (`resources.speedtest`; empty JSON, 202) | Returns `SpeedTestRun { networkId, startedAt, resultAt }` (`resultAt` = start + 60 s). Invalidates `speedtest` and `network` now, and again at `resultAt`. One test at a time per network, shared by every process on one config dir (the app and a CLI, M6.10): another start answers `rate_limited` (`retryAfterSec` to the 3 minute give-up) until a `speedtest.history` read sees a result dated from the start (10 s clock skew allowed) and newer than any result read before the start, or 3 minutes pass. The eero backend (live or fake) with a config dir keeps the lock in `<configDir>/locks/speedtest-<network id>.json`, `{since, after}` in engine-clock ms, written to a temp file and hard-linked into place so taking it is atomic; an expired or unreadable file counts as free, and an eero refusal frees it. Demo, and any engine with no config dir, keep it in memory. While a test runs, a history read without its result is cached for only 5 s. Uses the WAN for about 30 s. |
 | `speedtest.history` | Speed test history | `{ range?: "week" \| "month" \| "all", limit?: 1..200, format? }` | q | `GET {net}/speedtest?startTime&endTime&limit` | `SpeedHistory`: `SpeedTest[]` newest first for the last 7 days (default), 30 days or everything eero keeps (about a year; eero returns at most 100 tests per read), 7-day averages whatever the range, and `running` (the `SpeedTestRun` still waiting for its result, else null; the UI adopts it so a test started from the palette or before a reload shows as running). `format: "csv"` is the Export CSV button. |
@@ -353,6 +361,7 @@ ENABLE_POE | DISABLE_POE | RESTART_POWER`. Node-wide
 | `survey.run.validate` | App | Annotated run with a plan digest, placements, points, and readings | Complete validated survey run. |
 | `survey.compare` | App | Before and after runs | Comparison or a reason the runs cannot be compared, plus a portable report for comparable runs. |
 | `device.roaming.history` | Network | Device ID | Inferred changes bounded by observation times, observed connectivity states, and gaps in retained association history. Demo mode includes a seeded history for Alex's MacBook Pro on Maple Street. |
+| `device.association.timeline` | Network | Device ID and optional `range` (`day` by default or `week`) | Retained connection samples, including steady and wired associations, plus collection gaps and observed changes. Samples have a recording time, attachment, Wi-Fi band, and nullable signal and link rates. Empty history returns empty arrays. |
 
 These queries apply no provider writes. Survey input and image bytes stay in the app's local processes. Roaming reads the selected network's local monitoring partition and does not perform an additional device inventory read.
 
@@ -364,7 +373,7 @@ These queries apply no provider writes. Survey input and image bytes stay in the
 | `profile.get` | Profile | `{ profile: Ref }` | q | `GET {profile}` | `profile: "unassigned"` gives Unassigned (eero's `default: true` profile, found in `GET {net}/profiles`) as id `unassigned`, name Unassigned, with the list's devices and pause and the default profile's schedules. `ProfileDetail`: `Profile` with devices and schedules, plus `today` (date, zone, minute and this profile's `PauseSegment`s, as in `profile.list`), so profile detail can draw a manual pause. Schedules come from the profile's own `schedule[]`: `GET {profile}/schedules` is a 404 on a real network although `resources.schedules` names it ([endpoints.md section 17](../eero-api/endpoints.md)). |
 | `profile.create` | Add a profile | `{ name: string(1..32), devices?: Ref[] }` | w | `POST {net}/profiles` JSON `{name, paused: false, devices: [{url}]}` | Names are trimmed and unique (case-insensitive, since names are refs): a taken name is `bad_params` on `name`. |
 | `profile.rename` | Rename profile | `{ profile: Ref, name: string(1..32) }` | w | `PUT {profile}` JSON `{name}` | Same name rule as create. |
-| `profile.pause` | Pause profile | `{ profile: Ref }` | d | `PUT {profile}` JSON `{paused: true}` | Lasts until resumed. eero has no timed pause, so Mesh UI offers none and the engine keeps no resume timers. Disruptive: needs `confirm`; the message says how many devices go offline. |
+| `profile.pause` | Pause profile | `{ profile: Ref }` | d | `PUT {profile}` JSON `{paused: true}` | Lasts until resumed. eero has no timed pause, so Meshly offers none and the engine keeps no resume timers. Disruptive: needs `confirm`; the message says how many devices go offline. |
 | `profile.resume` | Resume profile | `{ profile: Ref }` | w | `PUT {profile}` JSON `{paused: false}` | During a scheduled pause, eero keeps the profile online until the next schedule. |
 | `profile.devices.set` | Profile devices | `{ profile: Ref, devices: Ref[] }` | w | `PUT {profile}` JSON `{devices: [{url}]}` | Replaces the whole list. Asks first (`confirmWhen`) when the run would take devices offline. |
 | `profile.delete` | Delete profile | `{ profile: Ref }` | x | `DELETE {profile}` | Devices become unassigned, schedules go, pause lifts. The `needs_confirm` message names the profile and its device count; result `{deleted, name}`. |
@@ -386,7 +395,7 @@ network (2026-11-13) eero returns its own Unassigned group as a profile with
 out of the profile list, so its devices count as Unassigned in `profile.list`
 and the usage Unassigned series. The eero app
 can schedule pauses for its Unassigned group (eeroOS 7.12.4+), but no client
-we studied shows the endpoint, so Mesh UI leaves Unassigned schedules out.
+we studied shows the endpoint, so Meshly leaves Unassigned schedules out.
 
 Writing `schedule`, filters or blocked apps onto the profile object is a
 silent no-op (FF); schedule writes go through `{profile}/schedules` (POST,
@@ -419,7 +428,7 @@ endpoint).
 | `wifi.get` | Wi-Fi | `{}` | q | `GET {net}` (`name`, `wpa3`, `temporary_flags`), `GET {net}/wpa3_per_band` (404 on older firmware: the `wpa3` switch stands in), `GET {net}/eeros` (`bands`, `radio_channel_stats`), `GET {net}/devices` | `WifiSettings`: SSID, security per band (6 GHz always WPA3; a band no eero has is null and left out of `bands`), bands with clients, widths, channels (5 GHz low and high both kept), the 2.4 GHz only flag and its expiry. No password. Topic `wifi`, polled every 60 s (TTL 30 s). `wpa2OnlyDevices` is an estimate: devices whose link used WPA2 on a band offering WPA2 + WPA3. |
 | `wifi.health` **(added)** | Signal | `{}` | q | none of its own: `device.list` and `eero.list` | `commands/signal.ts`. `WifiHealth`: connected wireless devices that report a signal, per signal quality (excellent at -55 dBm or better, good to -65, fair to -75, weak below; `SIGNAL_DBM` in `core/signal.ts`) with the median dBm, overall and per band; median and best link speed (download) per band; the 5 weakest devices with their band and eero; a histogram of devices per 5 dBm from -90 to -40 (ends open); devices per Wi-Fi generation (7, 6E, 6, 5, 4, unknown; from the link standard, Wi-Fi 6 on 6 GHz counted as 6E); each eero (model, devices) with one entry per radio by band (channel, width, channel utilisation, transmit power, devices; 5 GHz low and high are two entries) and the busiest radio; `points`, every device (eero, band, dBm, quality, link speed, generation, retries, SNR, and `maxMbps` / `headroomPct`, the top rate its generation, width and streams allow); `mesh`, each eero's link to the mesh (backhaul, upstream, hop, bars, quality) with its devices, weak count and median; `load`, devices and median per eero and band; and `advice` (`SignalAdvice`): a weak mesh link (with its weak devices), weak devices on a healthy eero, a radio at least 50% busy, devices resending over 10% with a signal of -70 dBm or better, and eeros sharing channels (a Wi-Fi linked eero on its parent's channel is by design and does not count). A snapshot: eero keeps utilisation history for eero Plus only. Every run also records a signal sample for `wifi.history`. Topic `devices`, polled every 60 s. Signal page. |
 | `wifi.insights` **(added)** | Signal insights | `{}` | q | `GET /2.4/.../placement/wifi_generation_scan` (via `coverage.upgrade_report`'s backend call), `device.list`, `eero.list` | `commands/signal.ts`. `WifiInsights`: the upgrade report joined per device to `wifi.health`. `flows`: devices per (newest generation supported, generation connected with). `heldBack`: devices below what they support, by reason (`weak_signal`, `on_24`, `no_6ghz_radio`, `on_5_near_6`, `other`). `advice`: `wifi.health`'s plus `stuck_on_24` (on 2.4 GHz at -65 dBm or better, supports newer, its eero has 5 GHz) and `could_use_6ghz`, most useful first (problems before notes, then most devices). Without the report (a /2.4/ 404 or failure) `report` is false, `flows` and `heldBack` are empty and only `wifi.health`'s advice comes back. Topic `devices`, read on load. Signal page. |
-| `wifi.history` **(added)** | Signal history | `{minutes?: 5..240, limit?: 1..50, device?: ref}` | q | `device.list` (to take a sample now) | `src/core/signalHistory.ts`. `SignalHistory`: each wireless device's dBm as Mesh UI sampled it while running, one sample whenever a command reads the device list (`device.list`, `wifi.health`, `wifi.insights`, `wifi.history`), at most every 20 s, kept 4 hours in memory per engine, never written to disk (it holds device names). The devices that most need a look first (most drops, then weakest median), default 6, over the last 60 minutes by default; each with its samples (null while not connected), drops, median, min and max. Empty in a one-off CLI run; in demo mode the first read back-fills an invented hour. Topic `devices`, polled every 60 s. Signal page. |
+| `wifi.history` **(added)** | Signal history | `{minutes?: 5..240, limit?: 1..50, device?: ref}` | q | `device.list` (to take a sample now) | `src/core/signalHistory.ts`. `SignalHistory`: each wireless device's dBm as Meshly sampled it while running, one sample whenever a command reads the device list (`device.list`, `wifi.health`, `wifi.insights`, `wifi.history`), at most every 20 s, kept 4 hours in memory per engine, never written to disk (it holds device names). The devices that most need a look first (most drops, then weakest median), default 6, over the last 60 minutes by default; each with its samples (null while not connected), drops, median, min and max. Empty in a one-off CLI run; in demo mode the first read back-fills an invented hour. Topic `devices`, polled every 60 s. Signal page. |
 | `wifi.password.get` | Reveal Wi-Fi password | `{}` | q, sensitive | `GET {net}` (`password`, in the clear) | `{ ssid, password }`; `password` null on an open network. Only on explicit reveal or copy. Never cached. |
 | `wifi.name.set` | Rename Wi-Fi | `{ name: string }` 1 to 32 bytes (UTF-8), not blank, not the guest network's name | d | `PUT {net}/settings` form `name` | `WifiSettings`. Every wireless device must reconnect; the `needs_confirm` message is the `wifi.impact` summary. Invalidates `settings`, `network`. |
 | `wifi.password.set` | Change Wi-Fi password | `{ password: string(8..63) }` printable ASCII | d | `PUT {net}/password` form `password` | `WifiSettings`, never the password. Main network can not be made open; `DELETE {net}/password` is not exposed. The audit log removes `password`; a reveal right after reads eero again (credential bypass). Invalidates `settings`. |
@@ -620,13 +629,13 @@ and eero alerts first and sends at most 5 per poll.
 | `app.access.set` **(added)** | Command line and agent access | `{ cli?, mcp?, secrets? }`: `cli` and `mcp` each `off`, `read`, `changes` or `full`, `secrets` a boolean (at least one) | w | none | Sets `cliAccess`, `mcpAccess` and `revealSecrets` in `settings.json` ([security.md](security.md#access-levels)). Window only: hidden from MCP and `bad_params` from the CLI, so an agent cannot raise its own access. Returns `AppSettings`. |
 | `app.audit.list` **(added)** | Recent CLI and agent commands | `{ limit?: 1..200 }` (default 20) | q | none | `AuditList` from `audit.jsonl` in the config dir for the Settings "This week" list: newest entries, a count per local day, refused with `needs_confirm`, `mcpLastAt`. Entry format, redaction and cap are in [security.md](security.md#audit-log); never results. Polled every 60 s. Reading lands in M6.6 (`readAudit`); until then an empty week. |
 | `app.update.check` **(added)** | Check for updates | `{}` | w | none | Checks now; returns `UpdateStatus`. Window only. |
-| `app.update.install` **(added)** | Restart to update | `{}` | w | none | Restarts Mesh UI (only the app, never the network) to install a downloaded update; `bad_params` unless the state is `ready`. Never runs on its own. Window only. Returns `{ restarting: true, version }`. |
+| `app.update.install` **(added)** | Restart to update | `{}` | w | none | Restarts Meshly (only the app, never the network) to install a downloaded update; `bad_params` unless the state is `ready`. Never runs on its own. Window only. Returns `{ restarting: true, version }`. |
 | `app.log.show` **(added)** | Show eero request log | `{}` | w | none | Shows `eero-requests.jsonl` in the system file manager (its folder when there is no log yet), for a bug report. Contents in [security.md](security.md#eero-request-log). Window only. Returns `{ path, exists }`. |
-| `app.demo.set` **(added)** | Demo mode | `{ enabled: boolean }` | w | none | "Try demo mode" and leaving it: relaunches Mesh UI with or without the demo backend. Already in that mode: `{ demo, restarting: false }`, no relaunch. Window only. |
+| `app.demo.set` **(added)** | Demo mode | `{ enabled: boolean }` | w | none | "Try demo mode" and leaving it: relaunches Meshly with or without the demo backend. Already in that mode: `{ demo, restarting: false }`, no relaunch. Window only. |
 
 "Window only": these need the window's host actions (`HostInfo.actions`
 in `spec.ts`, given by `src/main/host-actions.ts`). The CLI and MCP hosts
-have none, so there they answer `bad_params` "Only in the Mesh UI window."
+have none, so there they answer `bad_params` "Only in the Meshly window."
 Every app write has gate `{ area: null }`.
 
 ### integrations (`commands/integrations.ts`) (added)

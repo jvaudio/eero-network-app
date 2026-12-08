@@ -136,7 +136,7 @@ export const commands: AnyCommand[] = [
     id: "notifications.settings.set",
     label: "Set notification settings",
     description:
-      "Turns eero's alerts for this network on or off (keys as notifications.settings.get shows them, e.g. device.new) and the desktop alert choices (enabled, offline, devices, other) kept in Mesh UI's settings. Only the keys passed change; eero gets the whole merged map, never an eero Plus key. Returns the settings as the next read shows them.",
+      "Turns eero's alerts for this network on or off (keys as notifications.settings.get shows them, e.g. device.new) and the desktop alert choices (enabled, offline, devices, other) kept in Meshly's settings. Only the keys passed change; eero gets the whole merged map, never an eero Plus key. Returns the settings as the next read shows them.",
     icon: "bell-ring",
     params: z
       .object({
@@ -161,7 +161,7 @@ export const commands: AnyCommand[] = [
       let eero: Record<string, boolean>;
       if (keys.length) {
         const plus = keys.filter(isPlusNotificationKey);
-        if (plus.length) throw new CommandError("bad_params", `${plus.join(", ")} ${plus.length === 1 ? "is an" : "are"} eero Plus ${plus.length === 1 ? "setting" : "settings"}, which Mesh UI does not change.`);
+        if (plus.length) throw new CommandError("bad_params", `${plus.join(", ")} ${plus.length === 1 ? "is an" : "are"} eero Plus ${plus.length === 1 ? "setting" : "settings"}, which Meshly does not change.`);
         const current = await ctx.backend.notifications.settings(ctx.net);
         const unknown = keys.filter((k) => !(k in current));
         if (unknown.length) throw new CommandError("bad_params", `Unknown eero notification ${unknown.length === 1 ? "key" : "keys"}: ${unknown.join(", ")}. See notifications.settings.get.`);

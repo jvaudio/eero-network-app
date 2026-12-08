@@ -139,7 +139,7 @@ describe("basics", () => {
     expect((await mesh(["help"])).stdout).toContain("Global options");
     const none = await mesh([]);
     expect(none.code).toBe(2);
-    expect(none.stderr).toContain("mesh-ui <command>");
+    expect(none.stderr).toContain("meshly <command>");
   });
 
   it("exits 2 for an unknown subcommand, unknown flag or bad --format", async () => {
@@ -154,7 +154,7 @@ describe("basics", () => {
     const r = await mesh(["help", "test.restart", "--format", "table"]);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("Drops every client");
-    expect(r.stdout).toContain(`mesh-ui run test.restart --params '{"eero":"<eero>"}' --confirm`);
+    expect(r.stdout).toContain(`meshly run test.restart --params '{"eero":"<eero>"}' --confirm`);
     expect((await mesh(["help", "nope.nope"])).code).toBe(2);
   });
 

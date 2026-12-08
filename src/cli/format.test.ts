@@ -8,7 +8,7 @@ const NOW = Date.parse("2026-11-12T22:41:00Z");
 const plain = { color: false };
 
 describe("maskSensitive", () => {
-  // `mesh-ui run guest.share --format table` printed the `qr` field, password included (M3.8 review).
+  // `meshly run guest.share --format table` printed the `qr` field, password included (M3.8 review).
   it.each(["guest.share", "wifi.share"])("hides the password and the WIFI: payload of %s in table output", async (id) => {
     const engine = createEngine({ backend: createDemoBackend({ clock: () => NOW }), clock: () => NOW });
     const r = await engine.execute<M.WifiShare>(id);

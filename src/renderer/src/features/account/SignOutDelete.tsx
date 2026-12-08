@@ -8,7 +8,7 @@
  * - **Sign out** (`auth.logout`): the text says where the session is kept,
  *   from `auth.status` (keychain or memory) and `app.info` (keychain name).
  *   In demo mode the panel says so and offers **Leave demo mode**
- *   (`app.demo.set {enabled: false}`, which relaunches Mesh UI without
+ *   (`app.demo.set {enabled: false}`, which relaunches Meshly without
  *   `--demo`).
  * - **Delete account and data** (`account.delete`, destructive): a row whose
  *   **Delete account…** button only opens the steps under it, so reaching the

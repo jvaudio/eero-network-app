@@ -253,7 +253,7 @@ from the gates.
   5: <reason>" and leaves the failed row selected.
 - Filtering, search and sort are `device.list` params, applied in core to
   the session's cached device snapshot, so the UI, CLI
-  (`mesh-ui run device.list --params '{"paused":true}'`) and the palette
+  (`meshly run device.list --params '{"paused":true}'`) and the palette
   ("List paused devices") share one implementation. Grouping and columns are
   view state.
 - **Live switch (#319).** Live rates (a burst a minute plus the reads in its

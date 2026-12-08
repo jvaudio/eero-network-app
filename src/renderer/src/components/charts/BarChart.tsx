@@ -10,7 +10,7 @@ import { VIEW_HEIGHT, VIEW_WIDTH, clean, edgeLabels, hasData, seriesScale, slotI
 import { ChartTooltip, EmptyNote, fadeClass, useChartHover } from "./Tooltip";
 
 export type BarChartProps = {
-  series: ReadonlyArray<ChartSeries>;
+  series: ReadonlyArray<Omit<ChartSeries, "values"> & { values: ReadonlyArray<number | null> }>;
   labels: ReadonlyArray<string>;
   tooltipLabels?: ReadonlyArray<string>;
   format: (value: number) => string;
@@ -31,6 +31,9 @@ export type BarChartProps = {
   hideGrid?: boolean;
   /** Draw a 2px stub for a zero column, so empty slots still read as slots. */
   zeroStubs?: boolean;
+  /** Label to use in the tooltip for a null sample. */
+  missingLabel?: string;
+  max?: number;
   className?: string;
 };
 
@@ -49,12 +52,14 @@ export function BarChart({
   hideYLabels = false,
   hideGrid = false,
   zeroStubs = false,
+  missingLabel,
+  max,
   className,
 }: BarChartProps) {
   const plotHeight = fill ? cn("h-full", heightClassName) : heightClassName;
   const count = Math.max(labels.length, ...series.map((s) => s.values.length));
   const values = series.map((s) => Array.from({ length: count }, (_, i) => clean(s.values[i])));
-  const scale = seriesScale(values, true);
+  const scale = seriesScale(values, true, max);
   const empty = !hasData(values);
   const toY = (v: number) => valueToY(v, scale.max);
   // Fraction of the plot height a value fills, measured from the bottom.
@@ -64,7 +69,7 @@ export function BarChart({
 
   const { plotRef, tooltipRef, hovered, handlers } = useChartHover<number>({
     // Columns fill equal slots, so the slot under the pointer is floor(x / slot).
-    pick: (x, _y, width) => (empty || count === 0 ? null : slotIndex(x / width, count)),
+    pick: (x, _y, width) => ((empty && !missingLabel) || count === 0 ? null : slotIndex(x / width, count)),
   });
 
   const [start, middle, end] = edgeLabels(labels);
@@ -161,7 +166,12 @@ export function BarChart({
             <ChartTooltip
               tooltipRef={tooltipRef}
               title={tipLabels[hovered]}
-              rows={series.map((s, k) => ({ label: s.label, color: s.color, icon: s.icon, value: format(values[k]![hovered] ?? 0) }))}
+              rows={series.map((s, k) => ({
+                label: s.label,
+                color: s.color,
+                icon: s.icon,
+                value: missingLabel && s.values[hovered] === null ? missingLabel : format(values[k]![hovered] ?? 0),
+              }))}
               total={showTotal ? format(totals[hovered] ?? 0) : undefined}
             />
           )}

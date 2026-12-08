@@ -50,13 +50,13 @@ describe("allows", () => {
 
   it("says why and where to change it", () => {
     expect(denial("cli", { level: "off", secrets: true }, { id: "device.list", effect: "query" })).toBe(
-      "The command line is turned off. Change it in Mesh UI, Settings, Command line and agents.",
+      "The command line is turned off. Change it in Meshly, Settings, Command line and agents.",
     );
     expect(denial("mcp", { level: "changes", secrets: false }, { id: "eero.remove", effect: "destructive" })).toBe(
-      "eero.remove cannot be undone, and the MCP server is set to Changes. Change it in Mesh UI, Settings, Command line and agents.",
+      "eero.remove cannot be undone, and the MCP server is set to Changes. Change it in Meshly, Settings, Command line and agents.",
     );
     expect(denial("mcp", { level: "full", secrets: false }, { id: "wifi.password.get", ...secret })).toBe(
-      "wifi.password.get shows a secret, and Reveal secrets is off for the command line and agents. Change it in Mesh UI, Settings, Command line and agents.",
+      "wifi.password.get shows a secret, and Reveal secrets is off for the command line and agents. Change it in Meshly, Settings, Command line and agents.",
     );
     expect(denial("mcp", { level: "changes", secrets: true }, { id: "admin.invite.create", ...invite })).toMatch(/^admin.invite.create needs Full access, and the MCP server is set to Changes\./);
     expect(denial("mcp", { level: "full", secrets: false }, { id: "eero.remove", effect: "destructive" })).toBeNull();
@@ -160,7 +160,7 @@ describe("app.access.set", () => {
     for (const surface of ["cli", "mcp"] as const) {
       const engine = engineFor(surface, { cliAccess: "full", mcpAccess: "full" });
       expect(await engine.execute("app.access.set", { secrets: true })).toMatchObject({ ok: false, error: { code: "bad_params" } });
-      expect(await engine.execute("app.access.set", { [surface]: "full" })).toMatchObject({ ok: false, error: { code: "bad_params", message: "Only in the Mesh UI window." } });
+      expect(await engine.execute("app.access.set", { [surface]: "full" })).toMatchObject({ ok: false, error: { code: "bad_params", message: "Only in the Meshly window." } });
     }
   });
 });

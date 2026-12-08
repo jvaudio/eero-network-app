@@ -138,7 +138,7 @@ export async function runHelp(_argv: string[], io: CliIo, ctx: CliContext): Prom
   }
   const command = await info(ctx, topic);
   if (!command) {
-    io.stderr(`No command "${topic}". Run mesh-ui commands for the list.\n`);
+    io.stderr(`No command "${topic}". Run meshly commands for the list.\n`);
     return EXIT.usage;
   }
   if (ctx.format === "json") {
@@ -151,7 +151,7 @@ export async function runHelp(_argv: string[], io: CliIo, ctx: CliContext): Prom
   const lines = [`${command.id}  ${command.label}`];
   if (command.description) lines.push(command.description);
   lines.push(`Effect: ${command.effect}${command.confirmsWhenOffline ? " (needs --confirm when it would take devices offline)" : ""}`, "", "Params (JSON Schema):", prettyJson(command.params).trimEnd(), "");
-  lines.push("Example:", `  mesh-ui run ${command.id}${quoted}${confirm}`, "");
+  lines.push("Example:", `  meshly run ${command.id}${quoted}${confirm}`, "");
   io.stdout(lines.join("\n"));
   return EXIT.ok;
 }

@@ -109,7 +109,7 @@ const nodeTransport: DeliveryTransport = (target, body, signal) => {
     socket.once('close', () => signal.removeEventListener('abort', abort))
     socket.once('error', reject)
     socket.once(secure ? 'secureConnect' : 'connect', () => {
-      const message = `<134>1 - - mesh-ui - alert - ${body}`
+      const message = `<134>1 - - meshly - alert - ${body}`
       socket.end(`${Buffer.byteLength(message)} ${message}`, () => {
         socket.destroy()
         resolve('delivered')

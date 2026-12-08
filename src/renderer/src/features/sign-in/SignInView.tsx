@@ -29,6 +29,8 @@ import { Segmented } from "~/components/ui/segmented";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Status } from "~/components/ui/status";
 import { TextLink } from "~/components/ui/text-link";
+import { HelpButton, HelpHost } from "~/features/help/HelpPanel";
+import type { ArticleId } from "~/features/help/articles";
 import { cn } from "~/lib/utils";
 import type { ExecuteError } from "../../../../core/errors";
 import type { Account, AppInfo, AuthStatus, NetworkSummary } from "../../../../core/model";
@@ -80,7 +82,7 @@ export function SignInView({ expired, endedCode = null, onDone }: SignInViewProp
   };
 
   return (
-    <Frame>
+    <Frame access={step.id === "welcome" ? "sign-in" : step.id === "code" ? "verify-code" : "no-networks"}>
       {step.id === "welcome" && (
         <Welcome
           expired={expired}
@@ -157,13 +159,15 @@ function NoNetworks({ error, onRetry }: { error: ExecuteError | null; onRetry: (
 // Shared pieces (also used by CodeStep)
 
 /** The titlebar strip and the centred 460px column. */
-function Frame({ children }: { children: ReactNode }) {
+function Frame({ children, access }: { children: ReactNode; access: ArticleId }) {
   return (
     <div className="sign-in-backdrop flex h-full flex-col">
-      <div className="drag-region flex h-(--titlebar-height) shrink-0 items-center gap-2 ps-[calc(var(--titlebar-inset-left)+1rem)] pe-4">
+      <div className="drag-region flex h-(--titlebar-height) shrink-0 items-center gap-2 ps-[calc(var(--titlebar-inset-left)+1rem)] pe-[calc(var(--titlebar-inset-right)+0.875rem)]">
         <AppIcon className="size-[18px]" />
         <AppWordmark className="text-[13px]" />
+        <HelpButton access={access} className="ms-auto" />
       </div>
+      <HelpHost access={access} />
       <div className="flex min-h-0 flex-1 justify-center overflow-y-auto">
         <div className="flex min-h-[min(640px,100%)] w-full max-w-[460px] flex-col px-[38px] pt-[34px] pb-[26px]">{children}</div>
       </div>
@@ -290,7 +294,7 @@ function Welcome({
   const [phone, setPhone] = useState(lastLogin?.kind === "phone" ? lastLogin.value : "");
   const [country, setCountry] = useState(lastLogin?.country ?? "+1");
   const [amazonOpening, setAmazonOpening] = useState(false);
-  // Relaunches Eero Network App with or without --demo (src/main/demo-switch.ts); the CLI and MCP hosts refuse it.
+  // Relaunches Meshly with or without --demo (src/main/demo-switch.ts); the CLI and MCP hosts refuse it.
   const demoSwitch = useCommand<{ enabled: boolean }, { demo: boolean; restarting: boolean }>("app.demo.set");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -462,16 +466,16 @@ function Welcome({
           ) : storage === "memory" ? (
             <>
               <LockOpen className="size-3 shrink-0" />
-              No system keychain found. You'll stay signed in only until Eero Network App closes.
+              No system keychain found. You'll stay signed in only until Meshly closes.
             </>
           ) : null}
         </div>
         <FootNote icon={<FlaskConical />} className="mt-0">
           {demoSwitch.result?.restarting ? (
-            <span>Restarting Eero Network App...</span>
+            <span>Restarting Meshly...</span>
           ) : demoSwitch.error ? (
             <span>
-              Start Eero Network App with <span className="font-mono">--demo</span> to explore sample networks.
+              Start Meshly with <span className="font-mono">--demo</span> to explore sample networks.
             </span>
           ) : (
             <span>

@@ -1,8 +1,8 @@
 /**
- * app: about Mesh UI itself. No eero calls and no session needed. Updating,
+ * app: about Meshly itself. No eero calls and no session needed. Updating,
  * installing the CLI and switching to demo mode need the window's host
  * actions (`ctx.host.actions`); without them (CLI, MCP) they answer
- * `bad_params` "Only in the Mesh UI window."
+ * `bad_params` "Only in the Meshly window."
  * See docs/architecture/commands.md#app.
  */
 
@@ -53,7 +53,7 @@ export const commands: AnyCommand[] = [
     id: "app.info",
     label: "About",
     description:
-      "Mesh UI version, Electron, OS and architecture, how it was installed, the update state, the command line tool, the active backend, where the session is kept, and the config folder.",
+      "Meshly version, Electron, OS and architecture, how it was installed, the update state, the command line tool, the active backend, where the session is kept, and the config folder.",
     icon: "info",
     params: z.object({}),
     effect: "query",
@@ -86,7 +86,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.settings.get",
     label: "App settings",
-    description: "Mesh UI's own settings on this computer (settings.json): User-Agent, plan speeds, desktop alerts, network to open, automatic updates and channel, keep running in the tray, and command line and agent access.",
+    description: "Meshly's own settings on this computer (settings.json): User-Agent, plan speeds, desktop alerts, network to open, automatic updates and channel, keep running in the tray, and command line and agent access.",
     icon: "settings",
     params: z.object({}),
     effect: "query",
@@ -97,7 +97,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.settings.set",
     label: "Change app settings",
-    description: "Changes Mesh UI's own settings on this computer: User-Agent, network to open on launch, automatic updates, update channel and keep running in the tray. Nothing changes on eero.",
+    description: "Changes Meshly's own settings on this computer: User-Agent, network to open on launch, automatic updates, update channel and keep running in the tray. Nothing changes on eero.",
     icon: "settings",
     params: settingsPatch,
     effect: "write",
@@ -117,11 +117,11 @@ export const commands: AnyCommand[] = [
     id: "app.access.set",
     label: "Command line and agent access",
     description:
-      "Sets how much the command line and MCP agents may run: off, read only, changes (everything but what cannot be undone or hands over the network) or full access, and whether either may reveal secrets (Wi-Fi and guest passwords, Thread credentials; off by default, at every level). The window is never limited. Only in the Mesh UI window, so an agent cannot raise its own access.",
+      "Sets how much the command line and MCP agents may run: off, read only, changes (everything but what cannot be undone or hands over the network) or full access, and whether either may reveal secrets (Wi-Fi and guest passwords, Thread credentials; off by default, at every level). The window is never limited. Only in the Meshly window, so an agent cannot raise its own access.",
     icon: "shield",
     params: z.object({
-      cli: z.enum(ACCESS_LEVELS as [AccessLevel, ...AccessLevel[]]).optional().describe("Access for mesh-ui run and the other CLI commands."),
-      mcp: z.enum(ACCESS_LEVELS as [AccessLevel, ...AccessLevel[]]).optional().describe("Access for MCP agents (mesh-ui mcp)."),
+      cli: z.enum(ACCESS_LEVELS as [AccessLevel, ...AccessLevel[]]).optional().describe("Access for meshly run and the other CLI commands."),
+      mcp: z.enum(ACCESS_LEVELS as [AccessLevel, ...AccessLevel[]]).optional().describe("Access for MCP agents (meshly mcp)."),
       secrets: z.boolean().optional().describe("Whether the command line and MCP agents may reveal Wi-Fi and guest passwords and Thread credentials."),
     }),
     effect: "write",
@@ -155,7 +155,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.cli.install",
     label: "Install command line tool",
-    description: "Puts the mesh-ui command on PATH: a link in /usr/local/bin on macOS, ~/.local/bin for the AppImage. Installers do it themselves. Only in the Mesh UI window.",
+    description: "Puts the meshly command on PATH: a link in /usr/local/bin on macOS, ~/.local/bin for the AppImage. Installers do it themselves. Only in the Meshly window.",
     icon: "terminal",
     params: z.object({}),
     effect: "write",
@@ -168,15 +168,15 @@ export const commands: AnyCommand[] = [
     id: "app.startup.set",
     label: "Start at login",
     description:
-      "Opens Mesh UI when you sign in to this computer (a macOS or Windows login item, an XDG autostart entry on Linux), or stops it. With Keep running in the tray on, it starts in the tray. Not in a development build. Only in the Mesh UI window.",
+      "Opens Meshly when you sign in to this computer (a macOS or Windows login item, an XDG autostart entry on Linux), or stops it. With Keep running in the tray on, it starts in the tray. Not in a development build. Only in the Meshly window.",
     icon: "power",
-    params: z.object({ enabled: z.boolean().describe("true to open Mesh UI at login, false to stop.") }),
+    params: z.object({ enabled: z.boolean().describe("true to open Meshly at login, false to stop.") }),
     effect: "write",
     gate: { area: null },
     scope: "app",
     run: async (ctx, { enabled }): Promise<StartupStatus> => {
       const startup = action(ctx, "startup");
-      if (!(await startup.status()).supported) throw new CommandError("bad_params", "Only in an installed copy of Mesh UI, not a development build.");
+      if (!(await startup.status()).supported) throw new CommandError("bad_params", "Only in an installed copy of Meshly, not a development build.");
       return startup.set(enabled);
     },
   }),
@@ -184,7 +184,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.update.check",
     label: "Check for updates",
-    description: "Checks for a new version of Mesh UI now. Only in the Mesh UI window.",
+    description: "Checks for a new version of Meshly now. Only in the Meshly window.",
     icon: "refresh-cw",
     params: z.object({}),
     effect: "write",
@@ -196,7 +196,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.update.install",
     label: "Restart to update",
-    description: "Restarts Mesh UI to install the update it downloaded. Restarts this app only; your network is not touched. Only in the Mesh UI window.",
+    description: "Restarts Meshly to install the update it downloaded. Restarts this app only; your network is not touched. Only in the Meshly window.",
     icon: "download",
     params: z.object({}),
     effect: "write",
@@ -215,7 +215,7 @@ export const commands: AnyCommand[] = [
     id: "app.log.show",
     label: "Show eero request log",
     description:
-      "Opens the folder holding eero-requests.jsonl, the log of every eero request (redacted path, HTTP status, eero error code, outcome; never a token, name, MAC or IP), to attach to a bug report. Only in the Mesh UI window.",
+      "Opens the folder holding eero-requests.jsonl, the log of every eero request (redacted path, HTTP status, eero error code, outcome; never a token, name, MAC or IP), to attach to a bug report. Only in the Meshly window.",
     icon: "scroll-text",
     params: z.object({}),
     effect: "write",
@@ -227,7 +227,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "app.demo.set",
     label: "Demo mode",
-    description: "Restarts Mesh UI in demo mode (invented networks, nothing real changes) or back to your eero account. Only in the Mesh UI window.",
+    description: "Restarts Meshly in demo mode (invented networks, nothing real changes) or back to your eero account. Only in the Meshly window.",
     icon: "flask-conical",
     params: z.object({ enabled: z.boolean().describe("true for demo mode, false for your eero account.") }),
     effect: "write",

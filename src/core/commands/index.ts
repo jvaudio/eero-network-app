@@ -15,6 +15,7 @@ export { commands as demo } from "./demo";
 export { commands as device } from "./device";
 export { commands as diagnostics } from "./diagnostics";
 export { commands as eero } from "./eero";
+export { commands as extendedUsage } from "./extended-usage";
 export { commands as guest } from "./guest";
 export { commands as integrations } from "./integrations";
 export { commands as monitoring } from "./monitoring";

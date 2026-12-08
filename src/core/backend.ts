@@ -22,7 +22,7 @@
 
 import { BackendError } from "./errors";
 import type * as M from "./model";
-import type { PlusNetworkStatus, PlusProfilePolicy, PlusCategory, PlusDomainList } from "./plus";
+import type { PlusNetworkStatus, PlusProfilePolicy, PlusCategory, PlusDomainList, PlusProfileCapabilities, PlusProfileRead, RadioHistoryFeed } from "./plus";
 
 export { BackendError } from "./errors";
 
@@ -96,7 +96,8 @@ export interface NetworkBackend {
   /** `issues` are derived in core, so backends leave them out. */
   health(net: M.Id): Promise<Omit<M.NetworkHealth, "issues">>;
   permissions(net: M.Id): Promise<M.Permissions>;
-  capabilities(net: M.Id): Promise<PlusNetworkStatus>;
+  capabilities(net: M.Id, details?: "plus" | "historicalUsage" | "radioAnalytics"): Promise<PlusNetworkStatus>;
+  radioHistory?(net: M.Id, from: M.Iso, to: M.Iso): Promise<RadioHistoryFeed[]>;
   setDemoSecurity?(net: M.Id, feature: "advancedSecurity" | "adBlocking", enabled: boolean): Promise<void>;
   /** Reboots every eero (`POST {net}/reboot`). Answers once eero accepts it, not when the mesh is back. */
   restart(net: M.Id): Promise<void>;
@@ -138,6 +139,8 @@ export type BreakdownQuery = {
 
 export interface UsageBackend {
   series(net: M.Id, q: UsageQuery): Promise<M.UsageSeries>;
+  /** A daily window with individually reported directions. */
+  extendedWindow?(net: M.Id, q: UsageQuery): Promise<M.ReportedUsagePoint[]>;
   /** Rows unsorted and without filtering; core sorts and computes shares. */
   breakdown(net: M.Id, q: BreakdownQuery): Promise<M.UsageBreakdown>;
 }
@@ -192,6 +195,10 @@ export interface ProfileBackend {
   /** `nextChange` is computed in core; backends may leave it null. */
   list(net: M.Id): Promise<M.Profile[]>;
   get(net: M.Id, profile: M.Id): Promise<M.Profile>;
+  plusCapabilities?(net: M.Id): Promise<PlusProfileCapabilities>;
+  plusPolicy?(net: M.Id, profile: M.Id): Promise<PlusProfileRead>;
+  setPlusCategory?(net: M.Id, profile: M.Id, category: PlusCategory, enabled: boolean): Promise<void>;
+  setPlusDomain?(net: M.Id, profile: M.Id, list: PlusDomainList, domain: string, present: boolean): Promise<void>;
   demoPlusPolicy?(net: M.Id, profile: M.Id): Promise<PlusProfilePolicy>;
   setDemoPlusCategories?(net: M.Id, profile: M.Id, categories: PlusCategory[]): Promise<void>;
   setDemoPlusDomain?(net: M.Id, profile: M.Id, list: PlusDomainList, domain: string, present: boolean): Promise<void>;

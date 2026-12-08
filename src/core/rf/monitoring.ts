@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEVICE_ASSOCIATION_FEED, type MonitoringObservation, type MonitoringSource } from "../monitoring/types";
 import { POLL } from "../poll";
-import { inferRoamingHistory, type RoamingObservation, type RoamingProvenance, type RoamingRecord } from "./roaming";
+import { projectAssociationHistory, type RoamingObservation, type RoamingProvenance, type RoamingRecord } from "./roaming";
 
 type ProviderSource = Extract<MonitoringSource["kind"], "demo" | "fake" | "eero-cloud">;
 const sourceLabels: Record<ProviderSource, RoamingProvenance> = {
@@ -28,7 +28,7 @@ const gapData = z.object({
   from: z.number(), to: z.number(), reason: z.string(),
 });
 
-export function readAssociationHistory(
+export function readAssociationData(
   rows: readonly MonitoringObservation[],
   { networkId, deviceId, source, now }: { networkId: string; deviceId: string; source: ProviderSource; now: number },
 ) {
@@ -88,5 +88,11 @@ export function readAssociationHistory(
       status: "missing", apId: null, band: null, signalDbm: null, rxMbps: null, txMbps: null,
     });
   }
-  return inferRoamingHistory(records, { networkId, deviceId, maxIntervalMs });
+  return projectAssociationHistory(records, { networkId, deviceId, maxIntervalMs });
+}
+
+export function readAssociationHistory(
+  rows: readonly MonitoringObservation[], scope: Parameters<typeof readAssociationData>[1],
+) {
+  return readAssociationData(rows, scope)?.history ?? null;
 }

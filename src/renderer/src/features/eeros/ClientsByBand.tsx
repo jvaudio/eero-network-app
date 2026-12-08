@@ -30,7 +30,7 @@ export function ClientsByBand({ summary, fading = false }: { summary: DeviceSumm
   return (
     // "Most on 2.4 GHz": the busiest band, so the subtitle says something the donut does not lead with.
     <Section title="Devices by band" description={busiestBand(counts)} className="gap-[15px]">
-      <Card padded className={cn("flex items-center gap-6 transition-opacity", fading && "opacity-40")}>
+      <Card padded className={cn("flex items-center gap-6 transition-opacity lg:flex-1", fading && "opacity-40")}>
         <Donut
           size={120}
           ariaLabel="Connected devices by band"

@@ -89,13 +89,21 @@ Sidebar item Profiles stays active.
 
 ### eero Plus
 
-Open this panel to check eligibility for content categories and domain
-lists on the selected profile. Paste one domain per line to preview
-normalized entries, invalid input, duplicates, and known conflicts.
-Copy the current list when policy data is available. Eligible demo
-profiles can save categories, apply a batch, or remove an entry. The
-panel keeps remaining domains available for a fresh preview after a
-partial result.
+Open this panel to check eligibility for content filters and domain lists on
+the selected profile. Paste plain domains, hosts entries, or simple `||domain^`
+rules. **Import text file** reads a UTF-8 file up to 256 KB and opens a preview.
+The preview shows normalized domains, duplicates, existing entries, known
+conflicts, and unsupported rules. Fix flagged rows or use **Keep importable
+domains** to review a fresh preview of the valid additions. Rule exceptions,
+modifiers, paths, and cosmetic filters require review as unsupported input.
+
+**Export list** saves the readable list as a text file. **Copy current list**
+copies the normalized text from a preview. On an eligible routed eero Plus
+network, owners can save filters and add or remove up to 50 domains per action.
+For removal, select the entries, review the exact list, and confirm. The panel
+keeps pending domains after a partial result. If a rule applies to the network
+or to multiple profiles, manage it in the eero app. Available profile settings
+can still appear as read-only when edit permission is unavailable.
 
 ## Data
 
@@ -195,7 +203,7 @@ partial result.
   nights = Sun to Thu, Weekdays = Mon to Fri, Weekends = Sat and Sun.
 - Week lanes, the per-day preview, "60 h / week", the next event and the
   usage markers are all computed in core from the same schedule list so the
-  CLI (`mesh-ui run profile.get`) returns them too.
+  CLI (`meshly run profile.get`) returns them too.
 - Schedule colours: one per schedule from `lib/chartColors.ts`, stable by
   schedule id. eero stores no icon, so core picks one from keywords in the
   name (moon for "bed" or "night", book for "homework") and falls back to

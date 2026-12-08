@@ -664,12 +664,12 @@ describe("params from JSON Schema", () => {
 
 describe("CLI and MCP text", () => {
   it("builds the CLI line, quoting single quotes and adding --confirm when needed", () => {
-    expect(cliLine("device.list", {}, "query")).toBe("mesh-ui run device.list");
-    expect(cliLine("device.list", { status: "online" }, "query")).toBe(`mesh-ui run device.list --params '{"status":"online"}'`);
+    expect(cliLine("device.list", {}, "query")).toBe("meshly run device.list");
+    expect(cliLine("device.list", { status: "online" }, "query")).toBe(`meshly run device.list --params '{"status":"online"}'`);
     expect(cliLine("device.get", { device: "Leo's Switch" }, "query")).toBe(
-      `mesh-ui run device.get --params '{"device":"Leo'\\''s Switch"}'`,
+      `meshly run device.get --params '{"device":"Leo'\\''s Switch"}'`,
     );
-    expect(cliLine("eero.restart", { eero: "x" }, "disruptive")).toBe(`mesh-ui run eero.restart --params '{"eero":"x"}' --confirm`);
+    expect(cliLine("eero.restart", { eero: "x" }, "disruptive")).toBe(`meshly run eero.restart --params '{"eero":"x"}' --confirm`);
   });
 
   it("builds the MCP tools/call with the core tool name, adding confirm when needed", () => {

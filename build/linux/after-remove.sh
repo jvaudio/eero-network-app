@@ -1,5 +1,5 @@
 #!/bin/bash
-# deb postrm / rpm %postun for Eero Network App (docs/platform/build-and-release.md#cli-launcher).
+# deb postrm / rpm %postun for Meshly (docs/platform/build-and-release.md#cli-launcher).
 # Removes the /usr/bin/${executable} CLI launcher and the AppArmor profile, but
 # only when the package is really removed: an rpm upgrade runs the old
 # package's %postun ($1 = 1) after the new %post, and a deb upgrade runs the

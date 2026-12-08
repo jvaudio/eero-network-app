@@ -1,5 +1,5 @@
 /**
- * Settings: this copy of Mesh UI, as opposed to the eero account (Account
+ * Settings: this copy of Meshly, as opposed to the eero account (Account
  * page). The flat hero is the app itself (version, updates, links; it was the
  * About side panel), then the application settings, the keyboard shortcuts, the application theme and
  * the CLI and MCP hookup in one full-width column. Layout, data and states: docs/ux/pages/settings.md.

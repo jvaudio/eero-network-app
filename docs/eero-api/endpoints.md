@@ -2,7 +2,7 @@
 
 Reference for the unofficial eero cloud API that the mobile app uses, compiled
 2026-11-12 from the source of open source clients. Nothing here was tested
-against the live API by the Mesh UI project, and eero can change any of it
+against the live API by the Meshly project, and eero can change any of it
 without notice. Agents never call this API (see [Testing](../testing.md));
 Rows that were checked with a read-only capture on a real network (key
 paths and types only) say so, and [Real captures for M3](#17-real-captures-for-m3-2026-11-13)
@@ -11,7 +11,7 @@ objects the M4 writes change). The client that does is described in
 [architecture/eero-client.md](../architecture/eero-client.md), and the fields
 are in [data-model.md](data-model.md).
 
-**Scope.** Mesh UI does not support eero Plus (or eero Secure) features.
+**Scope.** Meshly does not support eero Plus (or eero Secure) features.
 Rows marked **$** need a subscription and are **out of scope**: they are kept
 here only so nobody rediscovers them by accident and so the client can
 recognise their errors. Do not build commands for them.
@@ -23,7 +23,7 @@ recognise their errors. Do not build commands for them.
 - `{eero}` = eero node `url` (`/2.2/eeros/{eero_id}`), `{device}` = device `url`, `{profile}` = profile `url`.
 - Body encodings: **JSON**, **form** (`application/x-www-form-urlencoded`, booleans as `true`/`false`), **empty-JSON** (the literal two-byte body `""` with `Content-Type: application/json`, which is what clients send for parameterless POSTs), **none**.
 - Every response is `{ "meta": { "code": int, "server_time": str, "error"?: str }, "data": ... }`. "Returns" below describes `data`.
-- Kind column: **R** read-only, **W** mutating, **D** destructive or disruptive (reboots, deletes, outages, credential resets), **$** needs eero Plus / Secure (server answers 402 or an `error.premium.*` code otherwise). **$ rows are out of scope for Mesh UI.**.
+- Kind column: **R** read-only, **W** mutating, **D** destructive or disruptive (reboots, deletes, outages, credential resets), **$** needs eero Plus / Secure (server answers 402 or an `error.premium.*` code otherwise). **$ rows are out of scope for Meshly.**.
 - Client codes (summarised in [eero-client.md](../architecture/eero-client.md#prior-art)):
   - **SX** schmittx/home-assistant-eero (HA integration)
   - **FF** fulviofreitas/eero-api (PyPI `eero-api`, the most complete SDK; many endpoints marked "live-verified")
@@ -47,7 +47,7 @@ Approximate total: about 230 distinct eero API endpoints (method + path) across 
 | POST | `/2.2/logout` | FF sends form field literally named `Cookie` = `s=<token>`; LD and EH send no body | - | W | FF, LD, EH | Best effort; clear local token regardless. |
 | POST | `/2.2/login/amazon` | form `{auth_token: <Amazon LWA access_token>, create_account: false}` | `{user_token}` / `Set-Cookie` | W | LD | Login with Amazon. `error.login.unknown` if not linked. Not needed for email/phone flow. |
 | GET | `/2.2/login/temporary` | `?client_type=WEB_PAYMENTS&target_page=...` | temporary web login URL/token | R | LD | Used to hand off to web billing / eero Insight. |
-| POST | `/2.2/register`, `/2.2/register/verify`, `/2.2/register/phone/resend`, `/2.2/register/email/resend` | see LD | `{user_token}` | W | LD | Account creation. Out of scope for Mesh UI. |
+| POST | `/2.2/register`, `/2.2/register/verify`, `/2.2/register/phone/resend`, `/2.2/register/email/resend` | see LD | `{user_token}` | W | LD | Account creation. Out of scope for Meshly. |
 | GET | `/2.2/consents/account?country=US` | - | `[{name, localized_consent, requires_consent}]` | R | LD | Registration consents. |
 | GET | `/2.2/account` with no cookie | - | expect 401 | R | LD | LD uses this as a cheap "can I reach eero" probe. |
 
@@ -111,7 +111,7 @@ Most toggles are written through one endpoint, `PUT {net}/settings` (`resources.
 | PUT | `{net}/settings` | JSON `{wpa3: bool}` | W | SX, FF, LD | Read `wpa3`. Older devices may drop. |
 | PUT | `{net}/settings` | JSON `{sqm: bool}` | W | SX, FF, LD | "Optimize for conferencing and gaming" (Smart Queue Management). FF sends it as query `?sqm=true`; SX/LD as JSON. |
 | PUT | `{net}/settings` | JSON `{ipv6_upstream: bool}` (FF `set_ipv6` also sends `ipv6_downstream`) | W | SX, FF, LD | IPv6 toggle. |
-| PUT | `{net}/settings` | JSON `{ffs: bool}` | W | LD | Amazon Frustration-Free Setup. **Not used**: no live-tested client sends it (section 20) and eero's own app shows no switch, so Mesh UI has no write for it and shows the state read only (M6.10). |
+| PUT | `{net}/settings` | JSON `{ffs: bool}` | W | LD | Amazon Frustration-Free Setup. **Not used**: no live-tested client sends it (section 20) and eero's own app shows no switch, so Meshly has no write for it and shows the state read only (M6.10). |
 | PUT | `{net}/settings` | form `name` | W | FF | Rename SSID (FF live-verified). |
 | PUT | `{net}/settings` | JSON `{timezone: {value: "America/New_York"}}` | W | LD, Eeronaut | Schedules follow network timezone. A real network answered 200 and kept the old zone (M5.R-fix4); not sent since M6.9 ([section 20](#20-real-captures-and-write-sources-for-m6-2026-11-14)). |
 | PUT | `{net}/settings` | JSON `{dns: {mode: "automatic"|"custom", caching: bool, custom: {ips: [..up to 4, v4 or v6]}}}` and/or `{ipv6: {name_servers: {mode, custom: [...]}}}` | W **D** | FF, LD | Custom DNS. **Confirmed mesh reboot (FF).** Read from `dns{mode, caching, parent{ips}, custom{ips}}`, `ipv6.name_servers`. |
@@ -157,16 +157,16 @@ Most toggles are written through one endpoint, `PUT {net}/settings` (`resources.
 | POST | `/2.2/eeros/{id}/nightlight/override` | form `brightness_percentage` | - | W | FF, LD | Brief preview, not saved. |
 | POST | `resources.reboot` (normally `{eero}/reboot`) | empty-JSON / none | - (HTTP 201) | **D** | SX, FF, LD, MX, ES, EH, DC, ED | Reboots one node. FF verified only that node restarts. Rebooting the gateway takes the network down. |
 | GET | `resources.connections` (normally `{eero}/connections`) | - | `{ports:{layout, interfaces:[{interface_number, name, port_status, negotiated_speed (P1000, P2500...), supported_speed, network_type, poe_status, ethernet_address, actions[{type}]}]}, node_actions[{type}], wireless_devices[{type, metadata{display_name, device_type}}], provide_device_power}` | R | FF, LD | Ethernet port map and what is attached. Great for a node detail view. Real shape (2026-11-13): `port_status` `DATA_CONNECTED`/`WAN`, `network_type` `UNKNOWN`, `is_upstream`, and attachments under `connection_status`; see the Connections table in [data-model.md](data-model.md). |
-| POST | `{eero}/ports/{interface_number}/action` | JSON `{action: ENABLE_PORT|DISABLE_PORT|ENABLE_DATA|DISABLE_DATA|ENABLE_POE|DISABLE_POE|RESTART_POWER|ENABLE_PORT_SECURITY|DISABLE_PORT_SECURITY}` | - | **D** | FF, LD | Only offer actions listed in that port's `actions[]`. Can cut power/data to wired gear. Mesh UI (`eero.port.action`, M5.7) sends `POST /2.2/eeros/{id}/ports/{interface_number}/action` with JSON `{action}` and then reads `{eero}/connections` again. Unverified on the real network (only the fake server and the clients). |
+| POST | `{eero}/ports/{interface_number}/action` | JSON `{action: ENABLE_PORT|DISABLE_PORT|ENABLE_DATA|DISABLE_DATA|ENABLE_POE|DISABLE_POE|RESTART_POWER|ENABLE_PORT_SECURITY|DISABLE_PORT_SECURITY}` | - | **D** | FF, LD | Only offer actions listed in that port's `actions[]`. Can cut power/data to wired gear. Meshly (`eero.port.action`, M5.7) sends `POST /2.2/eeros/{id}/ports/{interface_number}/action` with JSON `{action}` and then reads `{eero}/connections` again. Unverified on the real network (only the fake server and the clients). |
 | POST | `{eero}/action` | JSON `{action: "POWER_CYCLE_ALL_PORTS" | "POWER_CYCLE_ALL_PORTS_AND_REBOOT"}` | - | **D** | FF, LD | Only if listed in `node_actions`. |
-| GET | `/2.2/eeros/{id}/firmware_update/history?limit=20&offset=0` | - | `{data: [{id, timestamp, firmware_version, previous_version, status, update_type, duration_seconds, outcome, update_status, failure_reason, finished_at}], meta: {has_more}}` | R | LD | Per-node firmware history, newest first (real capture, 2026-11-13: 50 rows with `has_more`; `status` `completed`, `outcome` `Success`, `update_type` `manual` or `automatic`). `firmware_version` is the eero's `os_version` plus a `+build` tail. Mesh UI drops the tail and failed rows and still sorts. |
+| GET | `/2.2/eeros/{id}/firmware_update/history?limit=20&offset=0` | - | `{data: [{id, timestamp, firmware_version, previous_version, status, update_type, duration_seconds, outcome, update_status, failure_reason, finished_at}], meta: {has_more}}` | R | LD | Per-node firmware history, newest first (real capture, 2026-11-13: 50 rows with `has_more`; `status` `completed`, `outcome` `Success`, `update_type` `manual` or `automatic`). `firmware_version` is the eero's `os_version` plus a `+build` tail. Meshly drops the tail and failed rows and still sorts. |
 | GET | `{eero}/support` | - | support diagnostics | R | FF | 404 on some nodes. |
 | GET | `/2.2/eeros/{id}/authorization_status?network_id=`, `/2.2/eeros/{serial}/license_expiration?network=`, `/2.2/eeros/{serial}/pre_setup_config` | - | misc | R | LD | ISP-provisioned eeros. |
 | POST / GET | `/2.3/networks/{id}/placement_test/{serial}` | POST none | placement results | R/W | LD | Node placement quality test. Version 2.3 only. |
 | POST | `/2.3/networks/{id}/placement_rating/{serial}` | JSON `{rssi?, mcs?, freq?}` | rating | R-ish | LD | |
-| GET | `/2.4/networks/{id}/placement/wifi_coverage_scan?allDevices=true` | - | `{healthy_devices: [device], unhealthy_devices: [device], network_id, debug: {recommendation, reason}}` | R | LD | Version 2.4 only. Real capture (2026-11-14, keys and types only): an instant read (about 2 s, no job to start or poll) of every connected wireless device in full device shape (`source` names its eero by `url` and `location`; `connectivity.score` 0 to 1, `score_bars` 0 to 5), split by link health. No rooms, timestamp or advice; `debug` holds two free-text strings Mesh UI does not show. |
+| GET | `/2.4/networks/{id}/placement/wifi_coverage_scan?allDevices=true` | - | `{healthy_devices: [device], unhealthy_devices: [device], network_id, debug: {recommendation, reason}}` | R | LD | Version 2.4 only. Real capture (2026-11-14, keys and types only): an instant read (about 2 s, no job to start or poll) of every connected wireless device in full device shape (`source` names its eero by `url` and `location`; `connectivity.score` 0 to 1, `score_bars` 0 to 5), split by link health. No rooms, timestamp or advice; `debug` holds two free-text strings Meshly does not show. |
 | GET | `/2.4/networks/{id}/placement/wifi_generation_scan?allDevices=true` | - | `{network_wifi_version, devices_per_wifi_version: [{wifi_version, devices: [device]}], eeros_per_wifi_version: [{wifi_version, count}], network_id, debug}` | R | LD | Version 2.4 only. "Upgrade report". Real capture (2026-11-14, keys and types only): `wifi_version` is a number (4, 5, 6, 7; 6E is not split out), each group holds full device rows, `network_wifi_version` is the eeros' version. No eero ids for limiting eeros. |
-| DELETE | `{eero}` | none | - | **D** | LD | **Removes the node from the network** (factory-reset-like). Removing the gateway kills the network. Mesh UI (`eero.remove`, M5.7) sends `DELETE /2.2/eeros/{id}` with no body and refuses the gateway while other eeros remain. Unverified on the real network (only the fake server and the clients). |
+| DELETE | `{eero}` | none | - | **D** | LD | **Removes the node from the network** (factory-reset-like). Removing the gateway kills the network. Meshly (`eero.remove`, M5.7) sends `DELETE /2.2/eeros/{id}` with no body and refuses the gateway while other eeros remain. Unverified on the real network (only the fake server and the clients). |
 | POST | `/2.2/eeros?requireSession=true`, `{net}/node_setup`, `/2.2/eeros/networks/{id}/notify_swap`, `{net}/auto_discovered_eeros`, `/2.3/networks/{id}/pending_eeros`, `{net}/packaged_eeros`, `/2.3/networks` (create network) | various | - | W | LD | Onboarding / add-a-node / create network. Out of scope. |
 | GET | `/2.2/eero_models/capabilities?networkId={id}` | - | per-model capability matrix | R | FF, LD | Note camelCase `networkId`. |
 | GET | `{net}/ouicheck?serial=&version=` | both required (404 otherwise) | `{can_add, must_update}` | R | FF, LD, ES | Can this eero join the network. |
@@ -214,7 +214,7 @@ No factory-reset endpoint was found in any client. Closest are `DELETE {eero}` a
 
 ## 8. eero Plus / Secure: DNS filtering, ad block, app blocking (out of scope)
 
-All **$** (premium) and out of scope for Mesh UI, except `entitlements`, which is a free read Mesh UI may use to confirm a feature is free before showing it. Current state is mirrored in network `premium_dns` and profile `premium_dns` / `unified_content_filters`.
+All **$** (premium) and out of scope for Meshly, except `entitlements`, which is a free read Meshly may use to confirm a feature is free before showing it. Current state is mirrored in network `premium_dns` and profile `premium_dns` / `unified_content_filters`.
 
 | Method | Path | Body | Kind | Clients | Notes |
 |---|---|---|---|---|---|
@@ -315,7 +315,7 @@ Response shape (charts): `{network_id, start, end, series: [{type | insight_type
 
 ## 14. Backup internet and multi-WAN
 
-Backup internet (`$` rows) is eero Plus and out of scope. Multi-WAN and multi static IP are advanced ISP features with no Mesh UI command today.
+Backup internet (`$` rows) is eero Plus and out of scope. Multi-WAN and multi static IP are advanced ISP features with no Meshly command today.
 
 | Method | Path | Body | Kind | Clients | Notes |
 |---|---|---|---|---|---|
@@ -503,7 +503,7 @@ consents as forms, the verifies as form `code`, push settings as JSON with
 both keys, `DELETE /2.2/account`) only when the backend talks to the local
 fake eero server, where `account.test.ts` checks each exact request. With
 the real API the area has `get` only. The `consents` read shape is also
-unverified: Mesh UI maps `consents.marketing_emails` only when it is a
+unverified: Meshly maps `consents.marketing_emails` only when it is a
 bool, else Stay up to date shows no value. To turn a write on for live, a
 capture or a live-tested client must confirm it first.
 
@@ -511,7 +511,7 @@ capture or a live-tested client must confirm it first.
 (`app/backend/eeronaut/api/config.py`): the nickname is `PUT
 {net}/label?labelType=specialMarket` form `label`, read back from
 `nickname_label`; Eeronaut requires 1 to 64 characters, so it never clears
-it. Mesh UI sends it (up to 32 characters, trimmed) and an empty `label` to
+it. Meshly sends it (up to 32 characters, trimmed) and an empty `label` to
 clear, verified by the same read-back (MANUAL check). The time zone is
 still only `PUT {net}/settings` `{timezone: {value}}` with a read-back, the
 request a real network ignored, so the eero backend no longer sends it:

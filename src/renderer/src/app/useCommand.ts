@@ -41,7 +41,7 @@ export type MeshBridge = {
 
 const NOT_CONNECTED: ExecuteError = {
   code: "network_error",
-  message: "Eero Network App is not connected to its engine yet.",
+  message: "Meshly is not connected to its engine yet.",
 };
 
 /** Used until the preload exposes `execute`. Every call fails the same way. */
@@ -383,6 +383,7 @@ export function invalidate(prefixes?: ReadonlyArray<string>): void {
 /** Areas whose cached queries also change when a command in the key area writes. */
 const RELATED: Record<string, ReadonlyArray<string>> = {
   device: ["profile.", "eero."],
+  monitoring: ["device.roaming.history", "device.association.timeline"],
   profile: ["device."],
   eero: ["device.", "network."],
   guest: ["device."],

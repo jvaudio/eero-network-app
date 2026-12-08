@@ -1,6 +1,6 @@
 # Design system
 
-How Mesh UI looks. The look follows T3 Code (`~/Sources/t3code`): quiet
+How Meshly looks. The look follows T3 Code (`~/Sources/t3code`): quiet
 surfaces, a sidebar plus main pane, a custom titlebar, dense type and
 role-based theme palettes. The approved screens are the mockups in
 [docs/mockups/](../mockups/index.html); their shared styles are
@@ -15,8 +15,8 @@ semantic classes.
   colour.
 - **Dense and calm.** 14px base type, small metadata, tight rows. Information
   first, chrome second.
-- **1000px content.** The main content of every page is at most 1000px
-  wide, centred, set once for the whole app (see [Page width](#page-width)).
+- **Full-width content.** Each page uses the available width of the main pane
+  inside shared gutters (see [Page width](#page-width)).
 - **Flat hero.** Each page opens with a header on the page background, no
   card, closed by a horizontal rule (see [Page header](#page-header-hero)).
 - **Buttons act, links go.** Controls that change something (a setting, the
@@ -61,10 +61,8 @@ being cut off at a hard edge or a divider. One look everywhere:
 **Dropdowns, not pill toggles.** View choices (range, metric, grouping)
   are dropdowns, never Segmented pill toggles (see
   [Buttons and links](#buttons-and-links)).
-- **Room to scroll past the end.** Every page ends with 100px of empty
-  space, so the last section can scroll up away from the bottom edge. Set
-  once on the page column (see [Page width](#page-width)); pages never add
-  or remove their own.
+- **Room to scroll past the end.** Scrolling pages end with 100px of space.
+  Network uses a compact bottom gutter so its map can fill the pane.
 - **Subtitles carry live data.** A subtitle says something about the data
   on screen, built from values that change with it, not a fixed label (see
   [Subtitles carry data](#subtitles-carry-data)).
@@ -102,7 +100,7 @@ Code's `index.css`: `canvas` is `bg-background`, `chrome` is the body,
 `sidebar` is `bg-sidebar`, `surface` is `bg-card`, `surfaceOverlay` is
 `bg-popover`. The window paints them the same way:
 
-| Mesh UI | T3 Code | Paint |
+| Meshly | T3 Code | Paint |
 | --- | --- | --- |
 | `html`, `body` | `html, body` (base layer) | `chrome`, with grain on `body` |
 | Navigation sidebar | `sidebar-inner` in `ui/sidebar.tsx` | `bg-sidebar surface-grain` |
@@ -116,7 +114,7 @@ its flat role colour (dims a light one): with Gruvbox Dark Hard, whose
 canvas and sidebar are both `#1d2021`, the sidebar paints at `#202324` and
 the main pane at `#1d2021`, exactly as in T3 Code. T3's `SidebarInset` also
 carries the grain, but every page column inside it paints a flat
-`bg-background` over it, so the content T3 shows is flat; Mesh UI's main
+`bg-background` over it, so the content T3 shows is flat; Meshly's main
 pane is flat for the same reason. A panel drawn in the sidebar's surface
 takes `bg-sidebar surface-grain`; anything on the page stays flat.
 
@@ -141,7 +139,7 @@ colour theme into a palette:
   onto their surface, and text roles must reach 4.5:1 or fall back.
 - "X Light" and "X Dark" pair into one theme "X"; several themes from one
   source become a collection, one card with a style per circle.
-- Mesh UI also reads `terminal.ansi*` for the chart series (T3 Code does
+- Meshly also reads `terminal.ansi*` for the chart series (T3 Code does
   not): of each normal and bright pair, the one with more contrast on the
   canvas, at least 3:1; orange is halfway between red and yellow; gray is
   bright black. Themes without ANSI colours use the T3-style mid-tones.
@@ -154,7 +152,7 @@ collection's circle shows the picked style and "+n"; hovering it fans out its
 other styles. **Add theme** searches Open VSX for colour themes (as T3 Code
 does: Most popular, Top rated or Newest in a dropdown, each with Install, permissively licensed only, fetched and
 checked in main, see [ui.md](../architecture/ui.md)) and imports VS Code or
-Mesh UI / T3 Code theme files (choose, drop or paste). An extension becomes
+Meshly / T3 Code theme files (choose, drop or paste). An extension becomes
 one card; its themes take ids prefixed with the extension, so adding it again
 updates it.
 
@@ -165,7 +163,7 @@ built-ins too) opens the theme editor on a copy named "<name> copy", so
 built-ins stay read-only. **Edit** (added themes) opens the editor on the
 theme itself. **Export** (every theme) saves a theme file through the save
 dialog: one theme as `{ version: 1, id, name, appearance, colors, variants?,
-series? }` (T3 Code's format; `series` is Mesh UI's and T3 ignores it), a
+series? }` (T3 Code's format; `series` is Meshly's and T3 ignores it), a
 collection as a JSON array of those, each with its `collection`. Add theme
 reads both back and keeps their ids, so importing an export updates the theme
 it came from (a built-in comes back as an added copy). **Remove** (added
@@ -186,7 +184,7 @@ back.
 - **Name** and **Appearance** (Light / Dark: the palettes the theme has; a
   palette it lacks is disabled).
 - **Colors**, **Simple** (a background and an accent derive every role,
-  `createVividThemeColors`) or **Advanced** (every color family Mesh UI
+  `createVividThemeColors`) or **Advanced** (every color family Meshly
   paints, grouped Foundation, Brand and controls, Sidebar, Status, with a
   filter; editing a family's color re-derives its text and washes,
   `updateThemeColorFamily`). T3 Code's terminal, search and message roles are
@@ -200,7 +198,7 @@ back.
   mask and outlines every element it paints, with a use count in the header;
   **Inspect** names the color under the pointer and a click selects it. Both
   probe the CSS variable (`--theme-*` or `--series-*`) with a marker color
-  and compare computed paint, and read Mesh UI's Tailwind color classes
+  and compare computed paint, and read Meshly's Tailwind color classes
   directly. A chart's marks are outlined once, as their `<svg>`. The outline
   is a plain 2px ring, no glow. Refreshes are throttled to two a second, so
   live-polling pages stay cheap.
@@ -408,7 +406,7 @@ CSS variables on `:root` in `index.css`.
 | Titlebar height | 44px | `--titlebar-height` (matches `TITLEBAR_HEIGHT` in `src/main/index.ts`) |
 | Sidebar width | 15rem (240px; the mockups use 236px) | `--sidebar-width` |
 | Sidebar padding | nav `px-2`, items `h-8 px-2.5`, gap 9px to the icon | `features/shell/Sidebar.tsx` |
-| Page column | max 1056px (1000px of content), padding 22px 28px 100px | `max-w-[1056px] px-7 pt-[22px] pb-[100px]` in `RouterOutlet` |
+| Page column | full width of the main pane, padding 22px 28px 100px | `w-full min-w-0 px-7 pt-[22px] pb-[100px]` in `RouterOutlet` |
 | Gap between sections | **56px**, the same as from the hero's rule to the first section, so every section on a page starts the same distance below the one before | Pages wrap the sections after the hero in `flex flex-col gap-14` (grids of side-by-side sections: `gap-x-7 gap-y-14`); the page column itself stays `gap-7`. Overview, Internet, eeros, eero detail and Activity follow this; other pages move over page by page, so check it whenever a page is updated |
 | Section heading to card | **15px from the subtitle to the card**; 12px when a section has no subtitle | `gap-[15px]`; `gap-3`. `Section` still defaults to `gap-5` (20px) with a description: Overview passes `gap-[15px]`, other pages move over page by page |
 | Section header tools gap | 8px | `gap-2` |
@@ -439,17 +437,10 @@ select chevrons; 12px (`size-3`) in badges. Resting icons are
 
 ### Page width
 
-Every page's content is at most **1000px** wide, centred in the main pane.
-The cap lives in one place, the content column in `RouterOutlet`
-(`src/renderer/src/app/router.tsx`: `max-w-[1056px]` with `px-7`, so 1000px
-inside the padding), and every page renders inside it.
-
-- Pages never set their own max width, and never widen past the column
-  (no negative margins or full-bleed breakouts).
-- A page that should read narrower (a form, a settings list) narrows inside
-  the column; it does not change the column.
-- Check wide windows: at 1600px and up the content stays 1000px and the
-  margins grow.
+Every page uses the main pane's available width. `RouterOutlet` in
+`src/renderer/src/app/router.tsx` sets the width and shared 28px gutters.
+As windows widen, page sections and data views widen with the pane.
+Individual controls can retain a readable width within their sections.
 
 ## Borders and surfaces
 
@@ -556,7 +547,7 @@ card.
   around the header. It reads as the top of the page, not as one more
   section.
 - **A horizontal rule under it.** A 1px `border-b` (`border-border`) across
-  the full content column (1000px) closes the header and separates it from
+  the full content column closes the header and separates it from
   the sections below. It is the only rule on the page; sections keep their
   own cards.
 - **Space above:** 24px (`pt-6`) inside the header, on top of the page
@@ -743,7 +734,7 @@ T3 Code's `apps/web/src/components/ui/` and trim what is unused.
 | Popover | `popover.tsx` (trimmed from T3 Code's). `PopoverPopup` anchors under its trigger (`side="bottom" align="start"`, 4px offset), `no-drag`, and is capped at the available height with its content scrolling inside. One surface, `popoverSurface`: `bg-popover`, 1px border, 12px radius, `shadow-lg`, `text-xs`, with shared list, item and separator classes. Every popover uses it ([Popovers and menus](#popovers-and-menus)) |
 | Menu | `menu.tsx` (trimmed from T3 Code's). `Menu`, `MenuTrigger`, `MenuPopup`, `MenuItem` (`variant="destructive"`), `MenuSeparator`, `MenuSub`, `MenuSubTrigger`, `MenuSubPopup`, on the popover surface and item classes ([Popovers and menus](#popovers-and-menus)) |
 | Dialog and sheet | `dialog.tsx`, `sheet.tsx`, `confirm.tsx`. `bg-popover`, 1px border, backdrop `bg-background/60` with a 2px blur; every one opens at `--dialog-top`. Kinds, sizes, look and behaviour: [Modals and popups](#modals-and-popups) |
-| QR block | `qr.tsx`. **Plain** (`QrCode plain`, the Guest network and Wi-Fi network heroes): the code at error correction level L with no tile or glyph, so a guest `WIFI:` payload is 29 x 29 modules instead of 41 x 41, drawn as round dots (radius 0.46 of a module, so scanners still read them) with the three finder patterns as rounded squares, in the full text colour on screen (a 60% dim was tried and dropped). Both heroes frame it in a 1px rounded border with 15px of padding and no buttons beside it; their share actions are hero buttons (**Copy invite**, **Copy password**). Wi-Fi network keeps the frame empty, with **Show code** centred in it, until clicked. Standard: `QrBlock`: `xs` outline buttons stacked on the left (Copy with a page label such as "Copy password", Save QR, then any page actions), the code with a muted `text-xs` caption on the right; `QrCode` is the code alone. On screen the code follows the theme: `text-foreground` modules on a `bg-card` tile with a quiet zone and 1px border, so the dark theme shows light modules on a dark tile (current iOS and Android cameras read inverted codes; Gruvbox foreground on card is about 12:1). The Mesh UI glyph (the three nodes from `build/icon.svg`) sits in a cleared square in the middle, about a quarter of the width, in the modules' colour; the code is encoded at error correction level H so the hidden modules (under 8%) never stop it scanning. An empty muted frame while the payload loads. What leaves the app stays black on white, the only fixed black and white: Save QR writes a black-on-white PNG (4-module quiet zone, glyph included) through Chromium's download save dialog. (The printed guest card was dropped on 2026-11-20 with Print a card.) Encoder: `uqr` (MIT, pinned) |
+| QR block | `qr.tsx`. **Plain** (`QrCode plain`, the Guest network and Wi-Fi network heroes): the code at error correction level L with no tile or glyph, so a guest `WIFI:` payload is 29 x 29 modules instead of 41 x 41, drawn as round dots (radius 0.46 of a module, so scanners still read them) with the three finder patterns as rounded squares, in the full text colour on screen (a 60% dim was tried and dropped). Both heroes frame it in a 1px rounded border with 15px of padding and no buttons beside it; their share actions are hero buttons (**Copy invite**, **Copy password**). Wi-Fi network keeps the frame empty, with **Show code** centred in it, until clicked. Standard: `QrBlock`: `xs` outline buttons stacked on the left (Copy with a page label such as "Copy password", Save QR, then any page actions), the code with a muted `text-xs` caption on the right; `QrCode` is the code alone. On screen the code follows the theme: `text-foreground` modules on a `bg-card` tile with a quiet zone and 1px border, so the dark theme shows light modules on a dark tile (current iOS and Android cameras read inverted codes; Gruvbox foreground on card is about 12:1). The Meshly mark sits in a cleared square in the middle, about a quarter of the width, in the modules' colour; the code is encoded at error correction level H so the hidden modules (under 8%) never stop it scanning. An empty muted frame while the payload loads. What leaves the app stays black on white, the only fixed black and white: Save QR writes a black-on-white PNG (4-module quiet zone, glyph included) through Chromium's download save dialog. (The printed guest card was dropped on 2026-11-20 with Print a card.) Encoder: `uqr` (MIT, pinned) |
 | Week timeline | `timeline.tsx`. `WeekTimeline`: a lane per day, Mon to Sun (day label `text-2xs` uppercase, today in `text-foreground` with a stronger lane border), hour gridlines, blocks in the schedule's colour at 78% with `text-background` label (icon from 3 h, label from 2 h), disabled schedules as a dashed muted outline "(off)", a 2px Now line on today, ticks 12 AM, 6 AM, 12 PM, 6 PM, 12 AM. A span ending at or before its start wraps past midnight and splits across two days (Sunday into Monday). `layoutWeek` is the pure layout. Shared by profile schedules and power saving |
 
 **Buttons.** Primary (filled `bg-primary`, the `default` variant) is used
@@ -869,7 +860,7 @@ never an outline next to a borderless `ghost`, which reads as a stray label.
 - **Links that leave the app** (they open the user's browser, such as
   device detail's "Look up online") look the same as section header links
   but end with a 14px `ExternalLink` icon instead of the arrow, so it is
-  clear they open outside Mesh UI.
+  clear they open outside Meshly.
 - **Navigation links start with "View".** Name the destination after the
   verb: "View topology", "View all devices", "View all activity", "View
   history". Never a bare "All" or a lone noun.
@@ -1393,7 +1384,7 @@ Speeds come from `formatMbps` / `mbpsParts` in `src/core/format.ts`: kbps below 
 - Connected things are **devices**, never "clients" (Wireless devices, Devices by band, "27 devices"), so one word means one thing across the app. eero's own feature names keep their words (Client steering).
 - No emdashes in UI copy or docs. Use a comma, colon or a new sentence.
 - Example data is invented: Maple Street, Alex Kim, `192.168.4.x`.
-- Mesh UI never shows eero Plus features, upsells or lock badges.
+- Meshly never shows eero Plus features, upsells or lock badges.
 
 ## Confirmation
 
@@ -1426,23 +1417,15 @@ the same everywhere (never a note in place of the button):
 
 ## App icon
 
-One mark everywhere: the mesh triangle (three nodes, a hub, and the links
-between them) in the [Gruvbox Plus](https://github.com/SylEleuth/gruvbox-plus-icon-pack)
-app-icon style. `build/icon.svg` is the only source for the launchers;
-`pnpm icons` renders `build/icon.png`, the Linux sizes in `build/icons/` and
-the website copies from it. Inside the app, `AppIcon`
-(`components/mesh/AppIcon.tsx`) draws the same tile and node shapes inline,
-flat and in the theme's colours: a quiet tile in `--color-app-icon` (10% of
-the text colour in the page colour) with the nodes in
-`--color-app-icon-foreground` (80% text colour), so it follows every theme,
-light and dark, without standing out, instead of the launcher's fixed
-Gruvbox colours. It appears in the sidebar, the sign-in titlebar and Welcome
-step, and the About panel. Keep its paths in step with `build/icon.svg`.
-Never draw the app mark with a lucide glyph.
+**Mesh M** is the app mark. The original connected M has a small diamond and
+three round nodes. Its geometry lives in `src/shared/brand.ts`. `pnpm icons`
+generates the launcher, tray, and website assets from it. The launcher icon
+also supplies the Linux window and desktop notification icons and the
+development Dock icon on macOS.
 
-Beside the icon, the name is the wordmark `AppWordmark`
-(`components/mesh/AppWordmark.tsx`), modelled on T3 Code's sidebar brand:
-"Mesh" bold in the text colour, "UI" medium in `text-muted-foreground`.
+Inside the app, `AppIcon` uses the same geometry in the current theme colors
+in the sidebar, sign-in, loading screen, and About. Branded QR codes use
+Mesh M in the code's foreground color. `AppWordmark` displays **Meshly**.
 
 The sidebar header copies T3 Code's `SidebarChromeHeader`: icon and
 wordmark, then Back and Forward (`ArrowLeft` / `ArrowRight`, `size-3.5`, in
@@ -1453,27 +1436,12 @@ the Demo badge `ml-1`. The row is one `h-8` line that wraps with overflow
 hidden, so a badge that does not fit drops out of sight instead of crowding
 the buttons.
 
-The app icon follows the pack's measured conventions on a 256 canvas:
+The launcher and website icon use a mint connected M on a flat charcoal tile.
+Tray icons use the monochrome mark with KDE color scheme classes for the
+optional status badges. The source and raster assets live in `build/tray/`.
 
-- **Box:** the pack's shared rounded-square path (6..250 across, 12..240
-  down), filled with a top-to-bottom `#504945` to `#3c3836` gradient.
-- **Symbol:** cream `#ebdbb2`, about 164px wide (the pack's median is 166),
-  centred so symbol plus shadow sit on (128, 128).
-- **Depth:** the symbol repeated 5px lower in `#282828` at 30% as its shadow,
-  a 4px top lip in `#fbf1c7` at 60%, and the pack's rim gradient over the box
-  (light top edge, darker bottom). No filters or blurs.
-
-Tray icons live in `build/tray/`, in the pack's
-panel style: flat filled paths in `currentColor` with the KDE
-`ColorScheme-*` classes, at 16, 22 and 24px (`mesh-ui-symbolic.svg` is the
-16px monochrome app icon). States: `mesh-ui-tray` (normal),
-`-offline` (the symbol at 30%), and `-warning` and `-error`, which add the
-pack's standard badge, a 4px dot (radius 2 on the 22px canvas) in the
-bottom-right corner with a 1px gap cut from the symbol, in
-`ColorScheme-NeutralText` or `ColorScheme-NegativeText`. They use no masks,
-because Qt's SVG renderer does not support them.
 The running app's tray (Keep running in the tray) always uses the normal
-`mesh-ui-tray` glyph, never the color app icon: a template image in the
+`meshly-tray` glyph, never the color app icon: a template image in the
 macOS menu bar, and on Windows and Linux rendered in plain white for dark
 taskbars and panels and black for light ones (`build/tray/png/`,
 `pnpm icons --tray`), picked from the OS theme. The rendered glyph is

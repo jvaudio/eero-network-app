@@ -163,12 +163,12 @@ export function WifiPage(_props: PageProps) {
 }
 
 /** Why the time zone cannot change on the live eero backend (M6.9; docs/ux/pages/wifi.md). */
-export const TIMEZONE_LIVE_REASON = "Change the time zone in the eero app: eero keeps the old zone when Eero Network App sends it";
+export const TIMEZONE_LIVE_REASON = "Change the time zone in the eero app: eero keeps the old zone when Meshly sends it";
 
 const OFFLINE: Gate = { allowed: false, reason: "The network is offline" };
 
 /** What the nickname is for, under the field and in the sheet (#270). */
-export const NICKNAME_HINT = "A name for this network in Eero Network App and the eero app, handy if you manage more than one. Your Wi-Fi name doesn't change.";
+export const NICKNAME_HINT = "A name for this network in Meshly and the eero app, handy if you manage more than one. Your Wi-Fi name doesn't change.";
 
 /**
  * The nickname and time zone rows of the Wi-Fi settings: the network nickname (Change…

@@ -1,4 +1,4 @@
-# Mesh UI: app shell and global patterns
+# Meshly: app shell and global patterns
 
 How the window is put together and the rules every page follows. Page docs in
 [`pages/`](pages/) describe single screens; this file covers what they share.
@@ -16,6 +16,7 @@ Every action below is a command run through `engine.execute(id, params)` (see
 - [Sidebar](#sidebar)
 - [Network switcher](#network-switcher)
 - [Topbar](#topbar)
+- [Help and first-launch tour](#help-and-first-launch-tour)
 - [Notifications bell](#notifications-bell)
 - [Command palette](#command-palette)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -108,7 +109,7 @@ Top to bottom, as in every page mockup (rendered by `docs/mockups/assets/mockup.
 - Items for features the network cannot use are hidden, not greyed out (for
   example Profiles in bridge mode, see [Bridge mode](#bridge-mode)).
 - Sign out (footer icon) runs `auth.logout` after a small confirm popover
-  ("Sign out of Mesh UI? Your networks keep running."). It returns to
+  ("Sign out of Meshly? Your networks keep running."). It returns to
   [sign-in](sign-in.md).
 
 ## Network switcher
@@ -149,8 +150,16 @@ Left to right (mockup `.topbar`):
 | Search | "Search or run a command" field with the palette's current shortcut as its hint (`F1` by default) | Opens the [command palette](#command-palette); it is not a text field itself. |
 | Refresh | `RefreshCw` ghost icon button, tooltip "Refresh (F5)" (the current shortcut), with "· Updated 2m ago" where the page reports it, and on a second line how often the page updates on its own: "Updates every minute", or, for any other interval, the short form "Updates every 15m" (Updates & admins) (`useTopBarPollEvery`, from `POLL` in `src/core/poll.ts`) | On every page, in the one shared topbar, with the other icon buttons, between the search field and the notifications bell. Refetches every query on screen (page, sidebar, bell) once, past the engine cache. While it runs the icon spins and the button is disabled; clicks meanwhile are ignored. The icon also spins while any background refetch (a poll, a re-read after a write) has taken longer than 150 ms: it is the app's only updating cue. Errors show in each section as usual. Its shortcut (`F5` by default) does the same. See [Live refresh](#live-refresh). |
 | Bell | Notifications, with a small status-colour dot when anything is unread | See [Notifications bell](#notifications-bell). |
+| Help | Circled question mark labelled for the current screen | Opens the contextual article. The search control collapses to its icon in narrow windows to leave room for the titlebar tools. |
 | Theme toggle | Sun or moon icon | Flips between the light and dark variant of the current theme. The light and dark themes (Classic by default; also Rose, Grove, Ocean, Ember, Iris, and added VS Code themes such as Gruvbox) are picked on the Application page. Stored in renderer `localStorage`, not a command. |
 | Window controls | Minimise, maximise, close | Windows and Linux only. |
+
+## Help and first-launch tour
+
+- Help shows the article for the current screen, including sign-in, verification, and dedicated screens such as WAN diagnostics and floor-plan surveys. Use **On this screen** to jump to a section within the panel. Each section explains what it shows, what to expect, what to investigate, and how to use the information. Articles use bundled sample screenshots and related topics. Open a screenshot to see it larger. Use **All topics** to browse, or **This screen** to return to the current article.
+- The desktop overlay keeps the base page full width and follows sidebar navigation. On Network, the quick details overlay waits while Help is open and returns when Help closes. Help preserves the map's highlighted path, zoom, and position. A keyboard focus target covered by the desktop overlay takes priority and closes Help. Narrow windows use the app's modal focus handling. Escape closes Help and returns focus to its launcher.
+- The first visit to a loaded Overview from a new profile offers a short tour of Overview, Network, Internet, and Signal. **Skip for now** dismisses the invitation. Back and Next move through the tour. Help pauses an active step and can resume it. Finishing or skipping ends the automatic invitation. Demo and live progress are stored separately in the renderer. Existing profiles can replay from Help.
+- The palette includes **Help for this screen** and **Take the tour** or **Resume tour**. Help opens without changing the route. Guidance runs in the renderer and uses packaged content. It never changes network settings.
 
 ## Notifications bell
 
@@ -297,7 +306,7 @@ input row, the list and the preview (only the footer keeps its top
 border). The footer lists the keys (Navigate, Run, Go to, Copy as CLI; Tab into the params works but is not listed) and nothing else; the effects legend it once had is gone, since every row shows its own effect.
 
 For an eero, device or profile it shows what it is, that Enter opens its
-page, then the details read as a **CLI** line with Copy (`mesh-ui run
+page, then the details read as a **CLI** line with Copy (`meshly run
 device.get --params '{"device":"..."}'`) and the **MCP tool** call
 (`device_get`, read only), so a script or agent gets what the page shows.
 Beside **Go to <name>** (Enter) a **Run command** button runs that read
@@ -326,7 +335,7 @@ For a command:
   pill toggles. Inline hints from the
   current state ("scheduled, Bedtime at 9 PM"). `Tab` moves
   into the form.
-- **CLI**: the exact `mesh-ui run <id> --params '{...}'` line, with Copy. Adds
+- **CLI**: the exact `meshly run <id> --params '{...}'` line, with Copy. Adds
   `--confirm` for disruptive and destructive commands.
 - **MCP tool**: the call and result JSON (the tool name is in the call, so
   the heading does not repeat it) (no readOnly or destructive badges: the effect chip in the header
@@ -583,7 +592,7 @@ Error codes from `execute` and how the UI words them:
 | `eero_error` | Section note or toast with eero's message, plus Retry |
 | `bad_params` | Field-level message in the form or sheet |
 | `needs_confirm` | Should not reach the user; the UI always confirms first. If it does, show the confirm dialog |
-| `unknown_command` | Developer error; toast "Mesh UI could not run `<id>`" and log it |
+| `unknown_command` | Developer error; toast "Meshly could not run `<id>`" and log it |
 
 ## Offline
 

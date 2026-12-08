@@ -8,14 +8,14 @@ import type { CapabilityFeature } from "../../../../core/capabilities";
 import { formatBytes } from "../../../../core/format";
 import type { UsageSeries } from "../../../../core/model";
 import type { PlusNetworkStatus } from "../../../../core/plus";
+import { ExtendedUsageSection } from "./ExtendedUsageSection";
+import { RadioHistorySection } from "./RadioHistorySection";
 import { capabilityMessage } from "./capabilityMessage";
 
 const SECURITY_LABELS = { advancedSecurity: "Advanced Security", adBlocking: "Ad Blocking" } as const;
 const READ_ONLY_LABELS = {
-  historicalUsage: "Extended data usage",
   ddns: "Dynamic DNS",
-  radioAnalytics: "Historical Wi-Fi radio analytics",
-  backupInternet: "Hotspot Backup configuration",
+  backupInternet: "Hotspot Backup",
 } as const;
 
 export function CapabilityPanel({ networkId }: { networkId: string }) {
@@ -31,7 +31,7 @@ export function CapabilityPanel({ networkId }: { networkId: string }) {
 }
 
 function CapabilityDetails({ networkId }: { networkId: string }) {
-  const query = useQuery<PlusNetworkStatus>("network.capabilities", { networkId });
+  const query = useQuery<PlusNetworkStatus>("plus.network.get", { networkId });
   if (query.error) return <SectionError what="network capability status" error={query.error} onRetry={() => void query.refetch({ fresh: true })} />;
   const data = query.data;
   if (!data || data.networkId !== networkId) return <p className="px-5 pb-4 text-sm text-muted-foreground" role="status">Checking network capabilities…</p>;
@@ -43,15 +43,20 @@ function CapabilityDetails({ networkId }: { networkId: string }) {
       {(Object.entries(SECURITY_LABELS) as [keyof typeof SECURITY_LABELS, string][]).map(([feature, label]) => (
         <SecurityStatus key={feature} data={data} feature={feature} label={label} onRefresh={() => void query.refetch({ fresh: true })} />
       ))}
+      <ExtendedUsageSection networkId={networkId} eligibility={data.features.historicalUsage.read} />
       <dl className="grid gap-4 px-5 py-4 sm:grid-cols-2">
         {(Object.entries(READ_ONLY_LABELS) as [keyof typeof READ_ONLY_LABELS, string][]).map(([feature, label]) => {
-          const enabled = feature === "ddns" || feature === "backupInternet" ? data.settings[feature] : null;
+          const enabled = data.settings[feature];
           return <div key={feature}>
             <dt className="text-sm font-medium">{label}</dt>
             <dd className="text-xs text-muted-foreground">{enabled === null ? capabilityMessage(data.features[feature].read, "Reading") ?? "Available" : enabled ? "Enabled" : "Disabled"}</dd>
+            {enabled !== null && <dd className="mt-1 text-xs text-muted-foreground">
+              {feature === "backupInternet" ? "Configured setting" : "Read-only setting"}
+            </dd>}
           </div>;
         })}
       </dl>
+      <RadioHistorySection networkId={networkId} eligibility={data.features.radioAnalytics.read} />
     </div>
   );
 }
@@ -88,7 +93,9 @@ function SecurityStatus({
   const write = useCommand<{ networkId: string; feature: typeof feature; enabled: boolean }>("plus.security.set");
   const enabled = data.settings[feature];
   const { read, write: permission } = data.features[feature];
-  const message = capabilityMessage(read, "Reading") ?? capabilityMessage(permission, "Editing");
+  const demo = data.evidenceSource === "demo";
+  const readMessage = enabled === null && read.state === "available" ? "eero didn’t report a setting." : capabilityMessage(read, "Reading");
+  const message = readMessage ?? (demo ? capabilityMessage(permission, "Editing") : "Read-only status from eero");
 
   async function toggle(current: boolean) {
     const result = await write.run({ networkId: data.networkId, feature, enabled: !current });
@@ -103,7 +110,7 @@ function SecurityStatus({
         {message && <p className="text-xs text-muted-foreground">{message}</p>}
         {write.error && <p className="text-xs text-destructive" role="alert">{write.error.message}</p>}
       </div>
-      {permission.state === "available" && enabled !== null && (
+      {demo && permission.state === "available" && enabled !== null && (
         <Button size="xs" variant="outline" disabled={write.running} onClick={() => void toggle(enabled)}>
           {enabled ? "Disable" : "Enable"} {label}
         </Button>

@@ -1,6 +1,6 @@
-; Eero Network App NSIS additions (docs/platform/build-and-release.md#cli-launcher).
+; Meshly NSIS additions (docs/platform/build-and-release.md#cli-launcher).
 ;
-; Puts "$INSTDIR\bin" (eero-network-app.cmd) on the user PATH at install and takes it
+; Puts "$INSTDIR\bin" (meshly.cmd) on the user PATH at install and takes it
 ; off at uninstall. Only HKCU\Environment\Path is touched, never the system
 ; PATH. An update (electron-updater runs the old uninstaller with --updated)
 ; keeps the entry. The portable zip has no installer, so it never edits PATH.

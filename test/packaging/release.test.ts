@@ -73,7 +73,7 @@ describe("scripts/release-notes.mjs", () => {
     for (const heading of ["## 1.", "## 2.", "## 3.", "## 5.", "## 6.", "## Manual checks"]) expect(r.stdout).not.toContain(heading);
     expect(fixed).toContain("macOS** builds are not signed or notarized yet");
     expect(fixed).toContain("System\n  Settings > Privacy & Security** and click **Open Anyway**");
-    expect(fixed).toContain('`xattr -d com.apple.quarantine "/Applications/Eero Network App.app"`');
+    expect(fixed).toContain('`xattr -d com.apple.quarantine "/Applications/Meshly.app"`');
     expect(fixed).toContain("Windows** builds are not signed yet");
     expect(fixed).toContain("More info");
     expect(fixed).toContain("SHA256SUMS.txt");
@@ -124,15 +124,16 @@ describe(".github/workflows/release.yml", () => {
     return out;
   }
 
-  it("requires a manual run and uses read-only repository access", () => {
+  it("builds release branches or manual runs with read-only repository access", () => {
     const on = topBlock("on");
-    expect(on.filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:"]);
+    expect(on.filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())).toEqual(["push:", "workflow_dispatch:"]);
+    expect(on.join("\n")).toContain('branches: ["release/**"]');
     expect(on.join("\n")).toMatch(/upload_artifacts:[\s\S]*type: boolean[\s\S]*default: false/);
     expect(topBlock("permissions").map((line) => line.trim())).toEqual(["contents: read"]);
     expect(topBlock("env").map((line) => line.trim())).toContain('MESH_UI_HEADLESS: "1"');
     const code = lines.join("\n");
     expect(code).not.toMatch(/contents: write|gh release|actions\/download-artifact|pkkid\/mesh-ui/);
-    expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: inputs\.upload_artifacts && github\.repository == 'jvaudio\/eero-network-app'/g)).toHaveLength(3);
+    expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: \(github\.event_name == 'push' \|\| inputs\.upload_artifacts\) && github\.repository == 'jvaudio\/eero-network-app'/g)).toHaveLength(3);
     expect(jobs().linux).toMatch(/EERO_RELEASE_REPOSITORY: jvaudio\/eero-network-app\n\s+run: node scripts\/appimage-update-info.mjs dist/);
     expect(code.match(/persist-credentials: false/g)).toHaveLength(4);
   });

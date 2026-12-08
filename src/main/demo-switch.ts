@@ -1,5 +1,5 @@
 /**
- * "Try demo mode" and leaving it (`app.demo.set`): relaunches Mesh UI with or
+ * "Try demo mode" and leaving it (`app.demo.set`): relaunches Meshly with or
  * without `--demo`. Everything else on the command line is kept as it was,
  * so `--user-data-dir` (and `MESH_UI_USER_DATA_DIR`) still point at the same
  * config dir. Demo reads its settings from memory (`DEMO_SETTINGS` in

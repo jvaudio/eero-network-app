@@ -1,5 +1,5 @@
 /**
- * Raw eero response shapes, limited to the fields Mesh UI reads. Every field
+ * Raw eero response shapes, limited to the fields Meshly reads. Every field
  * is optional because shapes vary by firmware, model, role and User-Agent.
  * Only the eero client, the mappers in src/core/eero/map and the fake eero
  * server use these; commands never see them.

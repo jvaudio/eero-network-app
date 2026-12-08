@@ -16,7 +16,7 @@ import { linePath } from "~/components/charts/curve";
 import { niceScale } from "~/components/charts/scale";
 import { FloatingTooltip } from "~/components/charts/Tooltip";
 import { LINK_COLOR, LinkChip, uplinkLook } from "~/components/mesh/LinkChip";
-import { fitBounds, MapControls, useMapNav } from "~/components/mesh/Topology";
+import { ExpandableMap, fitBounds, MapControls, useMapNav } from "~/components/mesh/Topology";
 import { bandColor, signalQualityColors, wifiGenerationColors } from "~/lib/chartColors";
 import { cn } from "~/lib/utils";
 import { formatCount, formatMbps, formatPercent, MISSING } from "../../../../core/format";
@@ -180,31 +180,34 @@ export function SignalStrips({ health, names }: { health: WifiHealth | undefined
 // ---------------------------------------------------------------------------
 // Mesh map
 
-const MAP_H = 380;
 /** Room under each eero's outer ring for its name. */
 const LABEL_H = 22;
+const MAP_TOP = 40;
+const MAP_BOTTOM = 34;
+const DEVICE_DOT_ROOM = 5;
 
 type Placed = { node: MeshNode; x: number; y: number };
 
 /** eeros in columns by hop from the gateway, each column spread down the box and ordered by its upstream's place. */
-function placeMesh(mesh: ReadonlyArray<MeshNode>, width: number): { placed: Placed[]; radius: number } {
+function placeMesh(mesh: ReadonlyArray<MeshNode>, width: number, height: number): { placed: Placed[]; radius: number } {
   const hopOf = (n: MeshNode) => (n.isGateway ? 0 : (n.hop ?? 1));
   const hops = [...new Set(mesh.map(hopOf))].sort((a, b) => a - b);
   const cols = hops.length;
   const tallest = Math.max(1, ...hops.map((h) => mesh.filter((n) => hopOf(n) === h).length));
-  const colGap = cols > 1 ? (width - 40) / cols : width;
-  const rowGap = (MAP_H - 20) / tallest;
-  const radius = Math.max(30, Math.min(80, colGap * 0.42, (rowGap - LABEL_H) * 0.48));
+  const colGap = (width - 32) / Math.max(cols, 1);
+  const drawHeight = height - MAP_TOP - MAP_BOTTOM;
+  const rowGap = drawHeight / tallest;
+  const radius = Math.max(8, Math.min(180, colGap * 0.47, (rowGap - LABEL_H) / 2 - DEVICE_DOT_ROOM));
   const placed = new Map<string, Placed>();
   hops.forEach((hop, c) => {
-    const x = cols > 1 ? 20 + colGap * (c + 0.5) : width / 2;
+    const x = 16 + colGap * (c + 0.5);
     const column = mesh
       .filter((n) => hopOf(n) === hop)
       .sort((a, b) => (placed.get(a.upstream ?? "")?.y ?? 0) - (placed.get(b.upstream ?? "")?.y ?? 0) || a.eero.localeCompare(b.eero));
-    const step = (MAP_H - 20) / column.length;
+    const step = drawHeight / column.length;
     // Stagger lone eeros a little so links do not run flat through the next eero's devices; the name sits under the ring.
-    const stagger = column.length === 1 && c > 0 ? (c % 2 ? -0.08 : 0.08) * MAP_H : 0;
-    column.forEach((node, i) => placed.set(node.eeroId, { node, x, y: 10 + step * (i + 0.5) - LABEL_H / 2 + stagger }));
+    const stagger = column.length === 1 && c > 0 ? (c % 2 ? -1 : 1) * Math.min(drawHeight * 0.08, Math.max(0, (step - LABEL_H) / 2 - radius - DEVICE_DOT_ROOM)) : 0;
+    column.forEach((node, i) => placed.set(node.eeroId, { node, x, y: MAP_TOP + step * (i + 0.5) - LABEL_H / 2 + stagger }));
   });
   return { placed: [...placed.values()], radius };
 }
@@ -216,16 +219,33 @@ function placeMesh(mesh: ReadonlyArray<MeshNode>, width: number): { placed: Plac
  * them). The dashed red ring is -75 dBm: dots outside it are weak. Zooms and
  * pans as the eeros page Map does (drag, Ctrl or Command and scroll, + - 0).
  */
-export function MeshMap({ health, eeros, colors }: { health: WifiHealth | undefined; eeros: ReadonlyArray<Eero> | undefined; colors: Record<string, string> }) {
+type MeshMapProps = { health: WifiHealth | undefined; eeros: ReadonlyArray<Eero> | undefined; colors: Record<string, string> };
+
+export function MeshMap(props: MeshMapProps) {
+  return (
+    <ExpandableMap title="Mesh map" label="mesh map">
+      {(action, expanded) => (
+        <MeshMapCanvas
+          {...props}
+          className={expanded ? undefined : "min-h-[420px] lg:min-h-[540px]"}
+          action={action}
+        />
+      )}
+    </ExpandableMap>
+  );
+}
+
+function MeshMapCanvas({ health, eeros, colors, className, action }: MeshMapProps & { className?: string; action: ReactNode }) {
   const tip = useTip();
   const mesh = health?.mesh ?? [];
   const nav = useMapNav((size) => {
-    const { placed: p, radius: r } = placeMesh(mesh, size.w);
+    if (!size.w || !size.h) return { scale: 1, x: 0, y: 0 };
+    const { placed: p, radius: r } = placeMesh(mesh, size.w, size.h);
     if (!p.length) return { scale: 1, x: 0, y: 0 };
-    return fitBounds({ x0: Math.min(...p.map((q) => q.x)) - r, x1: Math.max(...p.map((q) => q.x)) + r, y0: Math.min(...p.map((q) => q.y)) - r, y1: Math.max(...p.map((q) => q.y)) + r + LABEL_H }, size);
+    return fitBounds({ x0: Math.min(...p.map((q) => q.x)) - r, x1: Math.max(...p.map((q) => q.x)) + r, y0: Math.min(...p.map((q) => q.y)) - r, y1: Math.max(...p.map((q) => q.y)) + r + LABEL_H }, size, MAP_BOTTOM);
   }, true);
-  const width = nav.size.w;
-  const { placed, radius } = placeMesh(mesh, width || 600);
+  const { w: width, h: height } = nav.size;
+  const { placed, radius } = placeMesh(mesh, width, height);
   const at = new Map(placed.map((p) => [p.node.eeroId, p]));
   const inner = Math.min(16, radius * 0.3);
   const rad = (dbm: number) => inner + (1 - dbmShare(dbm)) * (radius - inner);
@@ -246,14 +266,14 @@ export function MeshMap({ health, eeros, colors }: { health: WifiHealth | undefi
       onPointerCancel={nav.onPointerEnd}
       onClickCapture={nav.onClickCapture}
       className={cn(
-        "relative w-full select-none overflow-hidden rounded-(--card-radius) border border-border/60 bg-card/40 shadow-xs/5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative min-h-0 w-full flex-1 select-none overflow-hidden rounded-(--card-radius) border border-border/60 bg-card/40 shadow-xs/5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
         nav.dragging ? "cursor-grabbing" : "cursor-grab",
+        className,
       )}
-      style={{ height: MAP_H }}
     >
       <div className="absolute inset-0 origin-center" style={nav.view ? { transform: `translate(${nav.view.x}px, ${nav.view.y}px) scale(${nav.view.scale})` } : undefined}>
-        {width > 0 && (
-          <svg width={width} height={MAP_H} viewBox={`0 0 ${width} ${MAP_H}`} className="absolute inset-0 overflow-visible">
+        {width > 0 && height > 0 && (
+          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 overflow-visible">
             {placed.map(({ node, x, y }) => (
               <g key={`r${node.eeroId}`}>
                 <circle cx={x} cy={y} r={rad(SIGNAL_DBM.good)} fill="none" className="stroke-border" />
@@ -328,7 +348,7 @@ export function MeshMap({ health, eeros, colors }: { health: WifiHealth | undefi
             );
           })}
       </div>
-      <MapControls nav={nav} />
+      <MapControls nav={nav} action={action} />
       {/* Outside the zoomed layer, on the box's own colour (page background under card/40), so it stays readable over the drawing. */}
       <span className="pointer-events-none absolute bottom-2 left-2.5 rounded-md bg-background">
         <span className="block rounded-md bg-card/40 px-1.5 py-1 text-muted-foreground text-xs">Nearer its eero is a stronger signal</span>
@@ -744,7 +764,7 @@ export function HistoryLines({ history, loading }: { history: SignalHistory | un
         );
       })}
       </div>
-      {history && history.devices.length === 0 && <p className="py-6 text-center text-muted-foreground text-sm">Recording. Lines appear after a few minutes with Eero Network App open.</p>}
+      {history && history.devices.length === 0 && <p className="py-6 text-center text-muted-foreground text-sm">Recording. Lines appear after a few minutes with Meshly open.</p>}
       {tip.node}
     </div>
   );

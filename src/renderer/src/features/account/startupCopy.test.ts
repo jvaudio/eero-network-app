@@ -4,9 +4,9 @@ import { startAtLoginDetail, applicationSummary } from "./startupCopy";
 
 describe("Application settings copy", () => {
   it("says a login launch starts hidden in the tray only while tray mode is on", () => {
-    expect(startAtLoginDetail(true, true)).toMatch(/^Start Eero Network App hidden in the tray/);
-    expect(startAtLoginDetail(true, false)).toMatch(/^Open the Eero Network App window .* Turn on Keep running in the tray/);
-    expect(startAtLoginDetail(undefined, false)).toMatch(/^Open the Eero Network App window/);
+    expect(startAtLoginDetail(true, true)).toMatch(/^Start Meshly hidden in the tray/);
+    expect(startAtLoginDetail(true, false)).toMatch(/^Open the Meshly window .* Turn on Keep running in the tray/);
+    expect(startAtLoginDetail(undefined, false)).toMatch(/^Open the Meshly window/);
     expect(startAtLoginDetail(false, true)).toMatch(/development build/);
   });
 

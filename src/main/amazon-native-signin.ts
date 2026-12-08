@@ -7,12 +7,14 @@
 
 import { randomUUID } from "node:crypto";
 import {
+  app,
   BrowserWindow,
   session as electronSession,
   type BrowserWindowConstructorOptions,
   type Session,
   type WebContents,
 } from "electron";
+import appIcon from "../../build/icons/256x256.png?asset";
 import {
   createAmazonNativeAttempt,
   isAmazonAllowedNavigation,
@@ -138,7 +140,8 @@ export function createAmazonSignIn(deps: AmazonSignInDeps): { signIn(): Promise<
           height: 820,
           minWidth: 850,
           minHeight: 650,
-          title: "Sign in with Amazon · Eero Network App",
+          title: "Sign in with Amazon · Meshly",
+          ...(process.platform !== "darwin" && (process.platform === "linux" || !app.isPackaged) ? { icon: appIcon } : {}),
           autoHideMenuBar: true,
           show: true,
           ...(parent ? { parent, modal: true } : {}),

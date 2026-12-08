@@ -58,7 +58,7 @@ export type TitlebarColors = {
 export const THEME_SEARCH_SORTS = ["downloadCount", "rating", "timestamp", "relevance"] as const;
 export type ThemeSearchSort = (typeof THEME_SEARCH_SORTS)[number];
 
-/** A theme extension on Open VSX that Mesh UI can install (permissive licence, has colour themes). */
+/** A theme extension on Open VSX that Meshly can install (permissive licence, has colour themes). */
 export type ThemeExtension = {
   /** `namespace.name`, e.g. `jdinhlife.gruvbox`. */
   id: string;
@@ -73,7 +73,7 @@ export type ThemeExtension = {
   icon?: string;
 };
 
-/** One colour theme from an extension, trimmed to the colours Mesh UI reads. */
+/** One colour theme from an extension, trimmed to the colours Meshly reads. */
 export type ThemeFile = {
   /** The extension's label for it ("Gruvbox Dark Hard"). */
   label: string;

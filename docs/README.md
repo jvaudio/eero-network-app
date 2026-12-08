@@ -1,6 +1,6 @@
-# Mesh UI docs
+# Meshly docs
 
-How Mesh UI works and how it should be built. [AGENTS.md](../AGENTS.md) holds the short
+How Meshly works and how it should be built. [AGENTS.md](../AGENTS.md) holds the short
 rules every change must follow; these docs hold the detail behind them. The approved
 screens live in [mockups/](mockups/index.html).
 
@@ -22,11 +22,11 @@ Open questions from every doc are gathered in [open-questions.md](open-questions
 | [engine.md](architecture/engine.md) | `execute`, session, caching, polling, live device rates, network switching |
 | [backends.md](architecture/backends.md) | The `Backend` interface, `eero` and `demo` backends, fixtures |
 | [eero-client.md](architecture/eero-client.md) | The eero HTTP client: auth and refresh, User-Agent, rate limits, API versions, errors |
-| [data-model.md](architecture/data-model.md) | Mesh UI's own types and how each maps from eero responses |
+| [data-model.md](architecture/data-model.md) | Meshly's own types and how each maps from eero responses |
 | [security.md](architecture/security.md) | Threat model, token storage, process boundaries, window lockdown, audit log |
 | [ui.md](architecture/ui.md) | Renderer structure, data hooks, the IPC bridge, components and charts |
 | [devtools.md](architecture/devtools.md) | The F12 dev tools panel: eero requests, what is captured and redacted, off means off |
-| [cli.md](architecture/cli.md) | The `mesh-ui` CLI: commands, flags, output formats, exit codes, scripts |
+| [cli.md](architecture/cli.md) | The `meshly` CLI: commands, flags, output formats, exit codes, scripts |
 | [mcp.md](architecture/mcp.md) | The MCP server for AI agents: tools, hints, confirmation, setup |
 
 ## Platform, testing and design

@@ -1,5 +1,5 @@
 /**
- * How `mesh-ui mcp` names a command's tool and derives its annotations from
+ * How `meshly mcp` names a command's tool and derives its annotations from
  * the effect (docs/architecture/mcp.md#tools). Plain TypeScript with no Node
  * imports: the MCP server (src/cli/mcp.ts) and the command palette preview
  * both use it, so the name an agent sees and the one the UI shows are one.

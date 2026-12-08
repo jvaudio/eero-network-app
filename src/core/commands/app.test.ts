@@ -93,7 +93,7 @@ describe("demo.scenario.set", () => {
 });
 
 const READY: UpdateStatus = { state: "ready", version: "9.9.10", channel: "latest", checkedAt: "2026-11-14T12:00:00.000Z", progress: null, error: null };
-const CLI: CliStatus = { installed: true, path: "/usr/local/bin/mesh-ui", onPath: true, canInstall: true, reinstall: false, pathLine: null };
+const CLI: CliStatus = { installed: true, path: "/usr/local/bin/meshly", onPath: true, canInstall: true, reinstall: false, pathLine: null };
 
 /** Host actions that record what was asked of them. */
 function fakeActions(update: UpdateStatus = READY) {
@@ -240,7 +240,7 @@ describe("host-only app commands", () => {
   it.each(HOST_ONLY_IDS)("%s answers bad_params without host actions (CLI and MCP)", async (id, params) => {
     for (const surface of ["cli", "mcp"] as const) {
       const engine = createEngine({ backend: createDemoBackend(), surface, host });
-      expect(await engine.execute(id, params)).toEqual({ ok: false, error: { code: "bad_params", message: "Only in the Mesh UI window." } });
+      expect(await engine.execute(id, params)).toEqual({ ok: false, error: { code: "bad_params", message: "Only in the Meshly window." } });
     }
   });
 

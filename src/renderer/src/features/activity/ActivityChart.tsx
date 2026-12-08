@@ -75,7 +75,7 @@ export function EventsOverTime({ summary: s, clock, loading }: { summary: EventS
   const line = !s ? "-" : [`${stepShort(s.step)} bars`, slot && `busiest ${slot}`].filter(Boolean).join(", ");
 
   return (
-    <div data-slot="events-over-time" className="flex w-[28rem] flex-col gap-2">
+    <div data-slot="events-over-time" className="flex flex-col gap-2">
       <div className="min-w-0">
         <h2 className="whitespace-nowrap font-semibold text-base text-foreground leading-7">Events over time</h2>
         <p className="truncate text-muted-foreground text-xs">{line}</p>

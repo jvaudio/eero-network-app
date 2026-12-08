@@ -37,6 +37,7 @@ import { mapProfile, mapSchedule, type RawScheduleFull } from "../map/profile";
 import { asList, type RawDevice, type RawProfile, type RawProfileWrite, type RawScheduleWrite, linkUrl } from "../raw";
 import { idFromUrl, networkPath } from "../urls";
 import { POWER_DAY_NAMES } from "./settings";
+import { profilePlus } from "./profile-plus";
 import type * as M from "../../model";
 import type { EeroArea } from "./index";
 
@@ -55,7 +56,8 @@ const scheduleBody = ({ name, days, start, end, enabled } = {} as M.ScheduleInpu
 /** core's UNASSIGNED ref (commands/profile.ts): eero's `default: true` profile. Backends sit below commands, so the literal is repeated. */
 const UNASSIGNED = "unassigned";
 
-export const profile: EeroArea<"profile"> = ({ client }) => {
+export const profile: EeroArea<"profile"> = (ctx) => {
+  const { client } = ctx;
   const path = (net: string, id: string) => networkPath(net, `profiles/${encodeURIComponent(id)}`);
   /** The default profile, or an eero_error when the network has none. A write looks it up fresh. */
   const defaultProfile = async (net: string, effect: "query" | "write"): Promise<RawProfile> => {
@@ -79,6 +81,7 @@ export const profile: EeroArea<"profile"> = ({ client }) => {
     return isProfile(raw) ? mapProfile(raw) : get(net, id);
   };
   return {
+  ...profilePlus(ctx),
   async list(net) {
     const data = await client.request({ method: "GET", path: networkPath(net, "profiles") });
     return asList<RawProfile>(data, "profiles")

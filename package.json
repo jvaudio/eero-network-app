@@ -1,7 +1,7 @@
 {
-  "name": "eero-network-app",
-  "productName": "Eero Network App",
-  "version": "1.1.0-beta.3",
+  "name": "meshly",
+  "productName": "Meshly",
+  "version": "1.1.0-beta.4",
   "description": "A desktop client for eero mesh networks",
   "private": true,
   "main": "out/main/index.js",
@@ -26,10 +26,11 @@
     "test:watch": "vitest",
     "test:keychainless": "pnpm build && node scripts/dist-smoke.mjs --keychainless",
     "check": "pnpm typecheck && pnpm test && pnpm build",
-    "mesh-ui": "node scripts/mesh-ui-dev.mjs",
+    "mesh-ui": "node scripts/meshly-dev.mjs",
+    "eero-network-app": "node scripts/meshly-dev.mjs",
     "ui:shot": "node scripts/ui-shot.mjs",
     "icons": "node scripts/render-icons.mjs",
-    "eero-network-app": "node scripts/mesh-ui-dev.mjs"
+    "meshly": "node scripts/meshly-dev.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

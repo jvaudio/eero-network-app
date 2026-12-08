@@ -8,7 +8,7 @@
  * jitter and often share reads. The engine clock moves a minute per tick, so
  * every TTL under its poll interval has expired and each poll reaches eero.
  *
- * Also: a change made outside Mesh UI (in the eero app) shows on the next
+ * Also: a change made outside Meshly (in the eero app) shows on the next
  * poll of the settings read, without a manual refresh.
  */
 

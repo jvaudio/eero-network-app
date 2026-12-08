@@ -21,7 +21,7 @@ export type TrayDeps = {
   platform: NodeJS.Platform;
   /** Whether this desktop can show a tray icon now (`linuxTrayAvailable` on Linux, always on macOS and Windows). */
   available(): Promise<boolean>;
-  /** Creates the icon with its menu: Open Mesh UI and Quit Mesh UI. A click opens the window too. */
+  /** Creates the icon with its menu: Open Meshly and Quit Meshly. A click opens the window too. */
   create(menu: { open(): void; quit(): void }): TrayIcon;
   /** Shows, restores and focuses the window, creating it when there is none. */
   open(): void;

@@ -38,6 +38,22 @@ describe('previewDomainList', () => {
     ])
   })
 
+  it('parses hosts and basic ad-block rules without flattening exceptions or qualified rules', () => {
+    const result = previewDomainList({
+      importRules: true,
+      text: '[Adblock Plus 2.0]\n! Title\n0.0.0.0 Ads.Example track.example # note\n::1 localhost\n||ads.example^\n||banner.example^\n@@||except.example^\n||scope.example^$third-party\nsite.example##.banner\n||site.example/path^',
+      opposite: ['track.example'],
+    })
+    expect(result.rows.map(({ line, domain, disposition }) => [line, domain, disposition])).toEqual([
+      [1, null, 'ignored'], [2, null, 'ignored'], [3, 'ads.example', 'add'], [3, 'track.example', 'conflict'],
+      [4, null, 'ignored'], [5, 'ads.example', 'duplicate'], [6, 'banner.example', 'add'],
+      [7, null, 'invalid'], [8, null, 'invalid'], [9, null, 'invalid'], [10, null, 'invalid'],
+    ])
+    expect(previewDomainList({ text: '||banner.example^' }).rows[0]?.disposition).toBe('invalid')
+    expect(previewDomainList({ importRules: true, text: `:: ${Array(MAX_DOMAIN_LIST_ROWS + 1).fill('ads.example').join(' ')}` }))
+      .toMatchObject({ rows: [], error: expect.any(String) })
+  })
+
   it.each([
     'https://example.com', 'example.com/path', 'example.com?x', 'example.com:443',
     'example.com other.example', '*.example.com', '127.0.0.1', '0x7f.1', '::1',

@@ -1,7 +1,7 @@
 /**
  * The eero request log: one JSON line per eero request (time, surface,
  * method, path with ids replaced by `:id`, HTTP status, eero error code,
- * time taken, outcome, and Mesh UI's error code and message when it failed),
+ * time taken, outcome, and Meshly's error code and message when it failed),
  * appended to `eero-requests.jsonl` in the config dir. It holds no token,
  * cookie, header, body, query string, name, MAC or IP, so a user can attach
  * it to a bug report. When the file passes REQUEST_LOG_MAX_BYTES it moves to

@@ -2,7 +2,7 @@
  * The host actions the window's engine gets (`HostInfo.actions` in
  * src/core/spec.ts): the updater, the CLI installer, relaunching into
  * demo mode and showing the eero request log. Only the window has them; the CLI and MCP hosts get none, so
- * those commands answer "Only in the Mesh UI window." there.
+ * those commands answer "Only in the Meshly window." there.
  */
 
 import { existsSync, mkdirSync } from "node:fs";
@@ -29,7 +29,7 @@ export type HostActionDeps = {
   demoSwitch: DemoSwitchDeps;
   /** The eero request log's path and Electron's `shell`, to show it in the file manager. */
   requestLog: { path: string; shell: Pick<Shell, "showItemInFolder" | "openPath"> };
-  /** Mesh UI version for the Amazon token-exchange User-Agent. */
+  /** Meshly version for the Amazon token-exchange User-Agent. */
   appVersion: string;
   platform: NodeJS.Platform;
   /**

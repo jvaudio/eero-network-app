@@ -74,7 +74,7 @@ export function EeroUsage({ eeros, timezone }: { eeros: ReadonlyArray<Eero> | un
       {usage.error && !usage.data ? (
         <SectionError what="usage by eero" error={usage.error} onRetry={() => void usage.refetch()} />
       ) : (
-        <Card padded>
+        <Card padded className="lg:flex-1">
           <div className={cn("mb-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs transition-opacity", usage.fading && "opacity-40")}>
             {all.length === 0 && <span className="text-muted-foreground">-</span>}
             {all.map(({ id, total }) => {

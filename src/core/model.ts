@@ -195,6 +195,17 @@ export type SpeedHistory = {
 /** Bytes moved in one bucket. */
 export type UsagePoint = { at: Iso; down: number; up: number };
 
+export type ReportedUsagePoint = { at: Iso; down: number | null; up: number | null };
+
+export type ExtendedUsage = {
+  networkId: Id;
+  profileId: Id | null;
+  timezone: string;
+  source: "demo" | "provider";
+  days: { date: string; down: number | null; up: number | null }[];
+  failedWindows: number;
+};
+
 export type UsageScope = "network" | "eero" | "device" | "profile" | "guest";
 
 export type UsageSeries = {
@@ -643,7 +654,7 @@ export type MeshNode = {
 /** What a piece of advice asks for: `placement` offers eero's placement test on `eeroId`. */
 export type SignalAdviceKind = "weak_mesh_link" | "weak_devices" | "shared_channel" | "busy_radio" | "noisy_link" | "stuck_on_24" | "could_use_6ghz";
 
-/** One thing worth fixing on the Signal page (and `mesh-ui run wifi.insights`). */
+/** One thing worth fixing on the Signal page (and `meshly run wifi.insights`). */
 export type SignalAdvice = {
   kind: SignalAdviceKind;
   tone: "destructive" | "warning" | "info";
@@ -676,7 +687,7 @@ export type WifiInsights = {
 };
 
 /**
- * `wifi.history`: each device's signal as Mesh UI sampled it while running
+ * `wifi.history`: each device's signal as Meshly sampled it while running
  * (eero keeps no history on free accounts). A sample is taken whenever the
  * device list is read, at most every 20 seconds, for the last few hours.
  */
@@ -1031,7 +1042,7 @@ export type Integrations = Record<IntegrationId, Integration>;
 // ---------------------------------------------------------------------------
 // App
 
-/** How this copy of Mesh UI was installed (src/main/install-kind.ts). */
+/** How this copy of Meshly was installed (src/main/install-kind.ts). */
 export type InstallKind = "dev" | "mac" | "nsis" | "portable" | "appimage" | "deb" | "rpm";
 
 export type UpdateChannel = "latest" | "beta";
@@ -1053,12 +1064,12 @@ export type UpdateStatus = {
   error: string | null;
 };
 
-/** The `mesh-ui` command on PATH (docs/platform/build-and-release.md#cli-launcher). */
+/** The `meshly` command on PATH (docs/platform/build-and-release.md#cli-launcher). */
 export type CliStatus = {
   /** A launcher exists at `path`. */
   installed: boolean;
   path: string | null;
-  /** `mesh-ui` resolves on PATH. */
+  /** `meshly` resolves on PATH. */
   onPath: boolean;
   /** `app.cli.install` can put it there (macOS and AppImage; installers do it themselves). */
   canInstall: boolean;
@@ -1097,7 +1108,7 @@ export type AppInfo = {
   configDir: string;
 };
 
-/** Whether Mesh UI opens when the user signs in to the computer, as the OS records it. */
+/** Whether Meshly opens when the user signs in to the computer, as the OS records it. */
 export type StartupStatus = {
   /** false for a development build: it would register the bare Electron binary. */
   supported: boolean;

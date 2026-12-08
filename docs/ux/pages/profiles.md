@@ -26,8 +26,8 @@ count: number of profiles, not counting Unassigned.
      paused, **Resume all** (no confirm, one Undo). Hidden with no profiles;
      the empty card has its own Add a profile.
    - **Right-hand column: Usage by profile** (`ProfilesUsage.tsx`), built
-     like Devices' Live throughput panel, 28rem wide and 56px from the
-     facts. Title "Usage by profile" (`text-base font-semibold`) with the
+     like Devices' Live throughput panel. It shares the available width equally
+     with the summary on wide screens and stacks below it in narrow windows. Title "Usage by profile" (`text-base font-semibold`) with the
      subtitle under it, "About 247 GB a day" (or "an hour"); a Last 24 hours
      / Last 7 days dropdown on the title's row. The total as the compact
      hero figure ("1.7" in `text-2xl`, "TB in 7 days" muted), a 96px

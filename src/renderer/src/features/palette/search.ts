@@ -51,6 +51,7 @@ export type PageItem = {
   /** Other words a page is found by (RouteDef.keywords), ranked as a context match. */
   keywords?: string;
   place?: "page" | "section" | "setting";
+  action?: "help" | "tour";
 };
 
 export type DeviceItem = {
@@ -134,7 +135,7 @@ export function cliRefusal(access: Access | undefined): string {
 
 /**
  * What a write needs to run on this network, from its spec's `gate`
- * (src/core/spec.ts, listed by `mesh-ui commands`). Null for queries and
+ * (src/core/spec.ts, listed by `meshly commands`). Null for queries and
  * commands outside a network.
  */
 export function commandGate(info: Pick<CommandInfo, "effect" | "scope" | "gate">): GateOptions | null {
@@ -654,13 +655,13 @@ export function writeRequest(
 
 export { needsConfirm };
 
-/** The equivalent CLI line: `mesh-ui run device.list --params '{"status":"online"}'`. */
+/** The equivalent CLI line: `meshly run device.list --params '{"status":"online"}'`. */
 export function cliLine(id: string, params: Record<string, unknown>, effect: Effect): string {
   const json = Object.keys(params).length ? ` --params '${JSON.stringify(params).replaceAll("'", "'\\''")}'` : "";
-  return `mesh-ui run ${id}${json}${needsConfirm(effect) ? " --confirm" : ""}`;
+  return `meshly run ${id}${json}${needsConfirm(effect) ? " --confirm" : ""}`;
 }
 
-// Tool name and hints live in core so the preview matches `mesh-ui mcp`.
+// Tool name and hints live in core so the preview matches `meshly mcp`.
 export { type McpHints, mcpHints, toolName } from "../../../../core/mcpNames";
 
 /** The MCP `tools/call` an agent would send for the same params. */

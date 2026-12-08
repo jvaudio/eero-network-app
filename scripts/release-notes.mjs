@@ -20,9 +20,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXED = `## Downloads
 
 - **macOS** builds are not signed or notarized yet. On first launch macOS
-  says it cannot verify Eero Network App: try to open it once, then open **System
+  says it cannot verify Meshly: try to open it once, then open **System
   Settings > Privacy & Security** and click **Open Anyway**. Or run
-  \`xattr -d com.apple.quarantine "/Applications/Eero Network App.app"\`.
+  \`xattr -d com.apple.quarantine "/Applications/Meshly.app"\`.
 - **Windows** builds are not signed yet. On first run SmartScreen says
   "Windows protected your PC"; click **More info**, then **Run anyway**.
 - **Checksums:** \`SHA256SUMS.txt\` lists the SHA-256 of every file in this

@@ -1,5 +1,5 @@
 /**
- * `mesh-ui mcp`: a Model Context Protocol server on stdio. One tool per
+ * `meshly mcp`: a Model Context Protocol server on stdio. One tool per
  * registry command, built from `engine.commands()` at start-up; every call
  * goes through `engine.execute`. stdout carries only the protocol; logs go
  * to stderr. See docs/architecture/mcp.md.
@@ -125,7 +125,7 @@ export function createMcpServer(engine: Engine, opts: McpOptions = {}, version =
   const byName = new Map(exposed.map((info) => [toolName(info.id), info]));
   const tools = exposed.map((info) => ({ info, tool: toTool(info) }));
 
-  const server = new Server({ name: "mesh-ui", version }, { capabilities: { tools: { listChanged: true } } });
+  const server = new Server({ name: "meshly", version }, { capabilities: { tools: { listChanged: true } } });
 
   /**
    * The access level and Reveal secrets the client last saw tools for. When the window changes it, the server sends
@@ -214,12 +214,12 @@ export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactor
   try {
     args = parseMcpArgs(argv);
   } catch (err) {
-    io.stderr(`mesh-ui mcp: ${(err as Error).message}\n`);
+    io.stderr(`meshly mcp: ${(err as Error).message}\n`);
     return EXIT.usage;
   }
   const engine = await makeEngine(args);
   if (!engine) {
-    io.stderr("mesh-ui mcp: no live session host is available in this build; use --demo.\n");
+    io.stderr("meshly mcp: no live session host is available in this build; use --demo.\n");
     return EXIT.notSignedIn;
   }
   const server = createMcpServer(engine, args);
@@ -236,7 +236,7 @@ export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactor
   const grant = await engine.access();
   const serving = exposedCommands(engine.commands(), args).filter((c) => allows(grant, c)).length;
   const limits = [grant.level === "full" ? null : `access: ${grant.level}`, grant.secrets ? null : "secrets hidden"].filter(Boolean).join(", ");
-  io.stderr(`mesh-ui mcp: serving ${serving} tools on stdio${limits ? ` (${limits})` : ""}\n`);
+  io.stderr(`meshly mcp: serving ${serving} tools on stdio${limits ? ` (${limits})` : ""}\n`);
   await closed;
   await server.close();
   return EXIT.ok;

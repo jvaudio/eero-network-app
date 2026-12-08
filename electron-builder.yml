@@ -3,10 +3,9 @@
 # the unpacked app in dist/<os>-unpacked. Builds are unsigned (macOS gets an
 # ad-hoc signature when built on a Mac). Build scripts pass --publish never.
 
-# Never change after the first release: it keys the macOS keychain item, the
-# Windows AppUserModelID and the auto-update identity.
+# Stable bundle and Windows notification identity from the original app.
 appId: local.eeronetwork.app
-productName: Eero Network App
+productName: Meshly
 
 directories:
   output: dist
@@ -40,7 +39,7 @@ mac:
     - target: zip
       arch: universal
   # The dmg sets its own name below.
-  artifactName: Eero-Network-App-${version}-${arch}-mac.${ext}
+  artifactName: Meshly-${version}-${arch}-mac.${ext}
   # Local verification (build-and-release.md#macos) uses an
   # ad-hoc signature ("-") so the arm64 slice launches on Apple silicon, no
   # Developer ID and no notarization. Ad-hoc signing with the hardened
@@ -53,11 +52,11 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
   extraResources:
-    - from: build/mac/eero-network-app
-      to: bin/eero-network-app
+    - from: build/mac/meshly
+      to: bin/meshly
 
 dmg:
-  artifactName: Eero-Network-App-${version}-${arch}.${ext}
+  artifactName: Meshly-${version}-${arch}.${ext}
 
 win:
   target:
@@ -66,26 +65,26 @@ win:
     - target: zip
       arch: [x64, arm64]
   # The portable zip (unzip and run, PATH untouched); nsis names its own.
-  artifactName: Eero-Network-App-${version}-${arch}-portable.${ext}
-  # The CLI: bin\eero-network-app.cmd runs resources\cli-relay.js in the app's Node mode.
+  artifactName: Meshly-${version}-${arch}-portable.${ext}
+  # The CLI: bin\meshly.cmd runs resources\cli-relay.js in the app's Node mode.
   extraFiles:
-    - from: build/win/eero-network-app.cmd
-      to: bin/eero-network-app.cmd
+    - from: build/win/meshly.cmd
+      to: bin/meshly.cmd
   extraResources:
     - from: build/win/cli-relay.js
       to: cli-relay.js
 
 nsis:
-  artifactName: Eero-Network-App-Setup-${version}-${arch}.${ext}
+  artifactName: Meshly-Setup-${version}-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  shortcutName: Eero Network App
+  shortcutName: Meshly
   # Adds $INSTDIR\bin to the user PATH and removes it on uninstall.
   include: build/win/installer.nsh
 
 linux:
-  executableName: eero-network-app
+  executableName: meshly
   category: Network
   synopsis: Desktop client for eero mesh networks
   # Every hicolor size, scaled from build/icon.png (desktops skip a lone 1024 px icon).
@@ -95,21 +94,21 @@ linux:
     - AppImage
     - deb
     - rpm
-  artifactName: Eero-Network-App-${version}-${arch}.${ext}
-  # The CLI launcher; the deb and rpm scripts copy it to /usr/bin/eero-network-app.
+  artifactName: Meshly-${version}-${arch}.${ext}
+  # The CLI launcher; the deb and rpm scripts copy it to /usr/bin/meshly.
   extraResources:
-    - from: build/linux/eero-network-app
-      to: bin/eero-network-app
+    - from: build/linux/meshly
+      to: bin/meshly
 
 # electron-builder's default deb depends already include libsecret-1-0.
 deb:
-  artifactName: eero-network-app_${version}_${arch}.${ext}
+  artifactName: meshly_${version}_${arch}.${ext}
   afterInstall: build/linux/after-install.sh
   afterRemove: build/linux/after-remove.sh
 
 # The default rpm depends plus libsecret, so a keychain is usable.
 rpm:
   depends: [gtk3, libnotify, nss, libXScrnSaver, "(libXtst or libXtst6)", xdg-utils, at-spi2-core, "(libuuid or libuuid1)", libsecret]
-  artifactName: eero-network-app-${version}.${arch}.${ext}
+  artifactName: meshly-${version}.${arch}.${ext}
   afterInstall: build/linux/after-install.sh
   afterRemove: build/linux/after-remove.sh

@@ -32,7 +32,7 @@ The local preview has no configured domain or deploy workflow. Feed and download
 - No `style="..."` attributes and no inline scripts: the Content-Security-Policy refuses them.
 - Every page fits a 320 px phone with no sideways scroll.
 - Keep it simple: no feature tour. The app's screens are documented in `docs/`.
-- Keep Mesh UI attribution on the inherited preview and Eero Network App identity on the download links.
+- Keep Mesh UI attribution on the inherited preview and Meshly identity on the download links.
 
 ## The app in the hero
 

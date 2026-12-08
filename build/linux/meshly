@@ -1,0 +1,8 @@
+#!/bin/sh
+# Meshly command line launcher (docs/platform/build-and-release.md#cli-launcher).
+# The deb and rpm after-install script copies it to /usr/bin/meshly. The
+# desktop entry starts the window from /opt directly; this launcher only runs
+# the headless CLI, and like scripts/meshly-dev.mjs it never lets the app
+# reach a display server, even from a desktop terminal.
+unset DISPLAY WAYLAND_DISPLAY
+exec "/opt/Meshly/meshly" --cli --ozone-platform=headless --disable-gpu "$@"

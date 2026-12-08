@@ -243,7 +243,7 @@ export function isDeveloperIdSigned(codesignOutput: string): boolean {
  * bundle; any failure counts as unsigned (check only, download by hand).
  */
 export function macSignedForUpdates(exePath: string, run: typeof execFile = execFile): Promise<boolean> {
-  // macOS only, so POSIX paths: .../Mesh UI.app/Contents/MacOS/Mesh UI -> .../Mesh UI.app
+  // macOS only, so POSIX paths: .../Meshly.app/Contents/MacOS/Meshly -> .../Meshly.app
   const bundle = path.posix.dirname(path.posix.dirname(path.posix.dirname(exePath)));
   return new Promise((resolve) => {
     // codesign writes its details to stderr.

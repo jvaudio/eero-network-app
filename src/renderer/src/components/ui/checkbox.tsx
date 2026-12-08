@@ -1,6 +1,6 @@
 /**
  * The app's one checkbox, ported from T3 Code's `ui/checkbox.tsx` (Base UI
- * `Checkbox`) and trimmed to Mesh UI's spec (design-system.md, Checkbox):
+ * `Checkbox`) and trimmed to Meshly's spec (design-system.md, Checkbox):
  * a 16px box with a 4px radius, `border-input` on `bg-background` when off,
  * `bg-primary` with a lucide `Check` when on (the switch's "on" color), and a
  * `Minus` on the same fill when `indeterminate`. Disabled dims to 64%.

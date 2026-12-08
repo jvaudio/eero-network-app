@@ -33,7 +33,7 @@ gathers them ([testing.md](testing.md#manual-checks)).
 - Whether the sign-in code is always 6 digits (the API accepts 4 to 10). ([sign-in.md](ux/sign-in.md))
 - Per-row unread state for notifications, derived from `notifications_history` and `has_unread`: needs a real response shape. ([activity.md](ux/pages/activity.md#notes))
 - Does `notifications.list` come from an eero inbox endpoint, or must core build it from `events.list`? ([ux/overview.md](ux/overview.md#open-questions))
-- "Ports & temperature" event type and "run from Mesh UI" attribution depend on fields not seen yet. ([activity.md](ux/pages/activity.md#notes))
+- "Ports & temperature" event type and "run from Meshly" attribution depend on fields not seen yet. ([activity.md](ux/pages/activity.md#notes))
 - Account writes (name, email, mobile, Stay up to date, push switches) and the network nickname label type: need the read-only captures of endpoints.md section 20 before the live client sends them. ([account.md](ux/pages/account.md#notes), [endpoints.md](eero-api/endpoints.md))
 - Guest network behaviour in bridge mode. ([guest.md](ux/pages/guest.md))
 - Whether `device.list` reports guest membership (`is_guest`) on firmware without a guest network. ([devices.md](ux/pages/devices.md#notes))

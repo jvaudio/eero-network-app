@@ -217,7 +217,7 @@ export async function performWrite<P, R>(
 
 /** How an error reads in a toast (docs/ux/overview.md, error codes table). */
 export function errorText(id: string, error: ExecuteError): string {
-  if (error.code === "unknown_command") return `Eero Network App could not run ${id}.`;
+  if (error.code === "unknown_command") return `Meshly could not run ${id}.`;
   if (error.code === "rate_limited") {
     // Core writes the message for people ("A speed test is already running..."); keep it.
     if (error.message) return error.message;

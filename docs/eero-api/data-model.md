@@ -7,12 +7,12 @@ invented examples. Treat every field as optional: shapes vary by firmware,
 model, subscription, account role and the User-Agent sent.
 
 This is the **raw eero shape**. Commands never return it; `src/core/model.ts`
-maps it into the Mesh UI model, and only the eero client and the mapping code
+maps it into the Meshly model, and only the eero client and the mapping code
 read these fields. Endpoints are in [endpoints.md](endpoints.md).
 
 **Scope.** Fields and objects that only exist for eero Plus subscribers
 (`premium_*`, `ddns`, backup internet, insights, channel utilization, content
-filters) are marked *out of scope*. Mesh UI ignores them apart from using
+filters) are marked *out of scope*. Meshly ignores them apart from using
 `capabilities` and `entitlements` to hide anything a free account cannot use.
 
 Envelope for every call:
@@ -218,7 +218,7 @@ gateway as its `source` (and the gateway's port in
 The leaf bridges its spare ports onto the backhaul cable, so eero seems to
 place a wired client by the gateway port it arrives on. The eero mobile app
 shows the same thing; eero Community threads report it too
-(community.eero.com/t/k9gm5q, /t/36talf). Mesh UI shows `source` as eero
+(community.eero.com/t/k9gm5q, /t/36talf). Meshly shows `source` as eero
 reports it, on purpose (maintainer's call, 2026-11-17), rather than
 guessing.
 
@@ -284,7 +284,7 @@ Insights (*out of scope*, eero Plus) use `insight_type` (`blocked`, `inspected`,
 
 ## Channel utilization (`GET {network}/channel_utilization`) (out of scope)
 
-`{utilization:[{eero_id, channel, band, frequency, center_channel, channel_bandwidth, minutes_over_busy_threshold, average_utilization, max_utilization, p99_utilization, acs_events[], time_series_data[]}], bands[], eeros:[{eero_id, role, location, wired, ring_lte_state}]}`. Wi-Fi radio analytics are eero Plus; Mesh UI shows the free per-eero `radio_channel_stats` instead.
+`{utilization:[{eero_id, channel, band, frequency, center_channel, channel_bandwidth, minutes_over_busy_threshold, average_utilization, max_utilization, p99_utilization, acs_events[], time_series_data[]}], bands[], eeros:[{eero_id, role, location, wired, ring_lte_state}]}`. Wi-Fi radio analytics are eero Plus; Meshly shows the free per-eero `radio_channel_stats` instead.
 
 ## Permissions (`GET {network}/permissions`)
 
@@ -300,14 +300,14 @@ Flat map of dotted keys to bool (see endpoints section 15).
 
 ## Entitlements (`GET /2.2/entitlements/networks/{id}/features`)
 
-A free read. Mesh UI uses it only to confirm a feature is not paywalled; the paid features it lists are out of scope.
+A free read. Meshly uses it only to confirm a feature is not paywalled; the paid features it lists are out of scope.
 
 
 `{entitlements:[{id, display_name: "Eero Plus", state: "Active", source: "APPLE", branding_id, product, renewal_info, created_at}], features:{ad_blocking, block_and_allow_sites, block_apps, content_filter, dynamic_dns, internet_backup, historical_data_usage, channel_utilization, event_stream, guardian_vpn, identity_protection, malwarebytes, multi_ssid, one_password: {capability, actions}}}`
 
 ---
 
-## Suggested mapping to Mesh UI pages
+## Suggested mapping to Meshly pages
 
 Raw calls behind each area. Pages call commands, never these endpoints; see the command catalogue in [architecture/eero-client.md](../architecture/eero-client.md).
 

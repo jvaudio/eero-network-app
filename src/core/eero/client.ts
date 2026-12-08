@@ -1,5 +1,5 @@
 /**
- * EeroClient: the only code in Mesh UI that sends requests to eero. It owns
+ * EeroClient: the only code in Meshly that sends requests to eero. It owns
  * the session token (loaded from and saved to the host SecretStore), builds
  * requests (headers, body encodings, versions, origin check), applies the
  * rate limiter, refreshes the session on `error.session.refresh`, adopts
@@ -228,7 +228,7 @@ export class EeroClient {
       try {
         parsed = JSON.parse(text) as T;
       } catch {
-        throw new BackendError("eero_error", "eero sent release notes Mesh UI could not read.");
+        throw new BackendError("eero_error", "eero sent release notes Meshly could not read.");
       }
       this.onLog?.({ method: "GET", path: url.origin, status, eeroError: null, ms: Date.now() - started, outcome: "ok" });
       return parsed;
@@ -289,7 +289,7 @@ export class EeroClient {
     const session = cookieToken ?? data?.user_token ?? data?.session_token ?? this.pendingToken;
     this.pendingToken = null;
     if (!session || RETIRED_TOKEN.test(session)) {
-      throw new BackendError("eero_error", "eero gave a sign-in that Mesh UI cannot use. Try signing in again.");
+      throw new BackendError("eero_error", "eero gave a sign-in that Meshly cannot use. Try signing in again.");
     }
     this.sessionRevision++;
     this.token = session;
@@ -373,7 +373,7 @@ export class EeroClient {
 
     const session = res.cookieToken ?? candidate;
     if (RETIRED_TOKEN.test(session)) {
-      throw new BackendError("eero_error", "eero gave a sign-in that Mesh UI cannot use. Try signing in again.");
+      throw new BackendError("eero_error", "eero gave a sign-in that Meshly cannot use. Try signing in again.");
     }
     this.sessionRevision++;
     this.token = session;
@@ -662,7 +662,7 @@ export class EeroClient {
         const parsed: unknown = JSON.parse(text);
         envelope = parsed && typeof parsed === "object" ? (parsed as RawEnvelope) : null;
       } catch {
-        if (isOk(response.status)) throw new BackendError("eero_error", "eero sent a response Mesh UI could not read.", { status: response.status });
+        if (isOk(response.status)) throw new BackendError("eero_error", "eero sent a response Meshly could not read.", { status: response.status });
       }
     }
     return { status: response.status, envelope, cookieToken: cookieToken(response.headers), retryAfter: response.headers.get("retry-after") };
@@ -937,7 +937,7 @@ export function mapError(status: number, eeroError: string | null, method: strin
   }
   if (e === "error.eero.offline") return new BackendError("eero_error", "eero says that eero is offline.", detail);
   if (status === 402 || e.startsWith("error.premium")) {
-    return new BackendError("eero_error", "This needs eero Plus, which Mesh UI does not support.", detail);
+    return new BackendError("eero_error", "eero Plus is required for this feature on the selected network.", detail);
   }
   // Not only roles: eero also answers 403 for a feature this hardware lacks (power_saving on an incapable network).
   if (status === 403) return new BackendError("eero_error", "eero refused this change: your role or this eero hardware does not allow it.", detail);

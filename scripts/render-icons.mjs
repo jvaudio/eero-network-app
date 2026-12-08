@@ -1,83 +1,85 @@
 #!/usr/bin/env node
-// Renders every app icon PNG from the one source, build/icon.svg, and copies
-// the SVG to the website. Run it after changing the icon: `pnpm icons`.
-// Needs ImageMagick 7 (`magick`) with librsvg; it is a maintainer tool, not
-// part of the build, so the rendered PNGs are committed.
-//
-//   build/icon.png              1024 px, electron-builder derives icns and ico
-//   build/icons/<n>x<n>.png     the Linux hicolor sizes
-//   website/public/img/icon.svg favicon and header mark
-//   website/public/img/apple-touch-icon.png  180 px, opaque (iOS fills alpha with black)
-//   build/tray/mesh-ui-trayTemplate.png, @2x  the macOS menu bar template
-//                               image (16 and 32 px) from build/tray/mesh-ui-tray-16.svg
-//   build/tray/png/mesh-ui-tray-{white,black}-{16,32}.png  the Windows tray
-//                               glyph for dark and light taskbars, from mesh-ui-tray-16.svg
-//   build/tray/png/mesh-ui-tray-{white,black}-{22,44}.png  the Linux panel
-//                               glyph, from mesh-ui-tray-22.svg
-//
-// `pnpm icons --tray` renders only the tray PNGs. The tray SVGs themselves are
-// hand-tuned (KDE ColorScheme classes); here the symbol's color is swapped
-// for plain white or black, and the glyph is trimmed and scaled: it fills
-// the 16 px canvas (Windows, macOS template, like the Gruvbox Plus panel/16
-// tray icons), and is 20 px with 1 px padding on 22 (Linux). Linux tray hosts
-// scale an app's pixmap into their own icon box (GNOME's BetterTrayIcons uses
-// 20 px), where themed tray icons land at about 90% of the box; 20 of 22
-// lands at the same size beside them.
+// Render Meshly's launcher, website and tray assets. ImageMagick 7 with SVG
+// support is a maintainer dependency. The generated PNGs ship with the app.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { MESHLY_MARK } from "../src/shared/brand.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const src = resolve(root, "build/icon.svg");
+const { bounds, nodes, path, stroke } = MESHLY_MARK;
+const tileColor = "#212528";
+const accent = "#78F0AF";
 
-/** Render the SVG at `size` px. Rasterise large and downscale so small sizes stay crisp. */
-function render(size, out, extra = [], from = src, base = 256) {
-  const density = Math.max(96, Math.ceil((96 * size * 4) / base));
-  execFileSync("magick", ["-background", "none", "-density", String(density), from, "-filter", "Lanczos", "-resize", `${size}x${size}`, ...extra, "-depth", "8", "-strip", out], {
-    stdio: "inherit",
-  });
-  console.log(`${out.replace(`${root}/`, "")} (${size} px)`);
+function mark() {
+  return [
+    `  <path d="${path}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    ...nodes.map(([cx, cy, r]) => `  <circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor"/>`),
+  ].join("\n");
 }
 
-const trayOnly = process.argv.includes("--tray");
+function svg(size, color, { tile = false, badge, scheme = false } = {}) {
+  const view = tile ? "0 0 256 256" : `${bounds.x} ${bounds.y} ${bounds.size} ${bounds.size}`;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${view}">`,
+    scheme ? '  <style>.ColorScheme-Text { color:#55595c; } .ColorScheme-NeutralText { color:#a06307; } .ColorScheme-NegativeText { color:#bf3548; }</style>' : null,
+    tile ? `  <rect x="7" y="7" width="242" height="242" rx="54" fill="${tileColor}"/>` : null,
+    `  <g ${scheme ? 'class="ColorScheme-Text"' : `color="${color}"`}>`,
+    mark(),
+    "  </g>",
+    badge ? `  <circle class="${badge}" cx="206" cy="61" r="17" fill="currentColor"/>` : null,
+    "</svg>\n",
+  ].filter(Boolean).join("\n");
+}
 
-if (!trayOnly) {
-  render(1024, resolve(root, "build/icon.png"));
-  for (const size of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
-    render(size, resolve(root, `build/icons/${size}x${size}.png`));
+function save(relativePath, body) {
+  writeFileSync(join(root, relativePath), body);
+}
+
+const temporary = mkdtempSync(join(tmpdir(), "meshly-icons-"));
+const sources = {
+  launcher: svg(256, accent, { tile: true }),
+  white: svg(256, "#ffffff"),
+  black: svg(256, "#000000"),
+};
+
+function rasterize(key, size, output, { glyph = size, background = "none" } = {}) {
+  const source = join(temporary, `${key}.svg`);
+  const args = ["-background", "none", "-density", String(Math.max(96, Math.ceil((96 * size * 4) / 256))), source,
+    "-filter", "Lanczos", "-resize", `${glyph}x${glyph}`];
+  if (glyph !== size) args.push("-gravity", "center", "-extent", `${size}x${size}`);
+  if (background !== "none") args.push("-background", background, "-alpha", "remove", "-alpha", "off");
+  execFileSync("magick", [...args, "-depth", "8", "-strip", join(root, output)], { stdio: "inherit" });
+}
+
+try {
+  for (const [key, content] of Object.entries(sources)) writeFileSync(join(temporary, `${key}.svg`), content);
+  if (!process.argv.includes("--tray")) {
+    save("build/icon.svg", sources.launcher);
+    save("website/public/img/icon.svg", sources.launcher);
+    rasterize("launcher", 1024, "build/icon.png");
+    for (const size of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
+      rasterize("launcher", size, `build/icons/${size}x${size}.png`);
+    }
+    rasterize("launcher", 180, "website/public/img/apple-touch-icon.png", { background: tileColor });
   }
-  // The touch icon must be opaque: put it on the box's own dark colour.
-  render(180, resolve(root, "website/public/img/apple-touch-icon.png"), ["-background", "#3c3836", "-alpha", "remove", "-alpha", "off"]);
-  copyFileSync(src, resolve(root, "website/public/img/icon.svg"));
-  console.log("website/public/img/icon.svg (copied)");
-}
 
-/** Renders the glyph of a tray SVG trimmed to `glyph` px, centred on a `canvas` px square. */
-function renderGlyph(from, canvas, glyph, out) {
-  execFileSync(
-    "magick",
-    ["-background", "none", "-density", "1536", from, "-trim", "+repage", "-filter", "Lanczos", "-resize", `${glyph}x${glyph}`, "-gravity", "center", "-extent", `${canvas}x${canvas}`, "-depth", "8", "-strip", out],
-    { stdio: "inherit" },
-  );
-  console.log(`${out.replace(`${root}/`, "")} (${glyph} px glyph on ${canvas} px)`);
-}
-
-// macOS shows template images by their alpha only, so the symbol's color does not matter.
-const tray16 = resolve(root, "build/tray/mesh-ui-tray-16.svg");
-renderGlyph(tray16, 16, 16, resolve(root, "build/tray/mesh-ui-trayTemplate.png"));
-renderGlyph(tray16, 32, 32, resolve(root, "build/tray/mesh-ui-trayTemplate@2x.png"));
-
-// Windows and Linux: the same glyph in white (dark taskbars and panels) and black (light ones).
-const tmp = mkdtempSync(join(tmpdir(), "mesh-ui-tray-"));
-mkdirSync(resolve(root, "build/tray/png"), { recursive: true });
-for (const [name, color] of [["white", "#ffffff"], ["black", "#000000"]]) {
-  // [source, [canvas, glyph] per size]: full bleed at 16 and 32, 20 of 22 (and 40 of 44) for Linux panels.
-  for (const [svg, sizes] of [["mesh-ui-tray-16.svg", [[16, 16], [32, 32]]], ["mesh-ui-tray-22.svg", [[22, 20], [44, 40]]]]) {
-    const text = readFileSync(resolve(root, "build/tray", svg), "utf8").replace(/(\.ColorScheme-Text \{ color:)#[0-9a-fA-F]+/, `$1${color}`);
-    const recolored = join(tmp, `${name}-${svg}`);
-    writeFileSync(recolored, text);
-    for (const [canvas, glyph] of sizes) renderGlyph(recolored, canvas, glyph, resolve(root, `build/tray/png/mesh-ui-tray-${name}-${canvas}.png`));
+  mkdirSync(join(root, "build/tray/png"), { recursive: true });
+  save("build/tray/meshly-symbolic.svg", svg(16, "#55595c", { scheme: true }));
+  for (const size of [16, 22, 24]) {
+    save(`build/tray/meshly-tray-${size}.svg`, svg(size, "#55595c", { scheme: true }));
+    for (const [name, badge] of [["warning", "ColorScheme-NeutralText"], ["offline", "ColorScheme-NegativeText"], ["error", "ColorScheme-NegativeText"]]) {
+      save(`build/tray/meshly-tray-${name}-${size}.svg`, svg(size, "#55595c", { scheme: true, badge }));
+    }
   }
+  rasterize("black", 16, "build/tray/meshly-trayTemplate.png");
+  rasterize("black", 32, "build/tray/meshly-trayTemplate@2x.png");
+  for (const color of ["white", "black"]) {
+    for (const [size, glyph] of [[16, 16], [22, 20], [32, 32], [44, 40]]) {
+      rasterize(color, size, `build/tray/png/meshly-tray-${color}-${size}.png`, { glyph });
+    }
+  }
+} finally {
+  rmSync(temporary, { recursive: true, force: true });
 }
-rmSync(tmp, { recursive: true, force: true });

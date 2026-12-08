@@ -1,6 +1,6 @@
 /**
  * The packaged CLI launchers (docs/platform/build-and-release.md#cli-launcher):
- * build/mac/eero-network-app, build/linux/eero-network-app and build/win/cli-relay.js, each
+ * build/mac/meshly, build/linux/meshly and build/win/cli-relay.js, each
  * pointed at a stub app that reports what it was given. The shell launchers
  * need /bin/sh, so they are checked on macOS and Linux; the relay is plain
  * Node and runs everywhere.
@@ -47,7 +47,7 @@ function report(stdout: string) {
 
 let scratch: string;
 beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "eero-network-app-M6.2-launchers-"));
+  scratch = mkdtempSync(join(tmpdir(), "meshly-M6.2-launchers-"));
 });
 afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
@@ -55,17 +55,17 @@ afterEach(() => {
 
 const tricky = ["run", "app.info", "--params", '{"a": "b c"}', "two  spaces", "", "quote's", "$HOME", "*", "--confirm"];
 
-describe.runIf(posix)("macOS launcher (build/mac/eero-network-app)", () => {
-  /** A bundle layout with spaces in every path, like /Applications/Eero Network App.app. */
+describe.runIf(posix)("macOS launcher (build/mac/meshly)", () => {
+  /** A bundle layout with spaces in every path, like /Applications/Meshly.app. */
   function bundle() {
-    const app = join(scratch, "Apps dir", "Eero Network App.app", "Contents");
+    const app = join(scratch, "Apps dir", "Meshly.app", "Contents");
     mkdirSync(join(app, "MacOS"), { recursive: true });
     mkdirSync(join(app, "Resources", "bin"), { recursive: true });
-    const binary = join(app, "MacOS", "Eero Network App");
+    const binary = join(app, "MacOS", "Meshly");
     writeFileSync(binary, SH_STUB);
     chmodSync(binary, 0o755);
-    const launcher = join(app, "Resources", "bin", "eero-network-app");
-    copyFileSync(join(root, "build/mac/eero-network-app"), launcher);
+    const launcher = join(app, "Resources", "bin", "meshly");
+    copyFileSync(join(root, "build/mac/meshly"), launcher);
     chmodSync(launcher, 0o755);
     return launcher;
   }
@@ -77,15 +77,15 @@ describe.runIf(posix)("macOS launcher (build/mac/eero-network-app)", () => {
     expect(report(res.stdout).args).toEqual(["--cli", ...tricky]);
   });
 
-  it("resolves its own symlink, as /usr/local/bin/eero-network-app points at it", async () => {
+  it("resolves its own symlink, as /usr/local/bin/meshly points at it", async () => {
     const launcher = bundle();
     const binDir = join(scratch, "usr local", "bin");
     mkdirSync(binDir, { recursive: true });
-    const link = join(binDir, "eero-network-app");
+    const link = join(binDir, "meshly");
     symlinkSync(launcher, link);
     // A relative link through a second hop as well.
-    const hop = join(scratch, "hop to eero-network-app");
-    symlinkSync(join("usr local", "bin", "eero-network-app"), hop);
+    const hop = join(scratch, "hop to meshly");
+    symlinkSync(join("usr local", "bin", "meshly"), hop);
     for (const via of [link, hop]) {
       const res = await run(via, tricky);
       expect(res.stderr).toBe("");
@@ -96,8 +96,8 @@ describe.runIf(posix)("macOS launcher (build/mac/eero-network-app)", () => {
 
   it("follows the links by hand where realpath is missing (macOS before 13)", async () => {
     bundle();
-    const link = join(scratch, "usr local bin eero-network-app");
-    symlinkSync(join("Apps dir", "Eero Network App.app", "Contents", "Resources", "bin", "eero-network-app"), link);
+    const link = join(scratch, "usr local bin meshly");
+    symlinkSync(join("Apps dir", "Meshly.app", "Contents", "Resources", "bin", "meshly"), link);
     // A PATH with only readlink and dirname, so `command -v realpath` fails.
     const tools = join(scratch, "tools");
     mkdirSync(tools);
@@ -112,31 +112,31 @@ describe.runIf(posix)("macOS launcher (build/mac/eero-network-app)", () => {
 
   it("passes the app's exit code through", async () => {
     const launcher = bundle();
-    writeFileSync(join(scratch, "Apps dir", "Eero Network App.app", "Contents", "MacOS", "Eero Network App"), "#!/bin/sh\nexit 4\n");
+    writeFileSync(join(scratch, "Apps dir", "Meshly.app", "Contents", "MacOS", "Meshly"), "#!/bin/sh\nexit 4\n");
     expect((await run(launcher, [])).code).toBe(4);
   });
 });
 
-describe.runIf(posix)("Linux launcher (build/linux/eero-network-app)", () => {
-  const APP = '"/opt/Eero Network App/eero-network-app"';
+describe.runIf(posix)("Linux launcher (build/linux/meshly)", () => {
+  const APP = '"/opt/Meshly/meshly"';
 
   /** The launcher with its /opt target swapped for a stub in a path with spaces. */
   function launcher() {
-    const src = readFileSync(join(root, "build/linux/eero-network-app"), "utf8");
+    const src = readFileSync(join(root, "build/linux/meshly"), "utf8");
     expect(src.split(APP)).toHaveLength(2);
-    const dir = join(scratch, "opt dir", "Eero Network App");
+    const dir = join(scratch, "opt dir", "Meshly");
     mkdirSync(dir, { recursive: true });
-    const stub = join(dir, "eero-network-app");
+    const stub = join(dir, "meshly");
     writeFileSync(stub, SH_STUB);
     chmodSync(stub, 0o755);
-    const out = join(scratch, "eero-network-app");
+    const out = join(scratch, "meshly");
     writeFileSync(out, src.replace(APP, JSON.stringify(stub)));
     chmodSync(out, 0o755);
     return out;
   }
 
   it("targets the deb and rpm install path", () => {
-    expect(readFileSync(join(root, "build/linux/eero-network-app"), "utf8")).toContain(`exec ${APP} --cli`);
+    expect(readFileSync(join(root, "build/linux/meshly"), "utf8")).toContain(`exec ${APP} --cli`);
   });
 
   it("drops DISPLAY and WAYLAND_DISPLAY and runs headless", async () => {
@@ -150,7 +150,7 @@ describe.runIf(posix)("Linux launcher (build/linux/eero-network-app)", () => {
 
   it("passes the app's exit code through", async () => {
     const out = launcher();
-    writeFileSync(join(scratch, "opt dir", "Eero Network App", "eero-network-app"), "#!/bin/sh\nexit 3\n");
+    writeFileSync(join(scratch, "opt dir", "Meshly", "meshly"), "#!/bin/sh\nexit 3\n");
     expect((await run(out, ["x"])).code).toBe(3);
   });
 });

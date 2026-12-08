@@ -72,7 +72,7 @@ let dir: string;
 let file: string;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "eero-network-app-host-test-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "meshly-host-test-"));
   file = path.join(dir, "config", "session.json");
 });
 
@@ -277,7 +277,7 @@ describe("sign-out", () => {
 });
 
 describe("paths", () => {
-  it("uses a lowercase eero-network-app dir under appData unless overridden", () => {
+  it("uses a legacy profile dir under appData unless overridden", () => {
     const appData = path.join(dir, "AppData");
     expect(resolveConfigDir({ appData, userDataSwitch: "", env: {} })).toBe(path.join(appData, "eero-network-app"));
     expect(resolveConfigDir({ appData, userDataSwitch: path.join(dir, "x"), env: {} })).toBe(path.join(dir, "x"));

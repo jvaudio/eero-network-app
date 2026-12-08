@@ -130,7 +130,7 @@ const text = (res: Awaited<ReturnType<Client["callTool"]>>) => JSON.parse((res.c
 describe("mcp tools", () => {
   it("reports the app version in serverInfo, not 0.0.0", async () => {
     const info = (await connect()).getServerVersion();
-    expect(info).toMatchObject({ name: "mesh-ui", version: appVersion });
+    expect(info).toMatchObject({ name: "meshly", version: appVersion });
     expect(appVersion).not.toBe("0.0.0");
   });
 

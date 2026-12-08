@@ -1,4 +1,4 @@
-/* Eero Network App preview: the headline's arrival, the header's hairline, the app's
+/* Meshly preview: the headline's arrival, the header's hairline, the app's
    clickable pages, and the download button that names the visitor's system. No third-party code. */
 (function () {
   document.documentElement.classList.add("js");

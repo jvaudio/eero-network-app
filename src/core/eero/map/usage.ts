@@ -43,6 +43,21 @@ export function mapUsagePoints(raw: RawUsage | null | undefined): M.UsagePoint[]
       p.exact && p.reports.down === 1 && p.reports.up === 1));
 }
 
+/** Preserve separate observations so the history reader can detect conflicting overlaps. */
+export function mapReportedUsage(raw: RawUsage | null | undefined): M.ReportedUsagePoint[] {
+  const points: M.ReportedUsagePoint[] = [];
+  for (const series of Array.isArray(raw?.series) ? raw.series : []) {
+    const direction = series?.type === "download" ? "down" : series?.type === "upload" ? "up" : null;
+    if (!direction || !Array.isArray(series.values)) continue;
+    for (const sample of series.values) {
+      const value = sample?.value;
+      if (typeof sample?.time !== "string" || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) continue;
+      points.push({ at: sample.time, down: null, up: null, [direction]: value });
+    }
+  }
+  return points;
+}
+
 /** Down and up totals of a chart: each series' `sum`, or its values added up when `sum` is missing. */
 export function usageTotals(raw: RawUsage | null | undefined): { down: number; up: number } {
   const total = { down: 0, up: 0 };

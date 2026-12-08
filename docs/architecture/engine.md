@@ -81,7 +81,7 @@ run one at a time in call order, so a double click can not interleave two
 
 `engine.commands()` returns the registry as JSON (id, label, effect, scope,
 `sensitive`, `poll` interval, JSON Schema of params). It backs
-`window.mesh.commands()`, `mesh-ui commands` and the MCP tool list.
+`window.mesh.commands()`, `meshly commands` and the MCP tool list.
 
 ## Session
 
@@ -212,7 +212,7 @@ later does not restart the countdown. Every read a page keeps on screen
 polls, so a change made in the eero app shows within about a minute
 (M5.R-fix9); only rarely changing or expensive reads wait for open, a
 write or Refresh. The CLI
-does not poll; a long-running `mesh-ui mcp` keeps its cache between tool
+does not poll; a long-running `meshly mcp` keeps its cache between tool
 calls but never polls in the background.
 
 | Data | Commands | Poll |

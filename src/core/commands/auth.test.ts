@@ -138,7 +138,7 @@ describe("auth commands on demo", () => {
     const { engine, events } = demo();
     expect(await engine.execute("auth.login.amazon")).toEqual({
       ok: false,
-      error: { code: "bad_params", message: "Only in the Mesh UI window." },
+      error: { code: "bad_params", message: "Only in the Meshly window." },
     });
     const withHost = createEngine({
       backend: createDemoBackend({ scenario: "signed_out" }),

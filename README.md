@@ -1,4 +1,6 @@
-# Eero Network App
+# Meshly
+
+<img src="build/icon.svg" width="80" height="80" alt="Meshly’s connected M mark">
 
 Manage your eero mesh network from a desktop app with a shared command line and MCP server. This project is an independent app based on Mesh UI.
 
@@ -17,7 +19,7 @@ Use Node 24 and pnpm. Run the commands from this checkout.
 pnpm install --frozen-lockfile
 pnpm check
 node scripts/check-parity.mjs
-pnpm -s eero-network-app --demo run app.info
+pnpm -s meshly --demo run app.info
 pnpm ui:shot --route overview --out /tmp/eero-overview.png
 ```
 
@@ -25,13 +27,13 @@ Run `pnpm dist:dir` for an unpacked build or `pnpm dist` to build the host platf
 
 ## CLI and MCP
 
-The installed `eero-network-app` launcher uses the app's own settings and session. The source checkout also provides the `pnpm mesh-ui` script alias.
+The installed `meshly` launcher uses the app's own settings and session. The source checkout also accepts the previous command names as compatibility aliases.
 
 ```sh
-eero-network-app --demo commands
-eero-network-app --demo run network.list
-eero-network-app --demo run device.list
-eero-network-app --demo mcp --read-only
+meshly --demo commands
+meshly --demo run network.list
+meshly --demo run device.list
+meshly --demo mcp --read-only
 ```
 
 The CLI keeps the existing command IDs, parameters, output, and `--confirm` behavior. The MCP server uses stdio and keeps the existing tool names and access levels.
@@ -39,8 +41,8 @@ The CLI keeps the existing command IDs, parameters, output, and `--confirm` beha
 ```json
 {
   "mcpServers": {
-    "eero-network-app": {
-      "command": "eero-network-app",
+    "meshly": {
+      "command": "meshly",
       "args": ["--demo", "mcp", "--read-only"]
     }
   }

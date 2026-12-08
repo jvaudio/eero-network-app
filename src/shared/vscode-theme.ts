@@ -1,5 +1,5 @@
 /**
- * The VS Code theme colours Mesh UI reads, shared by the renderer's import
+ * The VS Code theme colours Meshly reads, shared by the renderer's import
  * (src/renderer/src/lib/vscodeTheme.ts) and main's Open VSX download
  * (src/main/open-vsx.ts), which trims themes to these keys before they
  * cross IPC.

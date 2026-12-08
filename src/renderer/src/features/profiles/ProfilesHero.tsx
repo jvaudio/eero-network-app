@@ -60,10 +60,10 @@ export function ProfilesHero({ profiles, usage, colorOf, timezone, onAdd }: Prop
   return (
     <PageHeader
       flat
+      equalColumns
       data-slot="profiles-hero"
       aside={<ProfilesUsage profiles={data} colorOf={colorOf} timezone={timezone} />}
-      // 56px between the facts and Usage by profile, as Devices does beside Live throughput.
-      className={cn("transition-opacity [&>div:first-child]:gap-14", profiles.fading && "opacity-40")}
+      className={cn("transition-opacity", profiles.fading && "opacity-40")}
       title={data ? plural(list.length, "profile") : "Profiles"}
       status={
         data ? (

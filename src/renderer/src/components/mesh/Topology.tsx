@@ -8,10 +8,11 @@
  * its upstream (columns are relative to the smallest hop given), and leave
  * out `internet` unless the eero is the gateway.
  */
-import { Cable, Globe, Maximize, Minus, Plus } from "lucide-react";
+import { Cable, Globe, LocateFixed, Maximize, Minimize, Minus, Plus } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Dialog, DialogClose, DialogTrigger, FullscreenDialog } from "~/components/ui/dialog";
 import { eeroIcon } from "~/lib/deviceIcons";
 import { cn } from "~/lib/utils";
 import type { Eero } from "../../../../core/model";
@@ -27,9 +28,11 @@ export type MapLink = { from: MapPoint; to: MapPoint; look: LinkLook; key: strin
 export type MeshLayout = { internet: MapPoint | null; nodes: MapNode[]; links: MapLink[]; chip: MapPoint | null };
 
 /** The map card's height in px; the layout turns px extents into percent with it. */
-export const MAP_HEIGHT_PX = 430;
+export const MAP_HEIGHT_PX = 645;
 /** The wired clients chip sits this far (percent) below the gateway. */
 const CHIP_DROP = 36;
+/** Space below the gateway label and above the wired clients chip, in px. */
+const CHIP_LINK_GAP = { gateway: 86, chip: 26 };
 
 const INTERNET_X = 8;
 const FIRST_X = 30;
@@ -236,7 +239,17 @@ export type TopologyProps = {
   className?: string;
 };
 
-export function Topology({
+export function Topology(props: TopologyProps) {
+  if (!props.interactive) return <TopologyCanvas {...props} />;
+
+  return (
+    <ExpandableMap title="Mesh topology" label="mesh topology">
+      {(action, expanded) => <TopologyCanvas {...props} action={action} expanded={expanded} />}
+    </ExpandableMap>
+  );
+}
+
+function TopologyCanvas({
   eeros,
   internet,
   wiredChip,
@@ -250,12 +263,17 @@ export function Topology({
   loading = false,
   interactive = false,
   className,
-}: TopologyProps) {
+  action,
+  expanded = false,
+}: TopologyProps & { action?: ReactNode; expanded?: boolean }) {
   const layout = layoutMesh(eeros, { internet: internet !== null, wanMbps: internet?.wanMbps, networkOffline, wiredChip: Boolean(wiredChip) });
   const gateway = layout.nodes.find((n) => n.eero.isGateway);
   const behind = behindOffline(eeros);
   const names = eeros.map((e) => e.location).join(", ");
   const nav = useMapNav((size) => fitView(layout, size, legend ? LEGEND_PX : 0), interactive);
+  const boxHeight = nav.size.h || MAP_HEIGHT_PX;
+  const chipLinkTop = gateway ? gateway.y + (100 * CHIP_LINK_GAP.gateway) / boxHeight : 0;
+  const chipLinkBottom = layout.chip ? layout.chip.y - (100 * CHIP_LINK_GAP.chip) / boxHeight : 0;
 
   return (
     <div
@@ -276,11 +294,13 @@ export function Topology({
           }
         : {})}
       className={cn(
-        "relative h-[430px] overflow-hidden rounded-(--card-radius) border bg-card",
+        "relative min-h-0 overflow-hidden rounded-(--card-radius) border bg-card",
+        expanded && "flex-1",
         interactive && "select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
         interactive && (nav.dragging ? "cursor-grabbing" : "cursor-grab"),
         className,
       )}
+      style={expanded ? undefined : { height: MAP_HEIGHT_PX }}
     >
       <div
         className="absolute inset-0 origin-center"
@@ -299,7 +319,12 @@ export function Topology({
               className="transition-opacity"
             />
           ))}
-          {gateway && wiredChip && layout.chip && <path d={`M${gateway.x},${gateway.y + 20} L${gateway.x},${layout.chip.y - 6}`} stroke={LINK_COLOR.wired} strokeWidth={1.5} opacity={0.6} fill="none" vectorEffect="non-scaling-stroke" />}
+          {gateway && wiredChip && chipLinkBottom > chipLinkTop && (
+            <path
+              d={`M${gateway.x},${chipLinkTop} V${chipLinkBottom}`}
+              stroke={LINK_COLOR.wired} strokeWidth={1.5} opacity={0.6} fill="none" vectorEffect="non-scaling-stroke"
+            />
+          )}
         </svg>
 
         <div className={cn("absolute inset-0 transition-opacity", loading && "opacity-40")}>
@@ -354,7 +379,7 @@ export function Topology({
         </div>
       </div>
 
-      {interactive && <MapControls nav={nav} />}
+      {interactive && <MapControls nav={nav} action={action} />}
 
       {legend && (
         <>
@@ -371,13 +396,39 @@ export function Topology({
   );
 }
 
+/** The embedded map stays mounted so its zoom and pan survive full screen. */
+export function ExpandableMap({ title, label, children }: {
+  title: string;
+  label: string;
+  children: (action: ReactNode, expanded: boolean) => ReactNode;
+}) {
+  return (
+    <Dialog>
+      {children(
+        <DialogTrigger aria-label={`Expand ${label}`} title={`Expand ${label}`} render={<Button variant="ghost-muted" size="icon-xs" />}>
+          <Maximize />
+        </DialogTrigger>,
+        false,
+      )}
+      <FullscreenDialog title={title}>
+        {children(
+          <DialogClose aria-label={`Exit full-screen ${label}`} title="Exit full screen (Esc)" render={<Button variant="ghost-muted" size="icon-xs" />}>
+            <Minimize />
+          </DialogClose>,
+          true,
+        )}
+      </FullscreenDialog>
+    </Dialog>
+  );
+}
+
 const FIT_NONE: MapView = { scale: 1, x: 0, y: 0 };
 
 /** A drag shorter than this (px) is still a click. */
 const DRAG_SLOP = 4;
 
-/** The + / - / Fit buttons in the top right of a zoomable map. */
-export function MapControls({ nav }: { nav: ReturnType<typeof useMapNav> }) {
+/** The + / - buttons, optional view toggle, and Fit. */
+export function MapControls({ nav, action }: { nav: ReturnType<typeof useMapNav>; action?: ReactNode }) {
   return (
     <div data-map-controls className="absolute top-2.5 right-2.5 flex items-center gap-0.5 rounded-(--control-radius) border bg-card p-0.5">
       <Button variant="ghost-muted" size="icon-xs" aria-label="Zoom out" title="Zoom out (-)" disabled={nav.zoom <= ZOOM_MIN} onClick={nav.zoomOut}>
@@ -386,8 +437,9 @@ export function MapControls({ nav }: { nav: ReturnType<typeof useMapNav> }) {
       <Button variant="ghost-muted" size="icon-xs" aria-label="Zoom in" title="Zoom in (+)" disabled={nav.zoom >= ZOOM_MAX} onClick={nav.zoomIn}>
         <Plus />
       </Button>
+      {action}
       <Button variant="ghost-muted" size="icon-xs" aria-label="Fit" title="Fit (0)" onClick={nav.fit}>
-        <Maximize />
+        {action ? <LocateFixed /> : <Maximize />}
       </Button>
     </div>
   );

@@ -1,6 +1,6 @@
 /**
- * Argument parsing for `mesh-ui`. Global flags may appear anywhere on the
- * line (`mesh-ui --demo run x` and `mesh-ui run x --demo` are the same).
+ * Argument parsing for `meshly`. Global flags may appear anywhere on the
+ * line (`meshly --demo run x` and `meshly run x --demo` are the same).
  * Flags this file does not know are kept in `unknown` so a subcommand with
  * its own flags (`mcp --read-only`) can read them; the built-in subcommands
  * refuse them as usage errors. See docs/architecture/cli.md#usage.
@@ -129,7 +129,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   return { flags, positionals, unknown, error };
 }
 
-export const USAGE = `mesh-ui <command> [options]
+export const USAGE = `meshly <command> [options]
 
 Commands
   commands                 List every command (id, label, effect, params schema)

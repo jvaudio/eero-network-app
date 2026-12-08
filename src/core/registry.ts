@@ -11,7 +11,7 @@ import { type AnyCommand, COMMAND_ID, confirmParam, confirmWhenParam, needsConfi
 
 export type JsonSchema = Record<string, unknown>;
 
-/** What `engine.commands()`, `mesh-ui commands` and the MCP tool list show. */
+/** What `engine.commands()`, `meshly commands` and the MCP tool list show. */
 export type CommandInfo = {
   id: string;
   label: string;

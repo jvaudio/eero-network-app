@@ -97,7 +97,7 @@ export const ROUTES: ReadonlyArray<RouteDef> = [
   { id: "ports", path: "/settings/ports", title: "Reservations & ports", icon: ArrowLeftRight, nav: "settings", natOnly: true, doc: "reservations-ports.md" },
   { id: "updates", path: "/settings/updates", title: "Updates & admins", icon: Download, nav: "settings", doc: "updates-admins.md" },
   { id: "troubleshooting", path: "/troubleshooting", title: "Troubleshooting", icon: Stethoscope, nav: "settings", doc: "troubleshooting.md" },
-  // Mesh UI's own settings. Titled Application, not Settings: it sits in the Settings group (#376). The id and path stay.
+  // Meshly's own settings. Titled Application, not Settings: it sits in the Settings group (#376). The id and path stay.
   { id: "settings", path: "/settings", title: "Application", icon: Settings, nav: "settings", keywords: "Settings Preferences", doc: "settings.md" },
   // Deep links to an Application section (#/settings/theme). After the other /settings/* pages, which match first.
   { id: "settings", path: "/settings/:section", title: "Application", icon: Settings, doc: "settings.md" },

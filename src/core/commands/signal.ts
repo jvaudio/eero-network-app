@@ -7,7 +7,7 @@
  * - `wifi.insights`: eero's upgrade report joined to the device list: what
  *   each device supports against what it connects with, why some are held
  *   back, and every piece of advice.
- * - `wifi.history`: each device's signal as sampled while Mesh UI runs (eero
+ * - `wifi.history`: each device's signal as sampled while Meshly runs (eero
  *   keeps no history on free accounts), from ../signalHistory.ts.
  */
 
@@ -433,7 +433,7 @@ export const commands: AnyCommand[] = [
     id: "wifi.history",
     label: "Signal history",
     description:
-      "Each wireless device's signal as Mesh UI sampled it while running (eero keeps no history on free accounts): a sample whenever the device list is read, at most every 20 seconds, kept for 4 hours in memory only. The devices that most need a look come first (most drops, then weakest). Empty in a one-off CLI run.",
+      "Each wireless device's signal as Meshly sampled it while running (eero keeps no history on free accounts): a sample whenever the device list is read, at most every 20 seconds, kept for 4 hours in memory only. The devices that most need a look come first (most drops, then weakest). Empty in a one-off CLI run.",
     icon: "history",
     params: z.object({
       minutes: z.number().int().min(5).max(240).optional().describe("The window, 5 to 240 minutes. Default 60."),

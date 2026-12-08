@@ -38,13 +38,14 @@ export function demoPlusStatus(data: NetworkData, security: SecuritySettings): P
     freshness: network.status === "offline" ? "stale" : "fresh",
     features: {
       usage: demoRead,
-      historicalUsage: unverifiedRead,
+      historicalUsage: demoRead,
       contentFilters: managed,
       domainLists: managed,
       advancedSecurity: managed,
       adBlocking: managed,
       ddns: demoRead,
-      radioAnalytics: unverifiedRead,
+      radioAnalytics: data.eeros.some((eero) => eero.radios.length > 0)
+        ? { ...demoRead, modelApplicability: "supported" } : unverifiedRead,
       backupInternet: demoRead,
     },
   });

@@ -6,7 +6,7 @@ where the traffic goes, and network-wide restart.
 Mockup: [../../mockups/03-eeros.html](../../mockups/03-eeros.html)
 
 Shell, confirmations, states and refresh rules: [../overview.md](../overview.md).
-Topbar: title "eeros", nothing after it (freshness is in the Refresh tooltip). The network's eeroOS and update state ("eeroOS 7.12.1, up to date") is a footnote (no icon) under the selected eero, to the right of the topology; the update part ("7.13.0 available", "7.13.0 scheduled") is a TextLink to Updates & admins. Under it, only when an eero other than the gateway has a wired backhaul and eero reports wired devices (not eeros) on the gateway, a second footnote: "Devices plugged into an eero with a wired backhaul may show as wired to the gateway. That eero passes its Ethernet ports straight through to the cable, so eero sees them arrive at the gateway's port." Mesh UI shows the device's eero as eero reports it (see eero-api/data-model.md, Device).
+Topbar: title "eeros", nothing after it (freshness is in the Refresh tooltip). The network's eeroOS and update state ("eeroOS 7.12.1, up to date") is a footnote (no icon) under the selected eero, to the right of the topology; the update part ("7.13.0 available", "7.13.0 scheduled") is a TextLink to Updates & admins. Under it, only when an eero other than the gateway has a wired backhaul and eero reports wired devices (not eeros) on the gateway, a second footnote: "Devices plugged into an eero with a wired backhaul may show as wired to the gateway. That eero passes its Ethernet ports straight through to the cable, so eero sees them arrive at the gateway's port." Meshly shows the device's eero as eero reports it (see eero-api/data-model.md, Device).
 Sidebar count: number of eeros.
 
 ## Layout
@@ -15,7 +15,7 @@ Sidebar count: number of eeros.
    wired backhaul count, then what needs attention ("4 eeros, 1 weak link",
    "3 eeros, 1 wired backhaul"; zero counts left out). Tool: a view
    dropdown, "Map view" or "Tree view". Two columns:
-   - **Map** (card, 430 px tall): left to right, an Internet node ("Ziply
+   - **Map** (card, 645 px tall): left to right, an Internet node ("Ziply
      ONT"), the gateway (larger puck, "eero Max 7 · Gateway"), then each
      eero placed by hop count, with a link line to its upstream. Wired links
      are solid in the wired colour with a label ("10 Gbps WAN"); wireless
@@ -25,12 +25,14 @@ Sidebar count: number of eeros.
      muted outline. A small chip under the gateway summarises wired devices
      ("3 wired: NAS, PS5, Hue Bridge"). Legend bottom left (Wired, Good 3 to 5
      bars, Weak, Poor) and "Dashed lines are wireless backhaul" bottom right.
-     The drawing is centred in the card. Zoom and pan: small **-**, **+**
-     and **Fit** buttons top right; Ctrl or Cmd + scroll and trackpad pinch
-     zoom about the pointer (plain scroll still scrolls the page); dragging
-     the background (or a node) pans, and a click that did not move still
-     selects; with the map focused, `+`, `-` and `0` (Fit). Zoom runs 50% to
-     200%. Fit is the default and what the button and `0` return to.
+     The drawing is centred in the card. The toolbar matches Signal's Mesh
+     map with **Zoom out**, **Zoom in**, **Expand mesh topology**, and **Fit**.
+     The full-window map has its own zoom, pan, and fit. Use the same square
+     control or Escape to return to the embedded view with its zoom and pan
+     intact. Ctrl or Cmd + scroll and trackpad pinch zoom about the pointer.
+     Plain scroll still scrolls the page. Dragging pans and a click that did
+     not move still selects. With the map focused, use `+`, `-`, and `0`
+     (Fit). Zoom runs from 50% to 200% and starts fitted.
    - **Tree** view (toggle): the same data as an indented list: eero,
      backhaul, bars, downstream eeros.
    - Right column (330 px):
@@ -77,7 +79,7 @@ Sidebar count: number of eeros.
      off the gateway (eero does not say which eero it meshes to; core counts
      it hop 1, as any eero with no known upstream).
    - Cards leave out the dual-band footnote (eero detail keeps it).
-3. Two columns, 56px below Your eeros:
+3. Two equal-width columns with matching card heights on wide screens, stacked in narrow windows, 56px below Your eeros:
    - **Data usage by eero**. Description under the title: the window and the
      busiest eero's share ("24 hours, Living Room carried 66%"). Range
      dropdown "Last 24 hours" or "Last 7 days". Legend with each eero's
@@ -207,7 +209,7 @@ Sidebar count: number of eeros.
   from the eero object (`radio_channel_stats`), while historical channel
   utilisation is an eero Plus feature. Show the current value only when the
   free eero object includes it, never the history.
-- Adding or replacing an eero is not in Mesh UI: it needs Bluetooth pairing
+- Adding or replacing an eero is not in Meshly: it needs Bluetooth pairing
   and the mobile app's setup flow, so the page has no setup section.
 - `eero.placement.test` uses `/2.3/` (placement test is 2.3 only) and runs
   against the chosen eero; the result comes back in a minute or less.

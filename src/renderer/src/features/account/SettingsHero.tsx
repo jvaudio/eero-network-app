@@ -75,7 +75,7 @@ export function SettingsHero({ id }: { id?: string }) {
       data-slot="settings-hero"
       className={cn("transition-opacity", info.fading && !app && "opacity-40")}
       icon={<AppIcon className="size-16" />}
-      title={<span className="tabular-nums">Eero Network App {app?.version ?? ""}</span>}
+      title={<span className="tabular-nums">Meshly {app?.version ?? ""}</span>}
       status={
         line ? (
           <>
@@ -83,7 +83,7 @@ export function SettingsHero({ id }: { id?: string }) {
             {error && <span className="text-destructive-foreground">{error.message}</span>}
             {/* Its own line under the update status, in that line's colour but not bold. */}
             <span className={cn("basis-full", line.tone === "muted" ? "text-muted-foreground" : "text-foreground/80")}>
-              Eero Network App is an independent app and is not made by eero or Amazon.
+              Meshly is an independent app and is not made by eero or Amazon.
             </span>
           </>
         ) : null
@@ -103,7 +103,7 @@ export function SettingsHero({ id }: { id?: string }) {
           <div className="flex flex-col gap-4">
             {update?.state === "downloading" && <Meter value={(update.progress ?? 0) * 100} label="Update download" className="w-64" />}
             {update?.state === "available" && (
-              <p className="max-w-md text-muted-foreground text-xs">This copy is not signed, so Eero Network App cannot install updates itself. Download the new version and replace the app.</p>
+              <p className="max-w-md text-muted-foreground text-xs">This copy is not signed, so Meshly cannot install updates itself. Download the new version and replace the app.</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
               {update?.state === "ready" && (
@@ -129,7 +129,7 @@ export function SettingsHero({ id }: { id?: string }) {
         )
       }
       aside={
-        // eero details: what belongs to the eero side, not this copy of Eero Network App, under a title like Signal's Signal spread.
+        // eero details: what belongs to the eero side, not this copy of Meshly, under a title like Signal's Signal spread.
         <div data-slot="eero-details" className="flex w-64 flex-col gap-2">
           <h2 className="font-semibold text-base text-foreground leading-7">eero details</h2>
           <div className="flex flex-col gap-1.5">

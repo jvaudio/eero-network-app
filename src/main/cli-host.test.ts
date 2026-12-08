@@ -61,11 +61,11 @@ type Plan = { argv: string[]; env: Record<string, string | undefined>; userDataD
 type LaunchPlan = (o: { main: string; args: string[]; env: Record<string, string>; platform: string; tmp: string }) => Plan;
 
 async function launchPlan(): Promise<LaunchPlan> {
-  const path = "../../scripts/mesh-ui-dev.mjs";
+  const path = "../../scripts/meshly-dev.mjs";
   return ((await import(/* @vite-ignore */ path)) as { launchPlan: LaunchPlan }).launchPlan;
 }
 
-describe("dev launcher (scripts/mesh-ui-dev.mjs)", () => {
+describe("dev launcher (scripts/meshly-dev.mjs)", () => {
   const env = { DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0", ELECTRON_RUN_AS_NODE: "1", DBUS_SESSION_BUS_ADDRESS: "unix:path=/bus" };
 
   it("on Linux strips the display and runs ozone headless, keeping the session bus for the keychain", async () => {
@@ -82,7 +82,7 @@ describe("dev launcher (scripts/mesh-ui-dev.mjs)", () => {
 
   it("uses a scratch user data dir unless one is given", async () => {
     const plan = (await launchPlan())({ main: "m", args: [], env: {}, platform: "linux", tmp: "/scratch" });
-    expect(plan.argv).toContain(`--user-data-dir=${join("/scratch", "eero-network-app-dev-cli")}`);
+    expect(plan.argv).toContain(`--user-data-dir=${join("/scratch", "meshly-dev-cli")}`);
     const given = (await launchPlan())({ main: "m", args: ["--user-data-dir=/x"], env: {}, platform: "linux", tmp: "/scratch" });
     expect(given.userDataDir).toBeNull();
   });

@@ -667,6 +667,25 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
         const data = net(id);
         return demoPlusStatus(data, securityFor(data));
       },
+      radioHistory: async (id, from, to) => {
+        const start = Date.parse(from);
+        const end = Date.parse(to);
+        return net(id).eeros.flatMap((eero) => eero.radios.flatMap((radio, index) => radio.band === "wired" ? [] : [{
+          eeroId: eero.id,
+          location: eero.location,
+          band: radio.band,
+          radio: radio.band === "5" && eero.radios.filter((item) => item.band === "5").length > 1 && radio.channel !== null
+            ? radio.channel < 100 ? "low" : "high" : null,
+          channel: radio.channel,
+          samples: Array.from({ length: (end - start) / (5 * 60_000) }, (_, slot) => {
+            const at = start + slot * 5 * 60_000;
+            const rhythm = 12 * Math.sin(at / (67 * 60_000) + index);
+            const noise = 14 * hash01(`${eero.id}|${index}|${Math.floor(at / 300_000)}`);
+            const busy = Math.max(0, Math.min(100, Math.round((radio.utilization ?? 15) + rhythm + noise)));
+            return { at, busy };
+          }),
+        }]));
+      },
       setDemoSecurity: async (id, feature, enabled) => {
         const data = net(id);
         const settings = securityFor(data);
@@ -714,6 +733,20 @@ export function createDemoBackend(opts: DemoBackendOptions = {}): DemoBackend {
     },
 
     usage: {
+      extendedWindow: async (id, q) => {
+        const data = net(id);
+        const devices = scopeDevices(data, q.scope, q.id);
+        const { from, to } = range(q);
+        const points: M.ReportedUsagePoint[] = [];
+        const t = now();
+        for (let at = dayStart(from, q.timezone); at < to; ) {
+          const end = nextDay(at, q.timezone);
+          if (end > t) break;
+          points.push({ at: new Date(at).toISOString(), ...sumHours(devices, data, at, end, t, q.timezone) });
+          at = end;
+        }
+        return points;
+      },
       series: async (id, q: UsageQuery) => {
         const data = net(id);
         const { from, to } = range(q);

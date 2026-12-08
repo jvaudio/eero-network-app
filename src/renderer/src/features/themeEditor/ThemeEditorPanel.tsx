@@ -1,6 +1,6 @@
 /**
  * The floating theme editor, ported from T3 Code's `ThemeEditorPanel.tsx`
- * (MIT) and trimmed to Mesh UI (docs/ux/pages/settings.md, Theme editor).
+ * (MIT) and trimmed to Meshly (docs/ux/pages/settings.md, Theme editor).
  *
  * A panel in the bottom right of the window that can be dragged by its
  * header, resized from its corner and minimized. The page stays usable

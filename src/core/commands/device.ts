@@ -578,7 +578,7 @@ export const commands: AnyCommand[] = [
   defineCommand({
     id: "device.rename",
     label: "Rename device",
-    description: "Sets a device's nickname, shown in Mesh UI and the eero app. An empty nickname clears it, so the device follows its own name again.",
+    description: "Sets a device's nickname, shown in Meshly and the eero app. An empty nickname clears it, so the device follows its own name again.",
     icon: "pencil",
     effect: "write",
     gate: { area: "devices" },

@@ -246,7 +246,7 @@ function ResultRow({ hit, selected, onSelect, onRun }: { hit: Hit; selected: boo
           {"context" in item && item.context && (
             <span className="truncate text-[11.5px] text-muted-foreground">· {item.context}</span>
           )}
-          {item.kind === "page" && !item.anchor && <span className="truncate font-mono text-[11px] text-muted-foreground">{item.path}</span>}
+          {item.kind === "page" && !item.anchor && item.path && <span className="truncate font-mono text-[11px] text-muted-foreground">{item.path}</span>}
         </div>
       )}
 

@@ -72,8 +72,8 @@ Breadcrumb `Settings / Updates & admins`, nothing after it (Check for updates mo
 - `POST {net}/updates` installs now and restarts every eero; only allowed when `can_update_now` is true. Hide Install now otherwise.
 - Release notes come from `updates.manifest_resource`, an absolute URL outside the eero API host; fetch it without the session cookie.
 - `updates.hour.set` takes one start hour (0 to 23). The window length is eero's (about 3 hours); the select shows start to start plus 3.
-- Reminders 12 hours and 15 minutes before are eero notifications, toggled on [Account](account.md). Mesh UI adds no reminder of its own.
-- Invites: `POST {net}/invites` returns an `invite_url` for the link field and Copy. The API takes a nickname, not an email; "Send invite" by email means Mesh UI opening a `mailto:` with the link, unless eero has an email invite endpoint we have not seen (open question).
+- Reminders 12 hours and 15 minutes before are eero notifications, toggled on [Account](account.md). Meshly adds no reminder of its own.
+- Invites: `POST {net}/invites` returns an `invite_url` for the link field and Copy. The API takes a nickname, not an email; "Send invite" by email means Meshly opening a `mailto:` with the link, unless eero has an email invite endpoint we have not seen (open question).
 - Admin nicknames: eero only renames pending invites (`PUT {net}/invites/{id}`); no member nickname endpoint exists in the clients or the M5.1 capture, so `admin.nickname.set` was dropped in M5.6.
 - Transfer: `POST {net}/transfer` takes a form with the recipient's name and one of email or phone (the LD client); eero sends it there and the recipient accepts in their app. The mockup's QR or link step does not exist in the API, so the sheet asks for the contact instead. Never tried on the real network.
 - Commands added: `usage.quiet_hours` q.

@@ -22,6 +22,7 @@ import { refreshAll, useQuery, useRefresh, useUpdating } from "~/app/useCommand"
 import { routeById } from "~/app/routes";
 import { LiveToggle } from "~/components/mesh/LiveToggle";
 import { useNow } from "~/components/ui/page";
+import { HelpButton } from "~/features/help/HelpPanel";
 import { Bell } from "~/features/notifications/Bell";
 import { openPalette } from "~/features/palette/CommandPalette";
 import { isMac, useBinding, useShortcut, useShortcutText, withKeys } from "~/lib/shortcuts";
@@ -135,18 +136,19 @@ export function TopBar() {
           onClick={() => openPalette()}
           aria-label="Search or run a command"
           // 15px on top of the 4px gap (plus Refresh's 7px glyph padding), about 26px to the Refresh glyph, set by eye against the native window controls.
-          className="ms-2 me-[15px] flex h-7 w-[260px] cursor-pointer items-center gap-2 rounded-[var(--control-radius)] border bg-card px-2.5 text-[12.5px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+          className="ms-2 flex h-7 w-7 cursor-pointer items-center justify-center gap-2 rounded-[var(--control-radius)] border bg-card text-[12.5px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:me-[15px] lg:w-[260px] lg:justify-start lg:px-2.5 [&_svg]:size-3.5"
         >
           <Search />
-          <span>Search or run a command</span>
+          <span className="hidden lg:inline">Search or run a command</span>
           {paletteKeys && (
-            <kbd className="ms-auto inline-flex h-5 items-center rounded-[5px] border border-input px-1.5 font-kbd text-[10.5px] leading-none">
+            <kbd className="ms-auto hidden h-5 items-center rounded-[5px] border border-input px-1.5 font-kbd text-[10.5px] leading-none lg:inline-flex">
               {paletteKeys}
             </kbd>
           )}
         </button>
         <RefreshButton />
         <Bell className={iconButton} />
+        <HelpButton />
         <button type="button" onClick={toggleAppearance} title={themeLabel} aria-label={themeLabel} className={iconButton}>
           {appearance === "dark" ? <Sun /> : <Moon />}
         </button>

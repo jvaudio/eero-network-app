@@ -35,7 +35,7 @@ function userData() {
 describe("demo switch", () => {
   it("entering adds --demo once and keeps the user data dir", async () => {
     const u = userData();
-    const s = stub(["/opt/Mesh UI/mesh-ui", `--user-data-dir=${u.dir}`, "--demo", "--enable-logging"], { MESH_UI_USER_DATA_DIR: u.dir });
+    const s = stub(["/opt/Meshly/meshly", `--user-data-dir=${u.dir}`, "--demo", "--enable-logging"], { MESH_UI_USER_DATA_DIR: u.dir });
     await s.sw.demo(true);
     expect(s.calls.relaunch).toEqual([{ args: [`--user-data-dir=${u.dir}`, "--enable-logging", "--demo"] }]);
     expect(s.calls.relaunch[0]?.args.filter((a) => a === "--demo")).toHaveLength(1);
@@ -61,7 +61,7 @@ describe("demo switch", () => {
   });
 
   it("relaunches the AppImage file, not the binary in its mount", async () => {
-    const s = stub(["/tmp/.mount_MeshUI/mesh-ui"], { APPIMAGE: "/home/alex/Mesh-UI.AppImage" });
+    const s = stub(["/tmp/.mount_MeshUI/meshly"], { APPIMAGE: "/home/alex/Mesh-UI.AppImage" });
     await s.sw.demo(true);
     expect(s.calls.relaunch).toEqual([{ args: ["--demo"], execPath: "/home/alex/Mesh-UI.AppImage" }]);
   });
@@ -89,7 +89,7 @@ describe("demo switch", () => {
 
   it("a packaged build relaunches even when a hand-off is wired", async () => {
     const handed: string[][] = [];
-    const s = stub(["/opt/Mesh UI/mesh-ui"], {});
+    const s = stub(["/opt/Meshly/meshly"], {});
     const sw = createDemoSwitch({ ...s.deps, handOff: (args) => handed.push(args) });
     await sw.demo(true);
     s.flush();

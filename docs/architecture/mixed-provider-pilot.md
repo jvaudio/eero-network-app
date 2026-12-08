@@ -6,7 +6,7 @@ Evidence for EERO-76 (INT-01a), EERO-47 (INT-02), and EERO-48 (INT-03). Provider
 
 | Provider | Identity and authorization | Pilot reads and equipment |
 | --- | --- | --- |
-| eero | Existing Mesh UI session and selected eero account/network. Preserve the current eero backend and its session handling. | Reuse existing network, mesh-node, and client inventory. A bridged mesh supplies eero observations under its own network scope. Bridge mode identifies a mesh operating mode. The app needs a separate pairing to identify an upstream gateway. [Mesh UI eero API notes](../eero-api/endpoints.md) · [eero bridge mode](https://www.eero.com/support/articles/what-is-bridge-mode) |
+| eero | Existing Meshly session and selected eero account/network. Preserve the current eero backend and its session handling. | Reuse existing network, mesh-node, and client inventory. A bridged mesh supplies eero observations under its own network scope. Bridge mode identifies a mesh operating mode. The app needs a separate pairing to identify an upstream gateway. [Mesh UI eero API notes](../eero-api/endpoints.md) · [eero bridge mode](https://www.eero.com/support/articles/what-is-bridge-mode) |
 | UniFi Network | Explicit pairing selects a local Network application endpoint (console/controller), its credential, and its site UUID. The issuing owner/admin authorizes access in Network → Control Plane → Integrations. Available credential privileges depend on the console, account and version. The app independently restricts itself to the three GET operations below. | A reachable, supported Network application with Integrations enabled and an adopted UniFi gateway for the paired upstream topology. Add an adopted UniFi switch to verify switch inventory. Connected clients reflect what that UniFi application observes for the selected site. [UniFi Network API](https://developer.ui.com/network/v10.0.162) · [UniFi API setup](https://help.ui.com/hc/en-us/articles/30076656117655-Getting-Started-with-the-Official-UniFi-API) |
 | eero Business and Enterprise | Business Insight requires a Business network owner with an active subscription. Enterprise Insight is scoped to its organization/site and requires the Enterprise entitlement for advertised software features. A vendor portal role gives no app API authorization. | The pilot adds no commercial eero calls. Business supports most Wi-Fi 6 and Wi-Fi 7 eero devices. Enterprise has eligible commercial gateways, APs, cellular backup and switches. Public Enterprise material describes API access and data streams. App work requires the vendor's endpoint/schema, credential scopes and an approved tenant. [Business Insight](https://www.eero.com/support/articles/eero-insight-for-business) · [Business compatibility](https://eero.com/support/articles/what-is-eero-business) · [eero Enterprise](https://www.eero.com/enterprise) · [Enterprise hardware and integrations](https://www.aboutamazon.com/news/devices/eero-enterprise-wifi-business) |
 
@@ -58,7 +58,7 @@ Run the built app in demo mode with `EERO_UNIFI_DEMO=1`, open **Sites**, choose
 Electron CLI without a provider account or a live request.
 
 ```sh
-EERO_UNIFI_DEMO=1 pnpm eero-network-app --demo run ops.site.inventory \
+EERO_UNIFI_DEMO=1 pnpm meshly --demo run ops.site.inventory \
   --params '{"siteId":"6092118"}' --format json
 ```
 

@@ -65,7 +65,7 @@ export function NetworkHero() {
         status={
           n || health.data ? (
             <>
-              <Status tone={status.tone}>{status.label}</Status>
+              <span data-tour-status={n || health.data ? "" : undefined}><Status tone={status.tone}>{status.label}</Status></span>
               {offline ? (
                 <span>Last seen {formatRelative(n?.lastSeen, now, tz)}</span>
               ) : downEero || weakEero ? (

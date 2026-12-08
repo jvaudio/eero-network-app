@@ -246,9 +246,9 @@ export function supportReport(r: ReportInputs): string {
   const eeros = h?.eeros ?? [];
   const name = (id: M.Id | null) => eeros.find((e) => e.id === id)?.location ?? MISSING;
   const lines: string[] = [
-    "Mesh UI diagnostics report",
+    "Meshly diagnostics report",
     `Generated: ${new Date(r.now).toISOString()}`,
-    `App: Mesh UI ${r.app.version} (${r.app.backend} backend)`,
+    `App: Meshly ${r.app.version} (${r.app.backend} backend)`,
     `Support ID: ${or(r.supportId)}`,
     "Names, serials, MAC and IP addresses show only their last four characters.",
     "",

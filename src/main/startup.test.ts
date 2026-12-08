@@ -15,8 +15,8 @@ function fakes(over: Partial<StartupDeps> = {}) {
   const deps: StartupDeps = {
     platform: "linux",
     install: "appimage",
-    exePath: "/tmp/.mount_mesh/eero-network-app",
-    env: { APPIMAGE: "/home/alex/Apps/Eero Network App.AppImage" },
+    exePath: "/tmp/.mount_mesh/meshly",
+    env: { APPIMAGE: "/home/alex/Apps/Meshly.AppImage" },
     home: "/home/alex",
     login,
     fs: {
@@ -30,7 +30,7 @@ function fakes(over: Partial<StartupDeps> = {}) {
   return { startup: createStartup(deps), files, calls };
 }
 
-const FILE = "/home/alex/.config/autostart/eero-network-app.desktop";
+const FILE = "/home/alex/.config/autostart/meshly.desktop";
 
 describe("start at login", () => {
   it("leaves the upstream XDG autostart entry alone", async () => {
@@ -50,29 +50,29 @@ describe("start at login", () => {
     const { startup, files } = fakes();
     expect(await startup.status()).toEqual({ supported: true, enabled: false });
     expect(await startup.set(true)).toEqual({ supported: true, enabled: true });
-    expect(files.get(FILE)).toContain(`Exec="/home/alex/Apps/Eero Network App.AppImage" ${HIDDEN_FLAG}`);
+    expect(files.get(FILE)).toContain(`Exec="/home/alex/Apps/Meshly.AppImage" ${HIDDEN_FLAG}`);
     expect(await startup.set(false)).toEqual({ supported: true, enabled: false });
     expect(files.has(FILE)).toBe(false);
   });
 
   it("Linux: an entry turned off in the desktop's startup settings reads as off", async () => {
     const { startup, files } = fakes();
-    files.set(FILE, "[Desktop Entry]\nExec=eero-network-app\nX-GNOME-Autostart-enabled=false\n");
+    files.set(FILE, "[Desktop Entry]\nExec=meshly\nX-GNOME-Autostart-enabled=false\n");
     expect((await startup.status()).enabled).toBe(false);
-    files.set(FILE, "[Desktop Entry]\nExec=eero-network-app\nHidden=true\n");
+    files.set(FILE, "[Desktop Entry]\nExec=meshly\nHidden=true\n");
     expect((await startup.status()).enabled).toBe(false);
   });
 
   it("Linux: follows XDG_CONFIG_HOME and quotes the installed binary", () => {
-    expect(autostartFile({ XDG_CONFIG_HOME: "/data/cfg" }, "/home/alex")).toBe("/data/cfg/autostart/eero-network-app.desktop");
+    expect(autostartFile({ XDG_CONFIG_HOME: "/data/cfg" }, "/home/alex")).toBe("/data/cfg/autostart/meshly.desktop");
     expect(autostartFile({ XDG_CONFIG_HOME: "relative" }, "/home/alex")).toBe(FILE);
-    expect(autostartEntry({ install: "deb", exePath: "/opt/Eero Network App/eero-network-app", env: {} })).toContain('Exec="/opt/Eero Network App/eero-network-app" --hidden');
+    expect(autostartEntry({ install: "deb", exePath: "/opt/Meshly/meshly", env: {} })).toContain('Exec="/opt/Meshly/meshly" --hidden');
   });
 
   it("Windows: a login item for this exe with --hidden", async () => {
-    const { startup, calls } = fakes({ platform: "win32", install: "nsis", exePath: "C:\\Eero Network App\\Eero Network App.exe" });
+    const { startup, calls } = fakes({ platform: "win32", install: "nsis", exePath: "C:\\Meshly\\Meshly.exe" });
     expect(await startup.set(true)).toEqual({ supported: true, enabled: true });
-    expect(calls).toEqual([{ openAtLogin: true, path: "C:\\Eero Network App\\Eero Network App.exe", args: [HIDDEN_FLAG] }]);
+    expect(calls).toEqual([{ openAtLogin: true, path: "C:\\Meshly\\Meshly.exe", args: [HIDDEN_FLAG] }]);
   });
 
   it("macOS: a plain login item", async () => {
@@ -91,8 +91,8 @@ describe("start at login", () => {
 
   it("knows a login launch", () => {
     const login = { get: () => ({ openAtLogin: true, wasOpenedAtLogin: true }) };
-    expect(openedAtLogin("linux", ["eero-network-app", HIDDEN_FLAG], login)).toBe(true);
-    expect(openedAtLogin("win32", ["Eero Network App.exe"], login)).toBe(false);
-    expect(openedAtLogin("darwin", ["Eero Network App"], login)).toBe(true);
+    expect(openedAtLogin("linux", ["meshly", HIDDEN_FLAG], login)).toBe(true);
+    expect(openedAtLogin("win32", ["Meshly.exe"], login)).toBe(false);
+    expect(openedAtLogin("darwin", ["Meshly"], login)).toBe(true);
   });
 });

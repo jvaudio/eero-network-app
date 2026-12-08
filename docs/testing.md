@@ -49,7 +49,7 @@ proving the code that will talk to the real eero.
 dev mode pointed at it, with a temp user data dir. Sign-in, every page and
 every action then run through the **real** eero client and backend, exactly
 as they would against eero, so flows can be tried by hand in the real UI
-without touching a real network. The CLI has the same: `eero-network-app --fake run
+without touching a real network. The CLI has the same: `meshly --fake run
 ...` in dev builds. The fake sign-in accepts any email and the code `123456`.
 
 The redirect exists only in dev builds: the fake origin is injected by the
@@ -101,7 +101,7 @@ process-wide like this.
   (every read fails with `eero_error`) for loading and error states. Sign-in
   and switching scenarios keep working in both. A CLI run is one process,
   so set the scenario and read in one script:
-  `eero-network-app --demo run steps.jsonl` with a `demo.scenario.set` line first.
+  `meshly --demo run steps.jsonl` with a `demo.scenario.set` line first.
 - Demo writes (M4) change the in-memory fixtures, so a write test runs the
   command and then the read that shows it (pause, then `device.get` says
   `paused`). `demo.scenario.set` rebuilds the fixtures, undoing every write,
@@ -224,11 +224,11 @@ stays in memory.
 
 ### UI checks
 
-Behaviour is checked headless first (`eero-network-app --demo run ...`); the window is
+Behaviour is checked headless first (`meshly --demo run ...`); the window is
 for looks.
 
-The CLI is always headless, so `pnpm eero-network-app` is safe to run on the
-maintainer's desktop. On Linux the dev launcher (`scripts/mesh-ui-dev.mjs`)
+The CLI is always headless, so `pnpm meshly` is safe to run on the
+maintainer's desktop. On Linux the dev launcher (`scripts/meshly-dev.mjs`)
 drops `DISPLAY` and `WAYLAND_DISPLAY` from the child and adds
 `--ozone-platform=headless --disable-gpu`; on every OS the `--cli` host
 prints error boxes and uncaught errors to stderr and exits 1 instead of
@@ -264,7 +264,7 @@ pnpm ui:shot --help
 
 Per shot: `--route` (default `#/overview`), `--theme light|dark`,
 `--theme-id <id>`, `--theme-file <theme.json>` (a theme file exported from
-Mesh UI or T3 Code, installed as custom themes for the shot, so a user theme
+Meshly or T3 Code, installed as custom themes for the shot, so a user theme
 such as Gruvbox can be shot; `--theme-id` picks one, default the first;
 `test/ui-shots/themes/gruvbox-hard.json` is the maintainer's Gruvbox Hard,
 from the MIT-licensed jdinhlife.gruvbox VS Code theme, used for shots shown in
@@ -320,7 +320,10 @@ pnpm ui:shot --shots test/ui-shots/overlays.json --out-dir shots/overlays/
 
 How it stays invisible: the app runs with `MESH_UI_HEADLESS=1`, which
 `src/main/index.ts` reads to render the window offscreen (`offscreen: true`),
-never show it, and hide the macOS dock icon. On Linux the app also gets no
+keep it hidden on activation, and run without a macOS Dock icon. The offscreen
+app leaves the desktop instance lock available. Before using a package for
+manual review, end its test processes or run the tests from a disposable copy
+of the bundle so macOS can open the review copy independently. On Linux the app also gets no
 `DISPLAY` or `WAYLAND_DISPLAY` and runs with `--ozone-platform=headless`
 (with `--ozone-override-screen-size`, since the headless screen is 1x1
 otherwise, and `--disable-gpu`), so it cannot reach the display server at

@@ -38,7 +38,7 @@ const shotIndex = argv.indexOf("--screenshot");
 const screenshot = shotIndex === -1 ? null : resolve(argv[shotIndex + 1] ?? "dist-smoke.png");
 const keep = argv.includes("--keep");
 
-const scratch = mkdtempSync(join(tmpdir(), "eero-network-app-smoke-"));
+const scratch = mkdtempSync(join(tmpdir(), "meshly-smoke-"));
 const userData = join(scratch, "user-data");
 const xdg = join(scratch, "xdg-config");
 mkdirSync(userData, { recursive: true });
@@ -91,9 +91,9 @@ function packagedBinary() {
   const dirs = readdirSync(dist).filter((d) => /-unpacked$|^mac(-arm64|-universal)?$/.test(d));
   for (const d of dirs) {
     const candidates = {
-      linux: join(dist, d, "eero-network-app"),
-      win32: join(dist, d, "Eero Network App.exe"),
-      darwin: join(dist, d, "Eero Network App.app", "Contents", "MacOS", "Eero Network App"),
+      linux: join(dist, d, "meshly"),
+      win32: join(dist, d, "Meshly.exe"),
+      darwin: join(dist, d, "Meshly.app", "Contents", "MacOS", "Meshly"),
     };
     const bin = candidates[process.platform];
     if (bin && existsSync(bin)) return bin;
@@ -178,7 +178,7 @@ async function evaluate(session, expression) {
 
 function stop(child) {
   return new Promise((done) => {
-    if (child.exitCode !== null) return done();
+    if (child.exitCode !== null || child.signalCode !== null) return done();
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
     }, 5_000);
@@ -237,9 +237,10 @@ async function packagedSmoke() {
 
   const app = launchWindow(bin, ["--demo", ...hostSwitches], windowEnv);
   if (headless) log("window step runs offscreen (MESH_UI_HEADLESS=1)");
+  let session;
   try {
     const page = await pageTarget(await app.endpoint);
-    const session = cdp(page.webSocketDebuggerUrl);
+    session = cdp(page.webSocketDebuggerUrl);
     await session.open;
     const errors = [];
     session.on((msg) => {
@@ -283,8 +284,8 @@ async function packagedSmoke() {
       writeFileSync(screenshot, Buffer.from(data, "base64"));
       log(`screenshot: ${screenshot}`);
     }
-    session.close();
   } finally {
+    session?.close();
     await stop(app.child);
   }
   if (existsSync(join(userData, "session.json"))) fail("Demo mode wrote session.json");
@@ -307,7 +308,7 @@ async function keychainlessSmoke() {
   // 1. Electron's own view: which safeStorage backend does the switch select?
   const probeDir = join(scratch, "probe");
   mkdirSync(probeDir);
-  writeFileSync(join(probeDir, "package.json"), JSON.stringify({ name: "eero-network-app-keychain-probe", main: "main.cjs" }));
+  writeFileSync(join(probeDir, "package.json"), JSON.stringify({ name: "meshly-keychain-probe", main: "main.cjs" }));
   writeFileSync(
     join(probeDir, "main.cjs"),
     `const { app, safeStorage } = require("electron");

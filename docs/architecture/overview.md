@@ -1,7 +1,7 @@
 # Architecture overview
 
-Mesh UI is an Electron desktop app for eero mesh networks. Every action is a
-command in one registry, and the window, the `mesh-ui` CLI and the MCP server
+Meshly is an Electron desktop app for eero mesh networks. Every action is a
+command in one registry, and the window, the `meshly` CLI and the MCP server
 are thin surfaces over the same `engine.execute`. This page is the map; the
 other pages in this folder hold the detail.
 
@@ -14,7 +14,7 @@ other pages in this folder hold the detail.
 | [eero-client.md](eero-client.md) | The eero HTTP client: headers, auth, refresh, rate limits, errors |
 | [security.md](security.md) | Threat model, session storage, process boundaries, audit log |
 | [ui.md](ui.md) | The renderer: `window.mesh`, data hooks, shell, confirm flow, palette |
-| [cli.md](cli.md) | The `mesh-ui` CLI: running headless, install, usage, scripts, exit codes |
+| [cli.md](cli.md) | The `meshly` CLI: running headless, install, usage, scripts, exit codes |
 | [mcp.md](mcp.md) | The MCP server: tools, annotations, results, safety |
 
 Raw eero API research lives in [../eero-api/](../eero-api/endpoints.md).
@@ -32,7 +32,7 @@ platform-specific (keychain, CLI install, titlebar) lives in a host, never in
 ## Layers
 
 ```text
-surfaces   renderer (React UI)  ·  cli (mesh-ui)  ·  mcp (inside the CLI)
+surfaces   renderer (React UI)  ·  cli (meshly)  ·  mcp (inside the CLI)
               │ window.mesh.execute       │ argv / stdio
 host       src/main (Electron: window, IPC, SecretStore, paths)
               │  the CLI is the same Electron binary started headless
@@ -83,7 +83,7 @@ moves into `src/core` and is replaced by the single `execute` channel.
 1. A surface calls `execute("device.pause", { devices: ["Leo's Switch"], confirm: true })`
    (pausing is disruptive, so it needs `confirm`).
    - UI: `window.mesh.execute(id, params)` over one IPC channel.
-   - CLI: `mesh-ui run device.pause --params '{...}' --confirm`.
+   - CLI: `meshly run device.pause --params '{...}' --confirm`.
    - MCP: tool `device_pause` with the same arguments.
 2. The engine looks up the spec, validates params with zod, resolves names to
    ids, checks `confirm` for `disruptive` and `destructive` commands, and runs
@@ -103,7 +103,7 @@ moves into `src/core` and is replaced by the single `execute` channel.
 | --- | --- | --- | --- |
 | App | Electron main + one renderer | Electron main | Electron `safeStorage` (`session.json`) |
 | CLI | Same Electron binary, headless (`--cli`) | that process | the same `safeStorage` store and file |
-| MCP | `mesh-ui mcp`, a long-running CLI process on stdio | that process | same |
+| MCP | `meshly mcp`, a long-running CLI process on stdio | that process | same |
 
 The renderer never sees the token, never builds eero requests and never
 imports `src/core/eero`. It may import pure helpers from `src/core/format.ts`
@@ -111,7 +111,7 @@ and types from `src/core/model.ts`.
 
 ### Decision: the CLI runs through the Electron binary
 
-The `mesh-ui` CLI is the Electron executable started in headless mode: no
+The `meshly` CLI is the Electron executable started in headless mode: no
 window, no dock icon (`app.dock?.hide()` on macOS), no tray. It waits for
 `app.whenReady()`, runs the command or MCP server, and exits with the
 command's status. Because it is the same binary with the same `userData`
@@ -119,14 +119,14 @@ path, it uses the same `safeStorage` `SecretStore` and the same
 `session.json` as the app on every OS. Signing in once in either place works
 for both.
 
-The installer puts a `mesh-ui` launcher on `PATH`:
+The installer puts a `meshly` launcher on `PATH`:
 
 - macOS: Settings offers to symlink a launcher script into
-  `/usr/local/bin/mesh-ui` (`app.cli.install`, asks for admin rights).
-- Windows: the NSIS installer adds a `mesh-ui` launcher to `PATH` that
-  starts `Mesh UI.exe --cli` through the stdio relay.
-- Linux: deb and rpm install `/usr/bin/mesh-ui`. AppImage users get an
-  "Install CLI" button that writes `~/.local/bin/mesh-ui` pointing at the
+  `/usr/local/bin/meshly` (`app.cli.install`, asks for admin rights).
+- Windows: the NSIS installer adds a `meshly` launcher to `PATH` that
+  starts `Meshly.exe --cli` through the stdio relay.
+- Linux: deb and rpm install `/usr/bin/meshly`. AppImage users get an
+  "Install CLI" button that writes `~/.local/bin/meshly` pointing at the
   AppImage path.
 
 Rejected alternative: a plain Node CLI with `@napi-rs/keyring`. It would
@@ -138,21 +138,21 @@ CLI start (about a few hundred ms).
 Known caveats to verify in the CLI story:
 
 - Windows Electron is a GUI subsystem binary, so stdout is not attached to a
-  console by default. The launcher runs a small stdio relay so `mesh-ui run`
+  console by default. The launcher runs a small stdio relay so `meshly run`
   and MCP stdio work in `cmd`, PowerShell and Windows Terminal (see
   [cli.md](cli.md#how-the-cli-runs)).
 - Linux over SSH or without a desktop session has no Secret Service, so
   `safeStorage` falls back to `basic_text`. That counts as no keychain: the
   CLI keeps the session in memory for that process only. A long-running
-  `mesh-ui mcp` can sign in once; one-shot `mesh-ui run` calls cannot.
+  `meshly mcp` can sign in once; one-shot `meshly run` calls cannot.
 
 ## Config and files
 
 | OS | Config dir |
 | --- | --- |
-| Linux | `~/.config/mesh-ui/` |
-| macOS | `~/Library/Application Support/mesh-ui/` |
-| Windows | `%APPDATA%\mesh-ui\` |
+| Linux | `~/.config/eero-network-app/` |
+| macOS | `~/Library/Application Support/eero-network-app/` |
+| Windows | `%APPDATA%\eero-network-app\` |
 
 | File | Owner | Contents |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ Known caveats to verify in the CLI story:
 | renderer `localStorage` | renderer | Pure UI preferences: theme, panel sizes, collapsed sections, table sort. |
 
 Tests, screenshots and agents always pass a throwaway `--user-data-dir` (or
-`MESH_UI_USER_DATA`) in a temp folder so the maintainer's config is never
+`MESH_UI_USER_DATA_DIR`) in a temp folder so the maintainer's config is never
 read or changed.
 
 ## Security summary

@@ -60,6 +60,12 @@ export type RoamingHistoryEvent = HistoryInterval & (
     }
 );
 
+type AssociationSample = Omit<RoamingEndpoint, "status"> & { status: "connected" | "offline" };
+
+export type AssociationTimelineEntry =
+  | { kind: "sample"; sample: AssociationSample }
+  | Extract<RoamingHistoryEvent, { kind: "gap" }>;
+
 function endpoint(sample: RoamingObservation): RoamingEndpoint {
   const { atMs, status, provenance, band } = sample;
   const wireless = status === "connected" && band !== "wired";
@@ -80,10 +86,10 @@ function differs(before: RoamingEndpoint, after: RoamingEndpoint): boolean {
     before.provenance !== after.provenance;
 }
 
-export function inferRoamingHistory(
+export function projectAssociationHistory(
   records: readonly RoamingRecord[],
   { networkId, deviceId, maxIntervalMs }: { networkId: Id; deviceId: Id; maxIntervalMs: number },
-): RoamingHistoryEvent[] {
+) {
   if (!Number.isFinite(maxIntervalMs) || maxIntervalMs <= 0) {
     throw new RangeError("maxIntervalMs must be finite and positive");
   }
@@ -100,6 +106,11 @@ export function inferRoamingHistory(
   }
 
   const history: RoamingHistoryEvent[] = [];
+  const timeline: AssociationTimelineEntry[] = [];
+  const addEvent = (event: RoamingHistoryEvent) => {
+    history.push(event);
+    if (event.kind === "gap") timeline.push(event);
+  };
   let before: RoamingEndpoint | null = null;
   let gapUntilMs = -Infinity;
   for (const [endMs, bucket] of [...byTimestamp].sort(([a], [b]) => a - b)) {
@@ -110,7 +121,7 @@ export function inferRoamingHistory(
       const id = JSON.stringify([gap.toMs, gap.reason, gap.provenance]);
       if (reportedGaps.has(id)) continue;
       reportedGaps.add(id);
-      history.push({
+      addEvent({
         kind: "gap", certainty: "unknown", reason: "collection-failed", collectionReason: gap.reason,
         startMs: gap.fromMs, endMs: gap.toMs, before: null, after: null, provenance: [gap.provenance],
       });
@@ -119,7 +130,8 @@ export function inferRoamingHistory(
     }
     if (endMs < gapUntilMs) continue;
 
-    const snapshots = bucket.filter(record => record.kind === "observation").map(endpoint);
+    const observations = bucket.filter(record => record.kind === "observation");
+    const snapshots = observations.map(endpoint);
     const first = snapshots[0] ?? null;
     const conflict = first !== null && snapshots.some(snapshot => differs(first, snapshot));
     const after = conflict ? null : first;
@@ -129,17 +141,17 @@ export function inferRoamingHistory(
 
     if (conflict || after?.status === "missing") {
       const reason = conflict ? "conflicting-snapshots" : "missing-status";
-      history.push({ ...interval, kind: "gap", certainty: "unknown", reason });
+      addEvent({ ...interval, kind: "gap", certainty: "unknown", reason });
       before = null;
       continue;
     }
     if (before && after) {
       if (endMs - before.atMs > maxIntervalMs || before.provenance !== after.provenance) {
         const reason = before.provenance === after.provenance ? "cadence" : "source-changed";
-        history.push({ ...interval, kind: "gap", certainty: "unknown", reason });
+        addEvent({ ...interval, kind: "gap", certainty: "unknown", reason });
       } else if (before.status !== after.status) {
         const kind = after.status === "offline" ? "offline" : "reconnect";
-        history.push({ ...interval, kind, certainty: "observed" });
+        addEvent({ ...interval, kind, certainty: "observed" });
       } else if (after.status === "connected") {
         const bothPotentiallyWireless = before.band !== "wired" && after.band !== "wired";
         const apChanged = bothPotentiallyWireless && before.apId !== null && after.apId !== null &&
@@ -147,11 +159,23 @@ export function inferRoamingHistory(
         const bandChanged = bothPotentiallyWireless && before.band !== null && after.band !== null &&
           before.band !== after.band;
         if (apChanged || bandChanged) {
-          history.push({ ...interval, kind: "roam", certainty: "inferred", apChanged, bandChanged });
+          addEvent({ ...interval, kind: "roam", certainty: "inferred", apChanged, bandChanged });
         }
       }
     }
+    if (after) {
+      // Wired association is useful on the map but has never been part of a roaming event.
+      const wiredParent = observations[0]?.apId ?? null;
+      const apId = after.band === "wired" ? (observations.every(({ apId }) => apId === wiredParent) ? wiredParent : null) : after.apId;
+      timeline.push({ kind: "sample", sample: { ...after, status: after.status, apId } });
+    }
     before = after;
   }
-  return history;
+  return { history, timeline };
+}
+
+export function inferRoamingHistory(
+  records: readonly RoamingRecord[], scope: Parameters<typeof projectAssociationHistory>[1],
+): RoamingHistoryEvent[] {
+  return projectAssociationHistory(records, scope).history;
 }

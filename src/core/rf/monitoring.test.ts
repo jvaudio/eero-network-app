@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MonitoringObservation, MonitoringSource, MonitoringValue } from "../monitoring/types";
-import { readAssociationHistory } from "./monitoring";
+import { readAssociationData, readAssociationHistory } from "./monitoring";
 
 const options = { now: 100_000, source: "eero-cloud", networkId: "site", deviceId: "client" } as const;
 const original = { deviceId: "client", inventory: "observed", connected: true, eeroId: "ap-a", band: "5", rssiDbm: -75, rxMbps: 300, txMbps: 240 };
@@ -63,5 +63,31 @@ describe("MON device association adapter", () => {
 
   it("requires a matching device observation before offering history", () => {
     expect(readAssociationHistory([snapshot(5_000, []), snapshot(10_000, [original], "fake")], options)).toBeNull();
+  });
+
+  it("returns single and steady samples, preserves wired attachments, and excludes samples inside a gap", () => {
+    const wired = { ...original, band: "wired", rssiDbm: -25 };
+    expect(readAssociationData([
+      snapshot(10_000, [wired]), snapshot(12_000, [wired]), gap(13_000, 17_000),
+      snapshot(15_000, [next]), snapshot(17_000, [{ ...next, connected: false }]), snapshot(21_000, [next]),
+    ], options)?.timeline).toMatchObject([
+      { kind: "sample", sample: { atMs: 10_000, apId: "ap-a", band: "wired", signalDbm: null } },
+      { kind: "sample", sample: { atMs: 12_000, apId: "ap-a", band: "wired" } },
+      { kind: "gap", startMs: 13_000, endMs: 17_000 },
+      { kind: "sample", sample: { atMs: 17_000, status: "offline", apId: null, band: null } },
+      { kind: "sample", sample: { atMs: 21_000, status: "connected", apId: "ap-b", signalDbm: -52 } },
+    ]);
+    expect(readAssociationData([snapshot(10_000)], options)).toMatchObject({ history: [], timeline: [{ kind: "sample" }] });
+  });
+
+  it("does not project a contradictory attachment or an observation from another network", () => {
+    expect(readAssociationData([
+      snapshot(10_000), snapshot(10_000, [next], "eero-cloud", "current", "conflict"),
+      { ...snapshot(12_000), data: { scope: "watched", networkId: "other", devices: [original] } },
+      snapshot(17_000, [original], "eero-cloud", "stale"),
+    ], options)?.timeline).toMatchObject([
+      { kind: "gap", reason: "conflicting-snapshots", endMs: 10_000 },
+      { kind: "gap", reason: "missing-status", endMs: 17_000 },
+    ]);
   });
 });

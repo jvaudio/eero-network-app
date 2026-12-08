@@ -1,6 +1,6 @@
 /**
  * The app's one on/off switch, ported from T3 Code's `ui/switch.tsx` (Base
- * UI `Switch`) and trimmed to Mesh UI's spec (design-system.md, Switch):
+ * UI `Switch`) and trimmed to Meshly's spec (design-system.md, Switch):
  * 36 x 20, a 16px knob, `bg-primary` when on, `bg-muted` with a border when
  * off. `checked` null or undefined means eero does not report the value: a
  * dashed track that cannot be used. Disabled dims to 64% and shows `title`

@@ -514,7 +514,7 @@ const EVENT_TEMPLATES: Record<Exclude<M.EventCategory, "other">, { type: string;
     { type: "device_connected", title: (d) => `${d} connected`, detail: (_d, e) => `${e} · main network` },
     { type: "device_disconnected", title: (d) => `${d} disconnected`, detail: (_d, e) => `Last seen on ${e}` },
   ],
-  pause_block: [{ type: "device_paused", title: (d) => `${d} paused`, detail: () => "Paused from Mesh UI" }],
+  pause_block: [{ type: "device_paused", title: (d) => `${d} paused`, detail: () => "Paused from Meshly" }],
   schedules: [{ type: "profile_schedule_started", title: () => "Schedule started: Homework for Mia", detail: () => "Mia · 4 devices paused until 6:00 PM" }],
   eero_status: [{ type: "eero_channel_changed", title: (_d, e) => `${e} changed channel`, detail: (_d, e) => `${e} · 2.4 GHz channel changed 1 to 6` }],
   speed_tests: [{ type: "speedtest_completed", title: () => "Speed test finished", detail: () => "Ziply Fiber · automatic test" }],
@@ -697,7 +697,7 @@ export function createFixtures(nowMs: number, seed = 42): DemoFixtures {
   const mapleEvents: EventSeed[] = [
     { min: 25, category: "pause_block", type: "profile_paused", title: "Profile Leo paused by Alex Kim", detail: "Leo · 3 devices paused: Leo's Switch, Leo's Fire HD, Leo's Chromebook · until resumed", refs: { profileId: mapleProfileIds.leo, adminId: "7001" } },
     { min: 48, category: "devices", type: "device_new", title: "New device joined: Nest Thermostat", detail: "Living Room · 2.4 GHz · 192.168.4.181 · Unassigned", refs: { deviceId: deviceId("Nest Thermostat"), eeroId: mapleIds.lr } },
-    { min: 120, category: "speed_tests", type: "speedtest_completed", title: "Speed test: 942 down / 918 up Mbps", detail: "Ziply Fiber · run from Mesh UI" },
+    { min: 120, category: "speed_tests", type: "speedtest_completed", title: "Speed test: 942 down / 918 up Mbps", detail: "Ziply Fiber · run from Meshly" },
     { min: 180, category: "firmware", type: "firmware_update_scheduled", title: "eeroOS 7.13.0 scheduled for tonight", detail: "Installs tonight, 2 AM to 5 AM · network restarts" },
     { min: 220, category: "eero_status", type: "eero_mesh_quality_changed", title: "Garage mesh link dropped to 2 bars", detail: "Garage · upstream Office · 5 GHz backhaul", refs: { eeroId: mapleIds.ga } },
     { min: 262, category: "eero_status", type: "eero_mesh_quality_changed", title: "Garage mesh link dropped to 2 bars", detail: "Garage · upstream Office · 5 GHz backhaul", refs: { eeroId: mapleIds.ga } },
@@ -714,7 +714,7 @@ export function createFixtures(nowMs: number, seed = 42): DemoFixtures {
     { min: 4 * 24 * 60, category: "admin", type: "guest_password_changed", title: "Jamie Kim changed the guest network password", detail: "Maple Street Guest · 2 guest devices disconnected", refs: { adminId: "7002" } },
     { min: 4 * 24 * 60 + 500, category: "ports_temperature", type: "eero_temperature_high", title: "Office temperature high, back to normal after 22 min", detail: "Office · no throttling", refs: { eeroId: mapleIds.of } },
     { min: 5 * 24 * 60, category: "other", type: "network_report_ready", title: "Weekly network report is ready", detail: "Maple Street · last 7 days" },
-    { min: 6 * 24 * 60, category: "other", type: "account_signin", title: "Signed in from Mesh UI", detail: "Desktop app" },
+    { min: 6 * 24 * 60, category: "other", type: "account_signin", title: "Signed in from Meshly", detail: "Desktop app" },
   ];
   const mapleFiller = fillerEvents(rng, { devices: 166, pause_block: 25, schedules: 26, eero_status: 43, speed_tests: 13, firmware: 7, admin: 29, ports_temperature: 85 }, mapleDevices, mapleEeros, 60);
 

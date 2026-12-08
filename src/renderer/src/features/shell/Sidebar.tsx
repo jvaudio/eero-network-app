@@ -42,7 +42,7 @@ export function Sidebar() {
           <div className="flex shrink-0 items-center gap-1">
             <div className="flex h-7 min-w-0 items-center gap-[9px]">
               <AppIcon className="size-[22px]" />
-              <AppWordmark className="text-sm" compact />
+              <AppWordmark className="text-sm" />
             </div>
             <div className="flex items-center">
               <HistoryButton direction="back" />
@@ -171,7 +171,7 @@ function UserFooter({ active }: { active: boolean }) {
             <LogOut className="size-3.5" />
           </PopoverTrigger>
           <PopoverPopup side="top" align="end" className="w-64 p-3">
-            <PopoverTitle className="font-medium text-sm">Sign out of Eero Network App?</PopoverTitle>
+            <PopoverTitle className="font-medium text-sm">Sign out of Meshly?</PopoverTitle>
             <PopoverDescription className="mt-1 text-muted-foreground">Your networks keep running.</PopoverDescription>
             {logout.error && <div className="mt-2 text-destructive-foreground">{logout.error.message}</div>}
             <div className="mt-3 flex justify-end gap-2">

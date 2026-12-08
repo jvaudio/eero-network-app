@@ -72,16 +72,17 @@ import { previewUpdate } from "./updater";
 import { createStartup, openedAtLogin } from "./startup";
 import { createTrayMode, linuxTrayAvailable, type RunText } from "./tray";
 import { fitWindowState, readWindowState, trackWindowState, writeWindowState } from "./window-state";
-import trayBlack16 from "../../build/tray/png/mesh-ui-tray-black-16.png?asset";
-import trayBlack22 from "../../build/tray/png/mesh-ui-tray-black-22.png?asset";
-import trayBlack32 from "../../build/tray/png/mesh-ui-tray-black-32.png?asset";
-import trayBlack44 from "../../build/tray/png/mesh-ui-tray-black-44.png?asset";
-import trayWhite16 from "../../build/tray/png/mesh-ui-tray-white-16.png?asset";
-import trayWhite22 from "../../build/tray/png/mesh-ui-tray-white-22.png?asset";
-import trayWhite32 from "../../build/tray/png/mesh-ui-tray-white-32.png?asset";
-import trayWhite44 from "../../build/tray/png/mesh-ui-tray-white-44.png?asset";
-import trayTemplateIcon from "../../build/tray/mesh-ui-trayTemplate.png?asset";
-import trayTemplateIcon2x from "../../build/tray/mesh-ui-trayTemplate@2x.png?asset";
+import appIcon from "../../build/icons/256x256.png?asset";
+import trayBlack16 from "../../build/tray/png/meshly-tray-black-16.png?asset";
+import trayBlack22 from "../../build/tray/png/meshly-tray-black-22.png?asset";
+import trayBlack32 from "../../build/tray/png/meshly-tray-black-32.png?asset";
+import trayBlack44 from "../../build/tray/png/meshly-tray-black-44.png?asset";
+import trayWhite16 from "../../build/tray/png/meshly-tray-white-16.png?asset";
+import trayWhite22 from "../../build/tray/png/meshly-tray-white-22.png?asset";
+import trayWhite32 from "../../build/tray/png/meshly-tray-white-32.png?asset";
+import trayWhite44 from "../../build/tray/png/meshly-tray-white-44.png?asset";
+import trayTemplateIcon from "../../build/tray/meshly-trayTemplate.png?asset";
+import trayTemplateIcon2x from "../../build/tray/meshly-trayTemplate@2x.png?asset";
 import { isAmazonAllowedNavigation } from "../core/eero/amazonNative";
 
 /** Matches --titlebar-height in the renderer's index.css. */
@@ -131,12 +132,13 @@ let closingMonitoring = false;
 // ---------------------------------------------------------------------------
 // Paths. Must run before the app is ready.
 
-app.setName("Eero Network App");
+app.setName("Meshly");
+if (process.platform === "linux") app.setDesktopName("meshly.desktop");
 if (process.platform === "win32") app.setAppUserModelId("local.eeronetwork.app");
 const userDataSwitch = app.commandLine.getSwitchValue("user-data-dir");
 const configDir =
   isFake && !userDataSwitch && !process.env.MESH_UI_USER_DATA_DIR
-    ? mkdtempSync(path.join(os.tmpdir(), "eero-network-app-fake-"))
+    ? mkdtempSync(path.join(os.tmpdir(), "meshly-fake-"))
     : resolveConfigDir({ appData: app.getPath("appData"), userDataSwitch, env: process.env });
 const paths = configPaths(configDir);
 app.setPath("userData", configDir);
@@ -162,7 +164,7 @@ async function fakeOrigin(): Promise<string | undefined> {
   const load = Object.values(loaders)[0];
   if (!load) throw new Error("MESH_UI_FAKE=1 needs test/fake-eero/server.ts, or set MESH_UI_FAKE_ORIGIN.");
   const origin = await (await load()).createFakeEero().listen();
-  console.log(`[mesh-ui] fake eero server at ${origin}, config in ${configDir}`);
+  console.log(`[meshly] fake eero server at ${origin}, config in ${configDir}`);
   return origin;
 }
 
@@ -422,12 +424,12 @@ const trayMode = createTrayMode({
   create(menu) {
     const tray = new Tray(trayImage());
     trayIcon = tray;
-    tray.setToolTip("Eero Network App");
+    tray.setToolTip("Meshly");
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: "Open Eero Network App", click: menu.open },
+        { label: "Open Meshly", click: menu.open },
         { type: "separator" },
-        { label: "Quit Eero Network App", click: menu.quit },
+        { label: "Quit Meshly", click: menu.quit },
       ]),
     );
     // macOS opens the menu on click; Windows and Linux open the window.
@@ -579,7 +581,10 @@ function createWindow({ hidden = false }: { hidden?: boolean } = {}): BrowserWin
     ...(bounds.x !== undefined && bounds.y !== undefined ? { x: bounds.x, y: bounds.y } : {}),
     minWidth: limits.minWidth,
     minHeight: limits.minHeight,
-    title: "Eero Network App",
+    title: "Meshly",
+    // Packaged Windows uses the executable's multi-resolution icon. Linux
+    // needs an explicit window icon, even when the desktop entry has one.
+    ...(!isMac && (process.platform === "linux" || !app.isPackaged) ? { icon: appIcon } : {}),
     show: false,
     backgroundColor: dark ? "#000000" : "#fcfcfc",
     ...(isMac
@@ -700,7 +705,11 @@ const shownAlerts = new Set<Notification>();
 const notifyHost: NotifyHost = {
   show(alert, onClick) {
     if (!Notification.isSupported()) return;
-    const n = new Notification({ title: alert.title, body: alert.body });
+    const n = new Notification({
+      title: alert.title,
+      body: alert.body,
+      ...(process.platform === "linux" ? { icon: appIcon } : {}),
+    });
     const forget = () => shownAlerts.delete(n);
     n.on("click", () => {
       forget();
@@ -737,13 +746,15 @@ if (isCli) {
     return cliMain(argv.slice(cliIndex + 1), electronCliHost(), cliExit);
   });
 } else {
-  if (isHeadless) app.dock?.hide();
+  if (isHeadless && process.platform === "darwin") app.setActivationPolicy("accessory");
   void app.whenReady().then(async () => {
     lockDownSession();
-    if (!app.requestSingleInstanceLock()) {
+    // Offscreen tests must not acquire the lock used by the desktop app.
+    if (!isHeadless && !app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    if (!isHeadless && !app.isPackaged) app.dock?.setIcon(appIcon);
     const engine = await createAppEngine();
     const saved = await engine.execute<AppSettings>("app.settings.get");
     const runInTray = !isHeadless && saved.ok && saved.result.runInTray;
@@ -773,12 +784,14 @@ if (isCli) {
     const inTray = runInTray ? await waitForTray(atLogin && process.platform === "linux" ? LOGIN_TRAY_WAIT_MS : 0) : false;
     createWindow({ hidden: inTray && atLogin });
     runDesktopTimers(engine);
-    app.on("second-instance", () => void showWindow());
-    app.on("activate", () => {
-      // The Dock icon brings back a window hidden to the tray, or makes a new one.
-      if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
-      else if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+    if (!isHeadless) {
+      app.on("second-instance", () => void showWindow());
+      app.on("activate", () => {
+        // The Dock icon brings back a window hidden to the tray, or makes a new one.
+        if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
+        else if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      });
+    }
     powerMonitor.on("shutdown", () => {
       trayMode.quitting();
       void monitoring?.stop();

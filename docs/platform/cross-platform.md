@@ -40,7 +40,7 @@ Never hard-code a separator; use `path.join`.
 
 | OS | `safeStorage` backend | Counts as a keychain | Notes |
 | --- | --- | --- | --- |
-| macOS | Keychain item "Eero Network App Safe Storage" | Yes | Item is tied to the signed app; an unsigned dev build gets its own item, so dev sessions do not mix with release ones |
+| macOS | Keychain item "Meshly Safe Storage" | Yes | Item is tied to the signed app; an unsigned dev build gets its own item, so dev sessions do not mix with release ones |
 | Windows | DPAPI (key kept encrypted in `Local State` in the config dir) | Yes | Per user; roaming profiles carry it |
 | Linux | `gnome_libsecret`, `kwallet`, `kwallet5`, `kwallet6` | Yes | Needs a Secret Service or KWallet on the session D-Bus |
 | Linux | `basic_text`, `unknown` | **No** | Session stays in memory; sign in each launch |
@@ -104,7 +104,7 @@ by main with Electron's `Notification`.
 | OS | Needs |
 | --- | --- |
 | macOS | A signed app; the first notification triggers the system permission prompt |
-| Windows | `app.setAppUserModelId("io.github.pkkid.meshui")` before the first notification, and the Start menu shortcut the NSIS installer creates; the portable zip shows none until run once from a shortcut |
+| Windows | `app.setAppUserModelId("local.eeronetwork.app")` before the first notification, and the Start menu shortcut the NSIS installer creates; the portable zip shows none until run once from a shortcut |
 | Linux | A notification daemon (most desktops); silently skipped otherwise |
 
 The user can turn them off on the Application page (`app.settings.set`).
@@ -112,23 +112,23 @@ The user can turn them off on the Application page (`app.settings.set`).
 ## System tray
 
 **Keep running in the tray** (Settings, Application settings; `app.settings.set {runInTray}`,
-off by default; `src/main/tray.ts`) keeps Mesh UI running after its window
+off by default; `src/main/tray.ts`) keeps Meshly running after its window
 is closed, so desktop alerts keep arriving.
 
 - **On:** closing the window (X, `Alt F4`, `Cmd W`) hides it; on Windows and
   Linux minimizing hides it too (macOS keeps its normal minimize to the
   Dock). Hiding is quiet: no "still running" notification, the tray icon
-  is the cue. Only Quit really exits: the tray menu's **Quit Mesh UI**,
+  is the cue. Only Quit really exits: the tray menu's **Quit Meshly**,
   `Cmd Q`, the app menu, an update restart, or the OS logging off or
   shutting down.
 - **Tray icon:** clicking it (Windows and Linux) or its menu's **Open Mesh
   UI** shows and focuses the window. The menu holds no eero data. The icon
-  is always the monochrome mesh glyph (`build/tray/mesh-ui-tray-*.svg`): a
-  template image in the macOS menu bar (`mesh-ui-trayTemplate.png`, which
+  is always the monochrome mesh glyph (`build/tray/meshly-tray-*.svg`): a
+  template image in the macOS menu bar (`meshly-trayTemplate.png`, which
   macOS tints), and on Windows and Linux white on a dark taskbar or panel and
   black on a light one (`build/tray/png/`), swapped when the OS theme changes
   (Windows reads the taskbar's own theme, `shouldUseDarkColorsForSystemIntegratedUI`).
-- **One copy:** while the setting is on Mesh UI holds Electron's
+- **One copy:** while the setting is on Meshly holds Electron's
   single-instance lock, so launching it again shows the running copy instead
   of opening a second one (two copies would poll, and alert, twice).
 - **Alerts while hidden:** the hidden window's renderer keeps polling
@@ -141,7 +141,7 @@ is closed, so desktop alerts keep arriving.
 | --- | --- |
 | macOS | Menu bar icon; click opens the menu |
 | Windows | Notification area icon; click opens the window |
-| Linux | StatusNotifier icon (KDE, Cinnamon, XFCE, GNOME with the AppIndicator extension). Mesh UI asks D-Bus for a `StatusNotifierWatcher` (gdbus, else dbus-send); with none (plain GNOME) the switch is disabled with "This desktop shows no tray icons" and closing quits as usual, so the window never hides to a tray that is not there |
+| Linux | StatusNotifier icon (KDE, Cinnamon, XFCE, GNOME with the AppIndicator extension). Meshly asks D-Bus for a `StatusNotifierWatcher` (gdbus, else dbus-send); with none (plain GNOME) the switch is disabled with "This desktop shows no tray icons" and closing quits as usual, so the window never hides to a tray that is not there |
 
 Headless runs (ui:shot), the CLI and tests never create a tray; tests drive
 `createTrayMode` with a fake host.
@@ -149,17 +149,17 @@ Headless runs (ui:shot), the CLI and tests never create a tray; tests drive
 ## Start at login
 
 **Start at login** (Settings, Application settings; `app.startup.set`,
-`src/main/startup.ts`) asks the OS to open Mesh UI when the user signs in.
-The OS keeps the truth, so turning it off in system settings shows in Mesh UI.
+`src/main/startup.ts`) asks the OS to open Meshly when the user signs in.
+The OS keeps the truth, so turning it off in system settings shows in Meshly.
 
 | OS | How |
 | --- | --- |
 | macOS | A login item (`app.setLoginItemSettings`); a login launch is seen with `wasOpenedAtLogin` |
 | Windows | The Run key entry Electron writes for this exe, with `--hidden` (NSIS and the portable zip) |
-| Linux | `~/.config/autostart/eero-network-app.desktop` (or under `$XDG_CONFIG_HOME`), `Exec` the AppImage file or the installed binary with `--hidden`; an entry the desktop turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads as off |
+| Linux | `~/.config/autostart/meshly.desktop` (or under `$XDG_CONFIG_HOME`), `Exec` the AppImage file or the installed binary with `--hidden`; an entry the desktop turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads as off |
 
 - With Keep running in the tray on, a login launch always starts hidden in
-  the tray. On Linux the panel's tray host can start after Mesh UI, so a
+  the tray. On Linux the panel's tray host can start after Meshly, so a
   login launch retries for up to 20 s before giving up; only a desktop with
   no tray at all then shows the window. With the tray setting off the
   window opens as usual, and the Start at login row says so. The demo
@@ -181,7 +181,7 @@ The OS keeps the truth, so turning it off in system settings shows in Mesh UI.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Launcher | `/usr/local/bin/eero-network-app` symlink, installed from Settings | `eero-network-app.cmd` in `<install dir>\bin`, added to user `PATH` by NSIS | `/usr/bin/eero-network-app` (deb, rpm); `~/.local/bin/eero-network-app` from Settings (AppImage) |
+| Launcher | `/usr/local/bin/meshly` symlink, installed from Settings | `meshly.cmd` in `<install dir>\bin`, added to user `PATH` by NSIS | `/usr/bin/meshly` (deb, rpm); `~/.local/bin/meshly` from Settings (AppImage) |
 | How it starts | App binary with `--cli` | Node-mode relay spawns the app with `--cli` (console output) | App binary with `--cli` |
 | Dock or taskbar icon | Hidden (`app.dock.hide()`) | None (no window) | None |
 | No display | n/a | n/a | Launcher always drops `DISPLAY` and `WAYLAND_DISPLAY` and adds `--ozone-platform=headless --disable-gpu` |

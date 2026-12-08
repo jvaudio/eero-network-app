@@ -2,7 +2,7 @@
 /**
  * Windows CLI relay (docs/platform/build-and-release.md#cli-launcher).
  *
- * `bin\eero-network-app.cmd` runs this file with `Eero Network App.exe` in Node mode
+ * `bin\meshly.cmd` runs this file with `Meshly.exe` in Node mode
  * (`ELECTRON_RUN_AS_NODE=1`). A GUI-subsystem exe started from a console
  * does not write to it, so the relay starts the app again in headless
  * `--cli` mode with piped stdio, copies stdin, stdout and stderr across,
@@ -29,7 +29,7 @@ function relay({ target, prefix = [], args, env = process.env, stdin = process.s
   child.stderr.pipe(stderr);
   return new Promise((resolve) => {
     child.on("error", (err) => {
-      stderr.write(`eero-network-app: could not start ${target}: ${err.message}\n`);
+      stderr.write(`meshly: could not start ${target}: ${err.message}\n`);
       resolve(1);
     });
     // "close" waits for stdout and stderr to drain, unlike "exit".
@@ -43,7 +43,7 @@ function relay({ target, prefix = [], args, env = process.env, stdin = process.s
 module.exports = { relay };
 
 if (require.main === module) {
-  // In the package this runs inside Eero Network App.exe, so the app is our own binary.
+  // In the package this runs inside Meshly.exe, so the app is our own binary.
   relay({ target: process.execPath, args: process.argv.slice(2) }).then((code) => {
     process.exitCode = code;
     // stdin may still be open (a console); do not wait for it.

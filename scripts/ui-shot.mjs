@@ -12,7 +12,7 @@
  *   --route <hash>       route to open, e.g. '#/devices' (default '#/overview')
  *   --theme light|dark   appearance (default light)
  *   --theme-id <id>      theme palette id, e.g. ocean (default: the app default)
- *   --theme-file <json>  a theme file exported from Mesh UI or T3 Code (one theme or an array, as
+ *   --theme-file <json>  a theme file exported from Meshly, Mesh UI or T3 Code (one theme or an array, as
  *                        Settings exports them), installed as custom themes for the shot; pick one
  *                        with --theme-id (default: the first in the file)
  *   --size <WxH>         viewport size (default 1200x780, the window size)
@@ -145,7 +145,7 @@ function newestMtime(paths) {
  * it can never be packaged.
  */
 async function ensureBuild({ fake, force, skip }) {
-  const outDir = fake ? join(root, "node_modules/.cache/eero-network-app-shot") : join(root, "out");
+  const outDir = fake ? join(root, "node_modules/.cache/meshly-shot") : join(root, "out");
   const main = join(outDir, "main/index.js");
   if (skip) {
     if (!existsSync(main)) throw new Error(`No build at ${main}; drop --no-build.`);
@@ -386,7 +386,7 @@ async function main() {
   const shots = list.map((s) => normaliseShot({ ...opts.shot, ...s }, { outDir: opts.outDir, fake }));
   const outDir = await ensureBuild({ fake, force: opts.build, skip: opts["no-build"] });
 
-  const scratch = mkdtempSync(join(tmpdir(), "eero-network-app-shot-"));
+  const scratch = mkdtempSync(join(tmpdir(), "meshly-shot-"));
   const userData = join(scratch, "user-data");
   const xdg = join(scratch, "xdg-config");
   mkdirSync(userData, { recursive: true });

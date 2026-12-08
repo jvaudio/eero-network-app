@@ -9,19 +9,22 @@
 import { useEffect, useState } from "react";
 
 import { LiveCollector } from "~/app/LiveCollector";
-import { RouterOutlet, useNavigationShortcuts } from "~/app/router";
+import { launchHome, newViewProfile, RouterOutlet, useNavigationShortcuts } from "~/app/router";
 import { followHostEvents, onSessionEnded, useQuery } from "~/app/useCommand";
 import { ConfirmHost } from "~/components/ui/confirm";
 import { Toaster } from "~/components/ui/toast";
 import { DevToolsPanel } from "~/features/devtools/DevToolsPanel";
 import { useDevToolsOpen, useDevToolsShortcut } from "~/features/devtools/devtools";
+import { GuidanceProvider } from "~/features/help/guidance";
+import { TourHost } from "~/features/help/TourHost";
+import { initTour, type TourMode } from "~/features/help/tourState";
 import { CommandPalette } from "~/features/palette/CommandPalette";
 import { errorCode } from "~/features/sign-in/errorCode";
 import { SignInView } from "~/features/sign-in/SignInView";
 import { Sidebar } from "~/features/shell/Sidebar";
 import { TopBar, TopBarProvider } from "~/features/shell/TopBar";
 import { ThemeEditorHost } from "~/features/themeEditor/ThemeEditorHost";
-import type { AuthStatus } from "../../core/model";
+import type { AppSettings, AuthStatus } from "../../core/model";
 
 /**
  * The whole window: the app (sign-in or the shell) above, and the F12 dev
@@ -34,7 +37,7 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1">
-        <AppContent />
+        <GuidanceProvider><AppContent /></GuidanceProvider>
       </div>
       {devtools && <DevToolsPanel />}
     </div>
@@ -43,6 +46,7 @@ export function App() {
 
 function AppContent() {
   const auth = useQuery<AuthStatus>("auth.status");
+  const settings = useQuery<AppSettings>("app.settings.get");
   /** Set when the session ends in this run; `expired` is false for the user's own sign-out. */
   const [sessionEnded, setSessionEnded] = useState<{ expired: boolean; code: string | null } | null>(null);
   /** Set while the sign-in steps are up; `expired` when the session ended in this run. */
@@ -66,6 +70,14 @@ function AppContent() {
     if (signedOut) setSignIn((s) => s ?? { expired: sessionEnded?.expired ?? false });
   }, [signedOut, sessionEnded]);
 
+  useEffect(() => {
+    // Capture a fresh profile before sign-in or the demo relaunch records a selected network.
+    const firstLaunch = newViewProfile && launchHome && (
+      auth.data?.backend === "demo" || (signedOut && !sessionEnded && settings.data?.lastNetworkId === null)
+    );
+    if (firstLaunch) initTour(true);
+  }, [auth.data?.backend, sessionEnded, settings.data?.lastNetworkId, signedOut]);
+
   // Wait for the first answer so a signed-out start does not flash the shell.
   if (auth.data === undefined && auth.error === null) {
     return <div className="drag-region h-full bg-background" />;
@@ -86,27 +98,34 @@ function AppContent() {
       />
     );
   }
-  return <Shell />;
+  const mode = auth.data?.backend === "demo" ? "demo" : "live";
+  return <Shell key={mode} mode={mode} />;
 }
 
-function Shell() {
+function Shell({ mode }: { mode: TourMode }) {
   useNavigationShortcuts();
+  const [automaticInvite] = useState(() => {
+    if (mode === "demo" && newViewProfile && launchHome) initTour(true);
+    return launchHome;
+  });
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <TopBarProvider>
-        {/* The flat canvas, as T3 Code's page columns paint over its SidebarInset (index.css, Surface grain). */}
-        <main className="flex min-w-0 flex-1 flex-col bg-background">
-          <TopBar />
-          <RouterOutlet />
-          {/* Live rates on every page while Live is on. */}
-          <LiveCollector />
-        </main>
-      </TopBarProvider>
-      <CommandPalette />
-      <ThemeEditorHost />
-      <Toaster />
-      <ConfirmHost />
-    </div>
+    <TourHost mode={mode} automaticInvite={automaticInvite}>
+      <div className="flex h-full">
+        <Sidebar />
+        <TopBarProvider>
+          {/* The flat canvas, as T3 Code's page columns paint over its SidebarInset (index.css, Surface grain). */}
+          <main className="flex min-w-0 flex-1 flex-col bg-background">
+            <TopBar />
+            <RouterOutlet />
+            {/* Live rates on every page while Live is on. */}
+            <LiveCollector />
+          </main>
+        </TopBarProvider>
+        <CommandPalette />
+        <ThemeEditorHost />
+        <Toaster />
+        <ConfirmHost />
+      </div>
+    </TourHost>
   );
 }

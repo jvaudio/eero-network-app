@@ -3,6 +3,8 @@
 name: Package verification
 
 on:
+  push:
+    branches: ["release/**"]
   workflow_dispatch:
     inputs:
       upload_artifacts:
@@ -51,7 +53,7 @@ jobs:
       # Universal dmg and zip, ad-hoc signed, not notarized.
       - run: pnpm dist
       - uses: actions/upload-artifact@v7
-        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
+        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-mac
           path: |
@@ -93,7 +95,7 @@ jobs:
         env:
           pnpm_config_cache_dir: ${{ runner.temp }}\pc
       - uses: actions/upload-artifact@v7
-        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
+        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-win
           path: |
@@ -173,7 +175,7 @@ jobs:
           EERO_RELEASE_REPOSITORY: jvaudio/eero-network-app
         run: node scripts/appimage-update-info.mjs dist
       - uses: actions/upload-artifact@v7
-        if: inputs.upload_artifacts && github.repository == 'jvaudio/eero-network-app'
+        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
         with:
           name: dist-linux-${{ matrix.arch }}
           path: |

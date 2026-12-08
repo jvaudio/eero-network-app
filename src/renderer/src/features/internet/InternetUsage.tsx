@@ -67,7 +67,7 @@ export function InternetUsage() {
           </Select>
         }
       >
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-4 lg:grid-cols-2">
           <PerHour range={range} network={network.data} />
           <PerDay network={network.data} />
         </div>
@@ -146,7 +146,7 @@ function PerHour({ range, network }: { range: UsageRange; network: Network | und
       )}
       <div className="h-px bg-border" />
       {/* Same Stat as Per day's row, so labels and figures line up across both cards and the charts end level. */}
-      <div className={cn("flex gap-[50px] transition-opacity", usage.fading && "opacity-40")}>
+      <div className={cn("flex flex-wrap gap-x-6 gap-y-3 transition-opacity xl:gap-x-[50px]", usage.fading && "opacity-40")}>
         <Stat label="Busiest hour" bytes={busiest ? busiest.down + busiest.up : null} prefix={busiestWhen} />
         <Stat label="Max down" bytes={maxDown} />
         <Stat label="Max up" bytes={maxUp} />
@@ -214,7 +214,7 @@ function PerDay({ network }: { network: Network | undefined }) {
         />
       )}
       <div className="h-px bg-border" />
-      <div className={cn("flex gap-[50px] transition-opacity", usage.fading && "opacity-40")}>
+      <div className={cn("flex flex-wrap gap-x-6 gap-y-3 transition-opacity xl:gap-x-[50px]", usage.fading && "opacity-40")}>
         <Stat label="Today so far" bytes={has ? s?.todaySoFar : null} />
         {/* The short weekday only ("Thu 54.0 GB"): the date made it too long. */}
         <Stat

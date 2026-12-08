@@ -1,5 +1,5 @@
 /**
- * `mesh-ui run file.jsonl`: one `{ "id", "params" }` per line, run in order
+ * `meshly run file.jsonl`: one `{ "id", "params" }` per line, run in order
  * through the same `engine.execute`. Stops at the first failed line (exit 10)
  * unless `--keep-going`. Confirmation is per line: a global `--confirm` is
  * refused so one flag cannot approve a file nobody read.

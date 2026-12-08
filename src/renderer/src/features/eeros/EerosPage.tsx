@@ -197,7 +197,7 @@ export function EerosPage(_props: PageProps) {
         )}
       </Section>
 
-      <div className="grid gap-x-7 gap-y-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-x-7 gap-y-14 lg:grid-cols-2">
         <EeroUsage eeros={eeros.data} timezone={network.data?.timezone ?? null} />
         {devices.error && !devices.data ? (
           <Section title="Devices by band">

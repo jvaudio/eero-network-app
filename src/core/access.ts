@@ -24,7 +24,7 @@ export type Gated = { effect: Effect; sensitive?: boolean; access?: "full" | nul
 /** The names the refusal uses, as in the window. */
 const SURFACE_NAME = { cli: "The command line", mcp: "The MCP server" } as const;
 const LEVEL_NAME: Record<AccessLevel, string> = { off: "Off", read: "Read only", changes: "Changes", full: "Full access" };
-const WHERE = "Change it in Mesh UI, Settings, Command line and agents.";
+const WHERE = "Change it in Meshly, Settings, Command line and agents.";
 
 /** A sensitive query: its whole result is a secret (a password, a QR payload, Thread credentials), so it needs Reveal secrets. */
 export const isSecret = (cmd: Gated): boolean => cmd.sensitive === true && cmd.effect === "query";
