@@ -8,6 +8,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, type CallToolResult, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { Readable } from "node:stream";
 import { version as appVersion } from "../../package.json";
 import { createDemoBackend } from "../core/demo";
 import { createEngine, type Engine } from "../core/engine";
@@ -209,7 +210,7 @@ const demoOnlyFactory: EngineFactory = async (args) =>
   args.demo ? createEngine({ backend: createDemoBackend(), surface: "mcp" }) : null;
 
 /** The `mcp` subcommand. Serves until stdin closes. */
-export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactory = demoOnlyFactory): Promise<number> {
+export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactory = demoOnlyFactory, stdin: Readable = process.stdin): Promise<number> {
   let args: McpArgs;
   try {
     args = parseMcpArgs(argv);
@@ -223,22 +224,14 @@ export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactor
     return EXIT.notSignedIn;
   }
   const server = createMcpServer(engine, args);
-  const transport = new StdioServerTransport();
-  const trace = process.env.MESHLY_SMOKE_STDIO === "1";
-  if (trace) {
-    io.stderr(`mcp input ${process.stdin.constructor.name}, ended ${process.stdin.readableEnded}\n`);
-    process.stdin.on("data", (data: Buffer) => io.stderr(`mcp input bytes: ${data.length}\n`));
-    process.stdin.on("end", () => io.stderr("mcp input ended\n"));
-    process.stdin.on("error", (error) => io.stderr(`mcp input failed: ${error.message}\n`));
-    server.onerror = (error) => io.stderr(`mcp server rejected input: ${error.message}\n`);
-  }
+  const transport = new StdioServerTransport(stdin);
   const closed = new Promise<void>((resolve) => {
     const stopWatching = server.onclose;
     server.onclose = () => {
       stopWatching?.();
       resolve();
     };
-    process.stdin.once("end", resolve);
+    stdin.once("end", resolve);
   });
   await server.connect(transport);
   const grant = await engine.access();

@@ -51,6 +51,8 @@ Linux deb and rpm include keyring support through their dependencies. Package si
 | Linux deb and rpm | `/usr/bin/meshly` |
 | Linux AppImage | **Install CLI** creates `~/.local/bin/meshly` |
 
+The Windows relay passes console and piped input to the app. The Electron CLI reads the inherited descriptor directly on Windows, where Electron's JavaScript `process.stdin` ends immediately. The package smoke covers both a piped CLI script and a read-only MCP exchange through the relay.
+
 ## CI
 
 The `CI` workflow uses the frozen lockfile, typecheck, tests, and production build on Linux, macOS, and Windows for pull requests to `eero/integration` and commits on that branch. Use those three successful jobs as required checks when the approved repository is set up. The repository owner must apply the branch ruleset and require review before enabling remote integration. The coordinating chat serializes local integration in the meantime.

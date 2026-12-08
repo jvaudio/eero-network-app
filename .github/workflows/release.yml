@@ -82,7 +82,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # x64 only, so dist:smoke finds the runner's own arch in dist/.
       - run: pnpm dist:dir --x64
-      - run: MESHLY_SMOKE_STDIO=1 MESHLY_SMOKE_NO_STDIO_INIT=1 pnpm dist:smoke || MESHLY_SMOKE_STDIO=1 pnpm dist:smoke
+      - run: pnpm dist:smoke
       # No slash in the route: Git bash would rewrite '#/overview' as a Windows
       # path. ui-shot turns 'overview' into '#/overview'.
       - run: pnpm ui:shot --route overview --out ui-shot-win.png
@@ -124,7 +124,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm dist:dir --arm64
-      - run: MESHLY_SMOKE_STDIO=1 MESHLY_SMOKE_NO_STDIO_INIT=1 pnpm dist:smoke || MESHLY_SMOKE_STDIO=1 pnpm dist:smoke
+      - run: pnpm dist:smoke
       # Use a route without a slash to avoid Git Bash path conversion.
       - run: pnpm ui:shot --route overview --out ui-shot-win-arm64.png
 

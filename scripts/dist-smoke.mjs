@@ -65,9 +65,13 @@ function fail(msg) {
 }
 
 /** Runs a process to completion and returns its exit code and output. */
-function run(cmd, args, { timeoutMs = 60_000, extraEnv = {} } = {}) {
+function run(cmd, args, { timeoutMs = 60_000, extraEnv = {}, input = null } = {}) {
   return new Promise((done, reject) => {
-    const child = spawn(cmd, args, { env: { ...env, ...extraEnv }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { env: { ...env, ...extraEnv }, stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] });
+    if (input !== null) {
+      child.stdin.on("error", reject);
+      child.stdin.end(input);
+    }
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
@@ -195,7 +199,7 @@ function stop(child) {
 
 async function mcpSmoke(bin) {
   const client = new Client({ name: "package-smoke", version: "1.0.0" });
-  const cliArgs = [...(process.env.MESHLY_SMOKE_NO_STDIO_INIT === "1" ? ["--no-stdio-init"] : []), ...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"];
+  const cliArgs = [...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"];
   // Use the packaged Windows launcher's Node relay with pipes for all three
   // streams. Invoke the relay directly so no cmd.exe argument rewriting occurs.
   const windows = process.platform === "win32";
@@ -239,6 +243,16 @@ async function packagedSmoke() {
   const list = JSON.parse(cmds.stdout);
   if (!Array.isArray(list)) fail("commands did not print a JSON array");
   log(`cli --demo commands: ${list.length} commands`);
+  if (process.platform === "win32") {
+    const script = await run(bin, [join(dirname(bin), "resources", "cli-relay.js"), ...hostSwitches, "--demo", "run", "-"], {
+      extraEnv: { ELECTRON_RUN_AS_NODE: "1" },
+      input: `${JSON.stringify({ id: "network.list", params: {} })}\n`,
+    });
+    if (script.code !== 0 || !JSON.parse(script.stdout).result?.length) {
+      fail(`The packaged Windows launcher could not read a script on stdin (${script.code})\n${script.stderr}`);
+    }
+    log("Windows CLI relay forwarded a network.list script over stdin");
+  }
   await mcpSmoke(bin);
 
   const app = launchWindow(bin, ["--demo", ...hostSwitches], windowEnv);

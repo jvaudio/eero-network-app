@@ -32,7 +32,7 @@
  */
 
 import { execFile, spawn as spawnProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -354,7 +354,12 @@ function memorySecrets(): SecretStore {
 
 /** The Electron CLI host: nodeHost's terminal handling plus the live backend and this app's paths. */
 function electronCliHost(): CliHost {
-  const base = nodeHost({ dev: !app.isPackaged });
+  // Electron exposes an already-ended process.stdin on Windows. Read the
+  // descriptor inherited from the launcher, and leave its lifetime to the OS.
+  const base = nodeHost({
+    dev: !app.isPackaged,
+    stdin: process.platform === "win32" ? () => createReadStream("", { fd: 0, autoClose: false }) : undefined,
+  });
   return {
     ...base,
     async createEngine({ mode, surface, userDataDir }) {

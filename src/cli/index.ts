@@ -10,6 +10,7 @@
 
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { version as packageVersion } from "../../package.json";
 import type { Backend, SecretStore } from "../core/backend";
 import { createDemoBackend, DEMO_SETTINGS } from "../core/demo";
@@ -44,6 +45,7 @@ export interface CliHost {
   isTTY: boolean;
   env: Record<string, string | undefined>;
   createEngine(req: EngineRequest): Engine | Promise<Engine>;
+  stdin?(): Readable;
   readStdin(): Promise<string>;
   /** Asks one question on the terminal; null when input has ended. */
   prompt(question: string): Promise<string | null>;
@@ -100,7 +102,7 @@ const subcommands: Record<string, Subcommand> = {
   help: runHelp,
   login: runLogin,
   logout: runLogout,
-  mcp: (argv, io, ctx) => import("./mcp").then((m) => m.runMcp(argv, io, () => ctx.engine("mcp"))),
+  mcp: (argv, io, ctx) => import("./mcp").then((m) => m.runMcp(argv, io, () => ctx.engine("mcp"), ctx.host.stdin?.())),
   run: runRun,
   status: runStatus,
 };
@@ -206,15 +208,18 @@ export type NodeHostOptions = {
   /** Demo backend override for tests; default the fixtures in src/core/demo. */
   demoBackend?: () => Backend;
   dev?: boolean;
+  stdin?: () => Readable;
 };
 
 export function nodeHost(opts: NodeHostOptions = {}): CliHost {
+  const stdin = opts.stdin ?? (() => process.stdin);
   let lines: AsyncIterator<string> | null = null;
   return {
     version: packageVersion,
     dev: opts.dev ?? true,
     isTTY: process.stdout.isTTY === true,
     env: process.env,
+    stdin,
     createEngine({ mode, surface, userDataDir }) {
       const initial = mode === "demo" ? DEMO_SETTINGS : {};
       const settings = userDataDir ? fileSettings(join(userDataDir, "settings.json"), initial) : memorySettings(initial);
@@ -234,12 +239,12 @@ export function nodeHost(opts: NodeHostOptions = {}): CliHost {
     },
     async readStdin() {
       const chunks: Buffer[] = [];
-      for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+      for await (const chunk of stdin()) chunks.push(chunk as Buffer);
       return Buffer.concat(chunks).toString("utf8");
     },
     async prompt(question) {
       process.stderr.write(question);
-      lines ??= createInterface({ input: process.stdin, terminal: false })[Symbol.asyncIterator]();
+      lines ??= createInterface({ input: stdin(), terminal: false })[Symbol.asyncIterator]();
       const next = await lines.next();
       return next.done ? null : next.value;
     },

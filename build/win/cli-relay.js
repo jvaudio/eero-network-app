@@ -13,6 +13,24 @@
  */
 
 const { spawn } = require("node:child_process");
+const { Transform } = require("node:stream");
+
+// Electron emits a blank line at Windows GUI startup. Forward only the CLI's
+// output, including all line breaks after the first nonblank byte.
+function removeStartupLine() {
+  let atStart = true;
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      if (atStart) {
+        let offset = 0;
+        while (chunk[offset] === 13 || chunk[offset] === 10) offset++;
+        chunk = chunk.subarray(offset);
+        atStart = chunk.length === 0;
+      }
+      callback(null, chunk);
+    },
+  });
+}
 
 /**
  * Spawns `target ...prefix --cli ...args` and resolves its exit code.
@@ -25,8 +43,8 @@ function relay({ target, prefix = [], args, env = process.env, stdin = process.s
   stdin.pipe(child.stdin);
   // The app may exit before reading all of stdin; that is not an error here.
   child.stdin.on("error", () => {});
-  child.stdout.pipe(stdout);
-  child.stderr.pipe(stderr);
+  child.stdout.pipe(removeStartupLine()).pipe(stdout, { end: false });
+  child.stderr.pipe(stderr, { end: false });
   return new Promise((resolve) => {
     child.on("error", (err) => {
       stderr.write(`meshly: could not start ${target}: ${err.message}\n`);
@@ -35,7 +53,6 @@ function relay({ target, prefix = [], args, env = process.env, stdin = process.s
     // "close" waits for stdout and stderr to drain, unlike "exit".
     child.on("close", (code) => {
       stdin.unpipe(child.stdin);
-      if (env.MESHLY_SMOKE_STDIO === "1") stderr.write(`meshly: app exit code ${code}\n`);
       resolve(code ?? 1);
     });
   });
