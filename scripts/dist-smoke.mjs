@@ -195,7 +195,7 @@ function stop(child) {
 
 async function mcpSmoke(bin) {
   const client = new Client({ name: "package-smoke", version: "1.0.0" });
-  const cliArgs = [...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"];
+  const cliArgs = [...(process.env.MESHLY_SMOKE_NO_STDIO_INIT === "1" ? ["--no-stdio-init"] : []), ...hostSwitches, "--demo", "mcp", "--read-only", "--allow", "network.list,device.pause"];
   // Use the packaged Windows launcher's Node relay with pipes for all three
   // streams. Invoke the relay directly so no cmd.exe argument rewriting occurs.
   const windows = process.platform === "win32";

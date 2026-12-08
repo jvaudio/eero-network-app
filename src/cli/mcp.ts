@@ -224,6 +224,14 @@ export async function runMcp(argv: string[], io: CliIo, makeEngine: EngineFactor
   }
   const server = createMcpServer(engine, args);
   const transport = new StdioServerTransport();
+  const trace = process.env.MESHLY_SMOKE_STDIO === "1";
+  if (trace) {
+    io.stderr(`mcp input ${process.stdin.constructor.name}, ended ${process.stdin.readableEnded}\n`);
+    process.stdin.on("data", (data: Buffer) => io.stderr(`mcp input bytes: ${data.length}\n`));
+    process.stdin.on("end", () => io.stderr("mcp input ended\n"));
+    process.stdin.on("error", (error) => io.stderr(`mcp input failed: ${error.message}\n`));
+    server.onerror = (error) => io.stderr(`mcp server rejected input: ${error.message}\n`);
+  }
   const closed = new Promise<void>((resolve) => {
     const stopWatching = server.onclose;
     server.onclose = () => {

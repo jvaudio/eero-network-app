@@ -35,6 +35,7 @@ function relay({ target, prefix = [], args, env = process.env, stdin = process.s
     // "close" waits for stdout and stderr to drain, unlike "exit".
     child.on("close", (code) => {
       stdin.unpipe(child.stdin);
+      if (env.MESHLY_SMOKE_STDIO === "1") stderr.write(`meshly: app exit code ${code}\n`);
       resolve(code ?? 1);
     });
   });
