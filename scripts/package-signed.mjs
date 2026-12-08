@@ -2,7 +2,6 @@
 /** Build signed artifacts without publishing them. Signing credentials belong in the environment. */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 const osTarget = process.platform;
@@ -40,7 +39,9 @@ function run(command, args, env = process.env) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} exited with code ${result.status}`);
 }
-const scratch = mkdtempSync(path.join(tmpdir(), "meshly-signed-"));
+// Keep the temporary config path relative so Windows cmd can invoke pnpm
+// even when the workspace lives in a path with spaces.
+const scratch = mkdtempSync(".meshly-signing-");
 const configPath = path.join(scratch, "builder.json");
 const publicKeyPath = path.join(scratch, "meshly-update-public.pem");
 try {
@@ -48,7 +49,7 @@ try {
     writeFileSync(publicKeyPath, Buffer.from(appImagePublic, "base64"));
     override.linux = { extraResources: [
       { from: "build/linux/meshly", to: "bin/meshly" },
-      { from: publicKeyPath, to: "meshly-update-public.pem" },
+      { from: path.resolve(publicKeyPath), to: "meshly-update-public.pem" },
     ] };
   }
   writeFileSync(configPath, JSON.stringify(override));
