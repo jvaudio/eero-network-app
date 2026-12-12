@@ -400,7 +400,7 @@ describe("automatic install policy", () => {
   it.each(["deb", "rpm", "portable"] as const)("checks %s without downloading or handing off to an installer", async (kind) => {
     settings.installUpdatesOnQuit = true;
     fake.next = { found: "1.1.0" };
-    const u = make(kind, { downloadUrl: () => "https://github.com/jvaudio/eero-network-app/releases" });
+    const u = make(kind, { downloadUrl: () => "https://github.com/jvaudio/Meshly/releases" });
     expect(await u.check()).toMatchObject({ state: "available", canInstall: false, downloadUrl: expect.any(String) });
     expect(fake.downloads).toBe(0);
     expect(await u.installOnQuit()).toBe(false);

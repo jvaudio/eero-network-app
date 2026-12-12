@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, readdirSync, writeFileSync, writeSync } from "node:fs";
 import { basename, join } from "node:path";
 
-const [owner, repo] = ["jvaudio", "eero-network-app"];
+const [owner, repo] = ["jvaudio", "Meshly"];
 if (process.env.EERO_RELEASE_REPOSITORY !== `${owner}/${repo}`) {
   process.stderr.write(`Set EERO_RELEASE_REPOSITORY=${owner}/${repo} to embed the fork feed.\n`);
   process.exit(2);

@@ -27,7 +27,7 @@ icon: build/icon.png
 publish:
   provider: github
   owner: jvaudio
-  repo: eero-network-app
+  repo: Meshly
   private: false
 generateUpdatesFilesForAllChannels: true
 

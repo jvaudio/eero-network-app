@@ -5,7 +5,7 @@ import { NsisUpdater } from "electron-updater";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configureReleaseFeed } from "./updater";
 
-const releasePath = "/jvaudio/eero-network-app/releases";
+const releasePath = "/jvaudio/Meshly/releases";
 const stable = "2.0.0";
 const beta = "2.1.0-beta.1";
 const feed = `<feed>${[beta, stable].map((v) =>

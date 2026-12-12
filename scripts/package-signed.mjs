@@ -57,7 +57,7 @@ try {
   const archArgs = osTarget === "darwin" ? ["--universal"] : osTarget === "win32" ? ["--x64", "--arm64"] : [];
   run("pnpm", ["dlx", "electron-builder@26.18.0", "--config", configPath, "--publish", "never", ...archArgs]);
   if (osTarget === "linux") {
-    run(process.execPath, ["scripts/appimage-update-info.mjs", "dist"], { ...process.env, EERO_RELEASE_REPOSITORY: "jvaudio/eero-network-app" });
+    run(process.execPath, ["scripts/appimage-update-info.mjs", "dist"], { ...process.env, EERO_RELEASE_REPOSITORY: "jvaudio/Meshly" });
     run(process.execPath, ["scripts/sign-appimage-updates.mjs", "dist", publicKeyPath]);
   }
 } finally {

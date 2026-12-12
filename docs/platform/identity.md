@@ -15,4 +15,4 @@ The installed launcher is `meshly` (`meshly.cmd` on Windows). From a source chec
 
 Packaged NSIS, AppImage, and macOS builds check the public Meshly GitHub Releases feed. The updater pins the repository in code before requesting metadata. The bundled metadata also names the fork and supplies installer cache and signing details. Beta uses the existing prerelease channel behavior. Unsigned macOS builds check for updates and link to the fork release for manual installation. Developer ID is required for macOS self-install.
 
-Demo, fake, headless, and custom-profile runs keep updates disabled. Development, portable, DEB, and RPM builds also skip the updater. AppImage managers receive update metadata only when the packaging step explicitly passes `EERO_RELEASE_REPOSITORY=jvaudio/eero-network-app`.
+Demo, fake, headless, and custom-profile runs keep updates disabled. Development, portable, DEB, and RPM builds also skip the updater. AppImage managers receive update metadata only when the packaging step explicitly passes `EERO_RELEASE_REPOSITORY=jvaudio/Meshly`.

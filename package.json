@@ -10,7 +10,7 @@
     "name": "Michael Shepanski",
     "email": "435619+pkkid@users.noreply.github.com"
   },
-  "homepage": "https://github.com/jvaudio/eero-network-app",
+  "homepage": "https://github.com/jvaudio/Meshly",
   "scripts": {
     "postinstall": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",

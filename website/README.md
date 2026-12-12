@@ -23,7 +23,7 @@ python3 -m http.server 8000 --directory website/public
 
 ## Hosting
 
-The local preview has no configured domain or deploy workflow. Feed and download links use [the approved fork's releases page](https://github.com/jvaudio/eero-network-app/releases).
+The local preview has no configured domain or deploy workflow. Feed and download links use [the approved fork's releases page](https://github.com/jvaudio/Meshly/releases).
 
 ## Editing the page
 

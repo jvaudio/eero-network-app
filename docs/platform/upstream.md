@@ -7,7 +7,7 @@
 | Reviewed baseline | `f53746d21592b0e77fd4bde9f1df936d3783fb34` |
 | Stable release reference | Mesh UI `v1.0.0` at `44193070d1d6b266523d0163c27ea8badeda0cdd`, recorded separately from the reviewed pin |
 | Local integration | `eero/integration` started from the verified pinned commit in the shallow review checkout |
-| Fork destination | Public GitHub fork `https://github.com/jvaudio/eero-network-app.git` as `origin`, confirmed by the maintainer |
+| Fork destination | Public GitHub fork `https://github.com/jvaudio/Meshly.git` as `origin`, confirmed by the maintainer |
 | License and notices | The pinned root `package.json` declares MIT and names Michael Shepanski. The pinned tree has no root license file or project-wide copyright notice. Confirm the grant and required notices with the upstream maintainer before sharing the repository or distributing builds. Existing third-party notices remain in their directories. |
 
 [Mesh UI pinned commit](https://github.com/pkkid/mesh-ui/tree/f53746d21592b0e77fd4bde9f1df936d3783fb34) · [Pinned package metadata](https://github.com/pkkid/mesh-ui/blob/f53746d21592b0e77fd4bde9f1df936d3783fb34/package.json) · [Mesh UI v1.0.0](https://github.com/pkkid/mesh-ui/releases/tag/v1.0.0)

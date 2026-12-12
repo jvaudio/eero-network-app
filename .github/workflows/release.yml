@@ -3,8 +3,6 @@
 name: Package verification
 
 on:
-  push:
-    branches: ["release/**"]
   workflow_dispatch:
     inputs:
       upload_artifacts:
@@ -13,7 +11,7 @@ on:
         default: false
 
 concurrency:
-  group: package-verification-${{ github.sha }}
+  group: package-verification-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -53,7 +51,7 @@ jobs:
       # Universal dmg and zip, ad-hoc signed, not notarized.
       - run: pnpm dist
       - uses: actions/upload-artifact@v7
-        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/Meshly'
         with:
           name: dist-mac
           path: |
@@ -95,7 +93,7 @@ jobs:
         env:
           pnpm_config_cache_dir: ${{ runner.temp }}\pc
       - uses: actions/upload-artifact@v7
-        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/Meshly'
         with:
           name: dist-win
           path: |
@@ -172,10 +170,10 @@ jobs:
       - run: pnpm dist
       - name: Generate fork AppImage update metadata
         env:
-          EERO_RELEASE_REPOSITORY: jvaudio/eero-network-app
+          EERO_RELEASE_REPOSITORY: jvaudio/Meshly
         run: node scripts/appimage-update-info.mjs dist
       - uses: actions/upload-artifact@v7
-        if: (github.event_name == 'push' || inputs.upload_artifacts) && github.repository == 'jvaudio/eero-network-app'
+        if: inputs.upload_artifacts && github.repository == 'jvaudio/Meshly'
         with:
           name: dist-linux-${{ matrix.arch }}
           path: |

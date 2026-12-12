@@ -1,5 +1,5 @@
 export const RELEASE_OWNER = "jvaudio";
-export const RELEASE_REPO = "eero-network-app";
+export const RELEASE_REPO = "Meshly";
 export const FORK_URL = `https://github.com/${RELEASE_OWNER}/${RELEASE_REPO}`;
 export const RELEASES_URL = `${FORK_URL}/releases`;
 

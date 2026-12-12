@@ -124,17 +124,16 @@ describe(".github/workflows/release.yml", () => {
     return out;
   }
 
-  it("builds release branches or manual runs with read-only repository access", () => {
+  it("requires a manual run and uses read-only repository access", () => {
     const on = topBlock("on");
-    expect(on.filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())).toEqual(["push:", "workflow_dispatch:"]);
-    expect(on.join("\n")).toContain('branches: ["release/**"]');
+    expect(on.filter((line) => /^ {2}\S/.test(line)).map((line) => line.trim())).toEqual(["workflow_dispatch:"]);
     expect(on.join("\n")).toMatch(/upload_artifacts:[\s\S]*type: boolean[\s\S]*default: false/);
     expect(topBlock("permissions").map((line) => line.trim())).toEqual(["contents: read"]);
     expect(topBlock("env").map((line) => line.trim())).toContain('MESH_UI_HEADLESS: "1"');
     const code = lines.join("\n");
     expect(code).not.toMatch(/contents: write|gh release|actions\/download-artifact|pkkid\/mesh-ui/);
-    expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: \(github\.event_name == 'push' \|\| inputs\.upload_artifacts\) && github\.repository == 'jvaudio\/eero-network-app'/g)).toHaveLength(3);
-    expect(jobs().linux).toMatch(/EERO_RELEASE_REPOSITORY: jvaudio\/eero-network-app\n\s+run: node scripts\/appimage-update-info.mjs dist/);
+    expect(code.match(/actions\/upload-artifact@v\d+\n\s+if: inputs\.upload_artifacts && github\.repository == 'jvaudio\/Meshly'/g)).toHaveLength(3);
+    expect(jobs().linux).toMatch(/EERO_RELEASE_REPOSITORY: jvaudio\/Meshly\n\s+run: node scripts\/appimage-update-info.mjs dist/);
     expect(code.match(/persist-credentials: false/g)).toHaveLength(4);
   });
 
