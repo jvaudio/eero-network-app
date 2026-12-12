@@ -1,7 +1,7 @@
 {
   "name": "meshly",
   "productName": "Meshly",
-  "version": "1.1.0-beta.4",
+  "version": "1.1.0-beta.5",
   "description": "A desktop client for eero mesh networks",
   "private": true,
   "main": "out/main/index.js",
